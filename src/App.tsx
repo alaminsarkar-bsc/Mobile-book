@@ -335,7 +335,7 @@ function AppShell() {
       </main>
 
       {activeView !== 'reader' && (
-        <footer className="bg-[#0B1F4D] text-blue-100 border-t border-blue-900">
+        <footer className="bg-[#0B1F4D] text-blue-100 border-t border-blue-900 pb-20 md:pb-0">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
               <p className="font-semibold text-white text-sm">

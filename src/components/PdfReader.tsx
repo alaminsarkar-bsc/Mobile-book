@@ -6,6 +6,8 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   KeyRound,
   List,
   Loader2,
@@ -77,6 +79,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [immersiveChromeHidden, setImmersiveChromeHidden] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readerContainerRef = useRef<HTMLDivElement | null>(null);
@@ -126,6 +129,41 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     }
   }, [initialSampleMode, initialPage, activeToken]);
 
+  // Sync Escape key & native browser fullscreen exit
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        // Only auto-exit if native fullscreen was exited externally
+        setIsFullscreen((prev) => {
+          if (prev) setImmersiveChromeHidden(false);
+          return false;
+        });
+      }
+    };
+    const onKeyDownEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
+        setIsFullscreen(false);
+        setImmersiveChromeHidden(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    window.addEventListener('keydown', onKeyDownEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeyDownEsc);
+    };
+  }, [isFullscreen]);
+
+  // Lock body scroll when CSS full-screen overlay is active
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
+
   // Track available viewport width via ResizeObserver for proportional fit-width scaling
   useEffect(() => {
     const el = viewportScrollRef.current;
@@ -144,7 +182,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [canReadCurrent, sidebarOpen]);
+  }, [canReadCurrent, sidebarOpen, isFullscreen, immersiveChromeHidden]);
 
   // Load PDF document once access (sample or verified token) is granted
   useEffect(() => {
@@ -186,16 +224,20 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
   }, [canReadCurrent, pdfDoc]);
 
-  // Compute exact fit-to-width PDF scale (capped sensibly on wide desktop monitors)
+  // Compute exact fit-to-width PDF scale (expands nicely in Full Screen mode)
   const fitScale = useMemo(() => {
-    const horizontalPadding = containerWidth < 640 ? 16 : 48;
+    const horizontalPadding =
+      containerWidth < 640 ? (isFullscreen ? 8 : 16) : isFullscreen ? 32 : 48;
     const availableWidth = Math.max(240, containerWidth - horizontalPadding);
     const rawFit = availableWidth / Math.max(1, pageBaseWidth);
-    if (containerWidth >= 900) {
+    if (containerWidth >= 900 && !isFullscreen) {
       return Math.min(rawFit, 1.35);
     }
+    if (containerWidth >= 1100 && isFullscreen) {
+      return Math.min(rawFit, 1.85);
+    }
     return rawFit;
-  }, [containerWidth, pageBaseWidth]);
+  }, [containerWidth, pageBaseWidth, isFullscreen]);
 
   const effectiveScale = useMemo(() => {
     return Math.max(0.35, Math.min(4, fitScale * zoomMultiplier));
@@ -320,18 +362,26 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canReadCurrent, currentPage, goToPage]);
 
+  // Works reliably across Android Chrome, iOS Safari (CSS fixed full-viewport fallback), and Desktop
   const toggleFullscreen = async () => {
-    if (!readerContainerRef.current) return;
+    const next = !isFullscreen;
+    setIsFullscreen(next);
+    if (!next) {
+      setImmersiveChromeHidden(false);
+    }
+
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && next) {
+      setSidebarOpen(false);
+    }
+
     try {
-      if (!document.fullscreenElement) {
+      if (next && readerContainerRef.current?.requestFullscreen && !document.fullscreenElement) {
         await readerContainerRef.current.requestFullscreen();
-        setIsFullscreen(true);
-      } else {
+      } else if (!next && document.fullscreenElement) {
         await document.exitFullscreen();
-        setIsFullscreen(false);
       }
     } catch {
-      // Ignore fullscreen denial
+      // iOS Safari / iframe fallback already handled via fixed inset-0 overlay
     }
   };
 
@@ -358,14 +408,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   // Token Gate Screen (when neither unlocked nor sample mode)
   if (!canReadCurrent) {
     return (
-      <section className="max-w-xl mx-auto px-4 sm:px-6 py-14">
-        <div className="bg-white border border-slate-200 rounded-lg p-6 sm:p-8">
+      <section className="max-w-xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+        <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-8">
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 rounded-md bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
               <KeyRound className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-900">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
                 Access Token PDF Reader
               </h2>
               <p className="text-xs text-slate-500">
@@ -410,7 +460,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             <button
               type="submit"
               disabled={verifying}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-3 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer"
             >
               {verifying ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -428,7 +478,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 setIsSampleMode(true);
                 setCurrentPage(1);
               }}
-              className="inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
+              className="min-h-[40px] inline-flex items-center gap-1.5 font-semibold text-blue-700 hover:text-blue-800 cursor-pointer"
             >
               <BookOpen className="w-4 h-4" />
               <span>Try Free Sample (Pages 1–6)</span>
@@ -437,7 +487,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             <button
               type="button"
               onClick={onBuyBook}
-              className="font-semibold text-slate-700 hover:text-slate-900 underline underline-offset-4 cursor-pointer"
+              className="min-h-[40px] inline-flex items-center font-semibold text-slate-700 hover:text-slate-900 underline underline-offset-4 cursor-pointer"
             >
               Need an Access Token? Buy Now
             </button>
@@ -447,146 +497,236 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     );
   }
 
+  const showToolbars = !(isFullscreen && immersiveChromeHidden);
+
   return (
     <div
       ref={readerContainerRef}
-      className="flex flex-col h-[calc(100dvh-4rem)] bg-slate-100 relative"
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col w-screen h-[100dvh] bg-slate-900'
+          : 'flex flex-col h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] bg-slate-100 relative'
+      }
     >
       {/* Top Reader Toolbar */}
-      <div className="bg-white border-b border-slate-200 px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((v) => !v)}
-            title="Toggle 18 Chapters Index"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 cursor-pointer shrink-0"
-          >
-            <List className="w-4 h-4" />
-            <span className="hidden sm:inline">Chapters</span>
-          </button>
-
-          {hasUnlockedFull && activeToken ? (
-            <div className="flex items-center gap-1.5 text-xs min-w-0">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span className="font-mono font-semibold text-slate-900 truncate max-w-[125px] sm:max-w-none">
-                {activeToken.tokenCode}
-              </span>
-              <span className="hidden md:inline text-slate-500">
-                · {activeToken.label}
-              </span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 text-xs min-w-0">
-              <span className="font-semibold text-amber-700 truncate">
-                Sample (1–{FREE_SAMPLE_END_PAGE})
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsSampleMode(false)}
-                className="text-blue-700 font-semibold hover:underline cursor-pointer shrink-0"
-              >
-                Token
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Center Page Navigation (Desktop/Tablet) */}
-        <div className="hidden md:flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => goToPage(currentPage - 1)}
-            className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-            title="Previous Page"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          <form
-            onSubmit={handleJumpSubmit}
-            className="flex items-center gap-1.5 text-xs font-mono"
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              value={pageJumpInput}
-              onChange={(e) => setPageJumpInput(e.target.value)}
-              className="w-12 text-center py-1 border border-slate-300 rounded text-xs font-mono tabular-nums"
-              aria-label="Page number"
-            />
-            <span className="text-slate-500 tabular-nums">/ {numPages}</span>
-          </form>
-
-          <button
-            type="button"
-            disabled={currentPage >= maxAllowedPage}
-            onClick={() => goToPage(currentPage + 1)}
-            className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-            title="Next Page"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Right Zoom & Exit Controls */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() =>
-              setZoomMultiplier((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))
-            }
-            className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 cursor-pointer"
-            title="Zoom Out"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="text-xs font-mono text-slate-600 w-10 text-center tabular-nums">
-            {Math.round(zoomMultiplier * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() =>
-              setZoomMultiplier((z) => Math.min(3, Number((z + 0.25).toFixed(2))))
-            }
-            className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 cursor-pointer"
-            title="Zoom In"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          {zoomMultiplier !== 1 && (
+      {showToolbars && (
+        <div
+          className={`border-b px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+            isFullscreen
+              ? 'bg-slate-900/95 border-slate-800 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={handleResetFit}
-              title="Reset to Fit Screen Width"
-              className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer"
+              onClick={() => setSidebarOpen((v) => !v)}
+              title="Toggle 18 Chapters Index"
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded border cursor-pointer shrink-0 ${
+                isFullscreen
+                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
+              }`}
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>Fit</span>
+              <List className="w-4 h-4" />
+              <span className="hidden sm:inline">Chapters</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="hidden sm:inline-flex p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 cursor-pointer"
-            title="Toggle Fullscreen"
-          >
-            {isFullscreen ? (
-              <Minimize2 className="w-4 h-4" />
+
+            {hasUnlockedFull && activeToken ? (
+              <div className="flex items-center gap-1.5 text-xs min-w-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span
+                  className={`font-mono font-semibold truncate max-w-[105px] sm:max-w-none ${
+                    isFullscreen ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {activeToken.tokenCode}
+                </span>
+                <span
+                  className={`hidden md:inline ${
+                    isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                  }`}
+                >
+                  · {activeToken.label}
+                </span>
+              </div>
             ) : (
-              <Maximize2 className="w-4 h-4" />
+              <div className="flex items-center gap-1.5 text-xs min-w-0">
+                <span
+                  className={`font-semibold truncate ${
+                    isFullscreen ? 'text-amber-300' : 'text-amber-700'
+                  }`}
+                >
+                  Sample (1–{FREE_SAMPLE_END_PAGE})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsSampleMode(false)}
+                  className={`font-semibold hover:underline cursor-pointer shrink-0 ${
+                    isFullscreen ? 'text-blue-300' : 'text-blue-700'
+                  }`}
+                >
+                  Token
+                </button>
+              </div>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={onBackToStore}
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Close</span>
-          </button>
+          </div>
+
+          {/* Center Page Navigation (Desktop/Tablet) */}
+          <div className="hidden md:flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => goToPage(currentPage - 1)}
+              className={`p-1.5 border rounded disabled:opacity-40 cursor-pointer ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+              }`}
+              title="Previous Page"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <form
+              onSubmit={handleJumpSubmit}
+              className="flex items-center gap-1.5 text-xs font-mono"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageJumpInput}
+                onChange={(e) => setPageJumpInput(e.target.value)}
+                className={`w-12 text-center py-1 border rounded text-xs font-mono tabular-nums ${
+                  isFullscreen
+                    ? 'border-slate-700 bg-slate-800 text-white'
+                    : 'border-slate-300 bg-white text-slate-900'
+                }`}
+                aria-label="Page number"
+              />
+              <span
+                className={`tabular-nums ${
+                  isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                / {numPages}
+              </span>
+            </form>
+
+            <button
+              type="button"
+              disabled={currentPage >= maxAllowedPage}
+              onClick={() => goToPage(currentPage + 1)}
+              className={`p-1.5 border rounded disabled:opacity-40 cursor-pointer ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+              }`}
+              title="Next Page"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Right Zoom, Full Screen & Exit Controls */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() =>
+                setZoomMultiplier((z) =>
+                  Math.max(0.75, Number((z - 0.25).toFixed(2)))
+                )
+              }
+              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+              }`}
+              title="Zoom Out"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+            <span
+              className={`text-xs font-mono w-9 sm:w-10 text-center tabular-nums ${
+                isFullscreen ? 'text-slate-300' : 'text-slate-600'
+              }`}
+            >
+              {Math.round(zoomMultiplier * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setZoomMultiplier((z) =>
+                  Math.min(3, Number((z + 0.25).toFixed(2)))
+                )
+              }
+              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+              }`}
+              title="Zoom In"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+            {zoomMultiplier !== 1 && (
+              <button
+                type="button"
+                onClick={handleResetFit}
+                title="Reset to Fit Screen Width"
+                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span className="hidden sm:inline">Fit</span>
+              </button>
+            )}
+
+            {isFullscreen && (
+              <button
+                type="button"
+                onClick={() => setImmersiveChromeHidden(true)}
+                title="Hide Toolbars (Pure Full Screen)"
+                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded cursor-pointer"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Hide Bars</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              className={`min-h-[36px] inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-semibold border rounded cursor-pointer ${
+                isFullscreen
+                  ? 'border-blue-500 bg-blue-600 hover:bg-blue-500 text-white'
+                  : 'border-slate-300 bg-[#0B1F4D] hover:bg-[#132F73] text-white'
+              }`}
+              title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Mode'}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden xs:inline sm:inline">
+                {isFullscreen ? 'Exit' : 'Full'}
+              </span>
+            </button>
+
+            {!isFullscreen && (
+              <button
+                type="button"
+                onClick={onBackToStore}
+                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer"
+                title="Close Reader"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Close</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Reader Split Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
@@ -594,14 +734,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         {sidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="md:hidden fixed inset-0 z-20 bg-slate-900/40"
+            className="md:hidden fixed inset-0 z-20 bg-slate-900/50"
             aria-hidden="true"
           />
         )}
 
         {/* Chapter Quick-Jump Sidebar (Overlay Drawer on Mobile, Split Column on Desktop) */}
         {sidebarOpen && (
-          <aside className="fixed md:static inset-y-0 left-0 z-30 w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-0 shadow-2xl md:shadow-none">
+          <aside className="fixed md:static inset-y-0 left-0 z-30 w-72 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-0 shadow-2xl md:shadow-none">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <span className="text-xs font-mono uppercase tracking-wider font-semibold text-slate-600">
                 18 Chapters Index
@@ -609,7 +749,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="md:hidden p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="md:hidden min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer"
                 aria-label="Close chapters"
               >
                 <X className="w-4 h-4" />
@@ -619,7 +759,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectChapter(1)}
-                className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
+                className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
                   currentPage <= 4 ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-slate-700'
                 }`}
               >
@@ -665,12 +805,18 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         {/* PDF Canvas Viewport: block overflow-auto allows true 2D panning when zoomed */}
         <div
           ref={viewportScrollRef}
-          className="flex-1 overflow-auto touch-pan-x touch-pan-y reader-scroll px-2 py-3 sm:p-6 select-none"
+          className={`flex-1 overflow-auto touch-pan-x touch-pan-y reader-scroll select-none ${
+            isFullscreen ? 'px-1 py-2 sm:p-4' : 'px-2 py-3 sm:p-6'
+          }`}
           onContextMenu={(e) => e.preventDefault()}
         >
           {loadingPdf && (
-            <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-600">
-              <Loader2 className="w-7 h-7 animate-spin text-[#0B1F4D]" />
+            <div
+              className={`min-h-[60vh] flex flex-col items-center justify-center gap-3 ${
+                isFullscreen ? 'text-slate-200' : 'text-slate-600'
+              }`}
+            >
+              <Loader2 className="w-7 h-7 animate-spin text-blue-500" />
               <span className="text-sm font-medium">
                 Loading Training Manual ({numPages} Pages)...
               </span>
@@ -685,7 +831,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {!loadingPdf && !pdfError && (
-            <div className="w-fit mx-auto relative bg-white border border-slate-300 shadow-sm">
+            <div
+              onClick={() => {
+                if (isFullscreen && immersiveChromeHidden) {
+                  setImmersiveChromeHidden(false);
+                }
+              }}
+              className="w-fit mx-auto relative bg-white border border-slate-300 shadow-sm"
+            >
               <canvas ref={canvasRef} className="block" />
 
               {/* Subtle Security License Watermark Overlay */}
@@ -725,14 +878,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSampleMode(false)}
-                  className="px-3.5 py-2 text-xs font-semibold border border-blue-300/40 rounded hover:bg-white/10 cursor-pointer"
+                  className="min-h-[40px] px-3.5 py-2 text-xs font-semibold border border-blue-300/40 rounded hover:bg-white/10 cursor-pointer"
                 >
                   Have Token
                 </button>
                 <button
                   type="button"
                   onClick={onBuyBook}
-                  className="px-4 py-2 text-xs font-semibold bg-white text-[#0B1F4D] rounded hover:bg-blue-50 cursor-pointer"
+                  className="min-h-[40px] px-4 py-2 text-xs font-semibold bg-white text-[#0B1F4D] rounded hover:bg-blue-50 cursor-pointer"
                 >
                   Buy Full Book
                 </button>
@@ -742,43 +895,114 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         </div>
       </div>
 
+      {/* Floating Compact Controls when Toolbars are Hidden in Pure Full-Screen */}
+      {isFullscreen && immersiveChromeHidden && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 backdrop-blur-md border border-slate-700 text-white rounded-full px-3 py-1.5 flex items-center gap-2 shadow-xl pb-safe">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => goToPage(currentPage - 1)}
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            aria-label="Previous page"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <span className="text-xs font-mono tabular-nums px-1.5">
+            {currentPage} / {numPages}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage >= maxAllowedPage}
+            onClick={() => goToPage(currentPage + 1)}
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
+            aria-label="Next page"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+          <span className="w-px h-4 bg-slate-700" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={() => setImmersiveChromeHidden(false)}
+            className="min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-medium hover:bg-slate-800 rounded-full cursor-pointer"
+            title="Show Controls"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Bars</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            className="min-h-[36px] inline-flex items-center gap-1 px-2 text-xs font-medium text-blue-300 hover:bg-slate-800 rounded-full cursor-pointer"
+            title="Exit Full Screen"
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Mobile Bottom Page Navigation Bar */}
-      <div className="md:hidden bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
-        <button
-          type="button"
-          disabled={currentPage <= 1}
-          onClick={() => goToPage(currentPage - 1)}
-          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer"
+      {showToolbars && (
+        <div
+          className={`md:hidden border-t px-3 py-2 pb-safe flex items-center justify-between gap-2 shrink-0 ${
+            isFullscreen
+              ? 'bg-slate-900/95 border-slate-800 text-slate-100'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
         >
-          <ChevronLeft className="w-4 h-4" />
-          <span>Prev</span>
-        </button>
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => goToPage(currentPage - 1)}
+            className={`min-h-[42px] inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold border rounded disabled:opacity-40 cursor-pointer ${
+              isFullscreen
+                ? 'border-slate-700 bg-slate-800 active:bg-slate-700 text-white'
+                : 'border-slate-200 bg-slate-50 active:bg-slate-100 text-slate-900'
+            }`}
+          >
+            <ChevronLeft className="w-4 h-4" />
+            <span>Prev</span>
+          </button>
 
-        <form
-          onSubmit={handleJumpSubmit}
-          className="flex items-center gap-1.5 text-xs font-mono"
-        >
-          <input
-            type="text"
-            inputMode="numeric"
-            value={pageJumpInput}
-            onChange={(e) => setPageJumpInput(e.target.value)}
-            className="w-12 text-center py-1 border border-slate-300 rounded text-xs font-mono tabular-nums"
-            aria-label="Mobile page number"
-          />
-          <span className="text-slate-500 tabular-nums">/ {numPages}</span>
-        </form>
+          <form
+            onSubmit={handleJumpSubmit}
+            className="flex items-center gap-1.5 text-xs font-mono"
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              value={pageJumpInput}
+              onChange={(e) => setPageJumpInput(e.target.value)}
+              className={`w-12 text-center py-1.5 border rounded text-xs font-mono tabular-nums ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 text-white'
+                  : 'border-slate-300 bg-white text-slate-900'
+              }`}
+              aria-label="Mobile page number"
+            />
+            <span
+              className={`tabular-nums ${
+                isFullscreen ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              / {numPages}
+            </span>
+          </form>
 
-        <button
-          type="button"
-          disabled={currentPage >= maxAllowedPage}
-          onClick={() => goToPage(currentPage + 1)}
-          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer"
-        >
-          <span>Next</span>
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={currentPage >= maxAllowedPage}
+            onClick={() => goToPage(currentPage + 1)}
+            className={`min-h-[42px] inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold border rounded disabled:opacity-40 cursor-pointer ${
+              isFullscreen
+                ? 'border-slate-700 bg-slate-800 active:bg-slate-700 text-white'
+                : 'border-slate-200 bg-slate-50 active:bg-slate-100 text-slate-900'
+            }`}
+          >
+            <span>Next</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -507,15 +507,15 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           {categories.length > 1 && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar max-w-full">
               {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`min-h-[38px] px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedCategory === cat
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -636,7 +636,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveCourse(course)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Play className="w-3.5 h-3.5 text-blue-700" />
                       <span>{enrolled ? 'Watch Lessons' : 'Curriculum & Demo'}</span>
@@ -654,7 +654,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                             subtitle: course.durationLabel,
                           })
                         }
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <span>Enroll Now</span>
                       </button>

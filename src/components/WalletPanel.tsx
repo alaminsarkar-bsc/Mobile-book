@@ -276,7 +276,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
         {/* Left: Deposit Funds Form */}
         <form
           onSubmit={handleDepositSubmit}
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5"
+          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-4 sm:p-6 space-y-5"
         >
           <div>
             <h2 className="text-lg font-bold text-slate-900">
@@ -299,7 +299,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                   key={amt}
                   type="button"
                   onClick={() => setDepositAmount(String(amt))}
-                  className={`px-3.5 py-1.5 text-xs font-mono font-semibold rounded border cursor-pointer tabular-nums ${
+                  className={`min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-semibold rounded border cursor-pointer tabular-nums ${
                     Number(depositAmount) === amt
                       ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -353,19 +353,19 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
             </div>
           </div>
 
-          <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex items-start justify-between gap-3">
-            <div className="min-w-0">
+          <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
                 Send ৳{Number(depositAmount) || 0} via {paymentMethod.toUpperCase()} to:
               </span>
-              <p className="font-mono text-base font-bold text-slate-900 break-words">
+              <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
                 {getAccountNumber()}
               </p>
             </div>
             <button
               type="button"
               onClick={handleCopyAccount}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
             >
               {copiedAccount ? (
                 <>

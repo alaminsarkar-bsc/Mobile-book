@@ -199,14 +199,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-lg w-full max-w-xl my-8 overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-lg w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <CreditCard className="w-5 h-5 text-[#0B1F4D] shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-900 truncate">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 {isRemote
                   ? 'Book Remote Servicing Order'
                   : isCourse
@@ -221,12 +221,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-500 hover:text-slate-800 rounded hover:bg-slate-200 transition-colors cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-500 hover:text-slate-800 rounded hover:bg-slate-200 transition-colors cursor-pointer shrink-0"
+            aria-label="Close checkout"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto pb-safe">
         {createdOrderId ? (
           <div className="p-6 sm:p-8 text-center">
             <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-4 border border-emerald-200">
@@ -289,7 +291,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5">
             {/* Step 1: Account Verification Gate */}
             {!user ? (
               <div className="bg-blue-50 border border-blue-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -588,6 +590,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
           </form>
         )}
+        </div>
       </div>
     </div>
   );

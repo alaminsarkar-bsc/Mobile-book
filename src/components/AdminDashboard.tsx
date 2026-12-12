@@ -815,11 +815,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex md:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'orders'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -830,7 +830,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('wallets')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'wallets'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -842,7 +842,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('courses')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'courses'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -854,7 +854,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('remote')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'remote'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -866,7 +866,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('tokens')}
-            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'tokens'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -877,7 +877,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'settings'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -1065,11 +1065,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <p className="text-sm font-bold text-slate-900">
                           {order.itemTitle}
                         </p>
-                        <p className="text-xs text-slate-600 mt-0.5">
+                        <p className="text-xs text-slate-600 mt-0.5 break-words">
                           <span className="font-semibold text-slate-800">
                             {order.buyerName}
                           </span>{' '}
-                          ({order.buyerEmail} · {order.buyerPhone})
+                          (<span className="break-all">{order.buyerEmail}</span> · {order.buyerPhone})
                         </p>
                       </div>
 

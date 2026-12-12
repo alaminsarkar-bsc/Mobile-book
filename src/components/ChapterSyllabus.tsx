@@ -57,7 +57,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex flex-wrap gap-2 mb-8">
+        <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
           {CATEGORIES.map((category) => {
             const active = selectedCategory === category;
             return (
@@ -65,7 +65,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 key={category}
                 type="button"
                 onClick={() => setSelectedCategory(category)}
-                className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+                className={`min-h-[40px] whitespace-nowrap shrink-0 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                     : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100'

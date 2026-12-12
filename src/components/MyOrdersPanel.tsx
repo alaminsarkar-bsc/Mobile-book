@@ -248,19 +248,19 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       {order.paymentMethod}
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
                       Sender / Source
                     </span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-slate-900 break-all">
                       {order.senderNumber}
                     </span>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
                       Transaction ID
                     </span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-slate-900 break-all">
                       {order.transactionId}
                     </span>
                   </div>
@@ -280,14 +280,14 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       <span className="block text-[11px] font-mono uppercase text-emerald-800 font-semibold">
                         Your Active Access Token
                       </span>
-                      <div className="flex items-center gap-2 mt-1">
-                        <code className="font-mono text-base sm:text-lg font-bold text-slate-900 tracking-wide">
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <code className="font-mono text-sm sm:text-lg font-bold text-slate-900 tracking-wide break-all">
                           {order.accessTokenCode}
                         </code>
                         <button
                           type="button"
                           onClick={() => handleCopyToken(order.accessTokenCode)}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-white border border-emerald-300 rounded text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                          className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-white border border-emerald-300 rounded text-emerald-800 hover:bg-emerald-100 cursor-pointer shrink-0"
                         >
                           {copiedId === order.accessTokenCode ? (
                             <>

@@ -8,15 +8,16 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
   title = 'Android Mobile Hardware & Schematic Repair',
 }) => {
   return (
-    <div className="relative mx-auto w-full max-w-[360px] select-none">
-      {/* Subtle paper backdrop offset */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 translate-x-3 translate-y-3 rounded-md bg-slate-200 border border-slate-300"
-      />
+    <div className="mx-auto w-full max-w-[320px] sm:max-w-[360px] pr-3 pb-3 select-none">
+      <div className="relative">
+        {/* Subtle paper backdrop offset */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 translate-x-2.5 translate-y-2.5 sm:translate-x-3 sm:translate-y-3 rounded-md bg-slate-200 border border-slate-300"
+        />
 
-      {/* Main Blueprint Cover Card */}
-      <div className="relative rounded-md bg-[#0B1F4D] text-white border border-[#1E3A8A] overflow-hidden p-7 flex flex-col justify-between aspect-[3/4]">
+        {/* Main Blueprint Cover Card */}
+        <div className="relative rounded-md bg-[#0B1F4D] text-white border border-[#1E3A8A] overflow-hidden p-5 sm:p-7 flex flex-col justify-between aspect-[3/4]">
         {/* Precision PCB Trace SVG Decoration */}
         <svg
           aria-hidden="true"
@@ -116,6 +117,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
           <span className="text-[11px] font-mono text-blue-200">
             DIGITAL PDF
           </span>
+        </div>
         </div>
       </div>
     </div>

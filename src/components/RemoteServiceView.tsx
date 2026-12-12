@@ -73,8 +73,8 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 overflow-x-auto no-scrollbar max-w-full">
             {(
               [
                 { id: 'all', label: 'All Devices' },
@@ -86,7 +86,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setPlatformFilter(tab.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   platformFilter === tab.id
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -249,7 +249,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
                         subtitle: `${isIphone ? 'iPhone' : 'Android'} · ${service.estimatedTime}`,
                       })
                     }
-                    className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
                   >
                     <span>Order Remote Service</span>
                     <ArrowRight className="w-4 h-4" />

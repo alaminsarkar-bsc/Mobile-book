@@ -32,16 +32,16 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
           {/* Left Column: Authentic Manual Cover & Sample Trigger */}
           <div className="lg:col-span-5 flex flex-col items-center">
             <BookCoverArt title={settings.bookTitle} />
-            <div className="mt-6 flex items-center gap-4 text-xs font-mono text-slate-600">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs font-mono text-slate-600 text-center">
               <button
                 type="button"
                 onClick={onOpenSample}
-                className="inline-flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-800 underline underline-offset-4 cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-800 underline underline-offset-4 cursor-pointer"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 Read Free Sample (Pages 1–6)
               </button>
-              <span className="text-slate-300">|</span>
+              <span className="hidden sm:inline text-slate-300">|</span>
               <span>308 Pages · Instant Token</span>
             </div>
           </div>
@@ -120,11 +120,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   </div>
                 </div>
 
-                <div className="text-right text-xs text-slate-600">
+                <div className="text-left sm:text-right text-xs text-slate-600">
                   <span className="block font-medium text-slate-900">
-                    bKash · Nagad · Rocket · Bank
+                    bKash · Nagad · Rocket · Bank · Wallet
                   </span>
-                  <span>Manual verification & instant token</span>
+                  <span>Instant wallet or fast manual verification</span>
                 </div>
               </div>
 
@@ -152,7 +152,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   type="button"
                   disabled={!settings.isAvailable}
                   onClick={onBuyClick}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer"
+                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer"
                 >
                   <span>
                     {settings.isAvailable
@@ -165,7 +165,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 <button
                   type="button"
                   onClick={onOpenTokenReader}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
                 >
                   <KeyRound className="w-4 h-4 text-blue-700" />
                   <span>I Have a Token</span>
