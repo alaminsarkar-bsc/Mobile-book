@@ -12,6 +12,7 @@ import {
   MonitorSmartphone,
   Pencil,
   Plus,
+  RefreshCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -27,19 +28,23 @@ import {
   adminAdjustWalletBalance,
   approveOrderAndIssueToken,
   batchImportCoursePlaylist,
+  buildRefundApplicationUrl,
   clearAdminDatabaseSections,
   compressImageFileToDataUrl,
   deleteAccessTokenAdmin,
   deleteCourse,
   deleteCourseLesson,
   deleteOrderAdmin,
+  deleteRefundRequestAdmin,
   deleteRemoteService,
   deleteWalletAdmin,
   fetchAllCoursesAdmin,
   fetchAllRemoteServicesAdmin,
   fetchCourseLessons,
+  markOrderServiceFailed,
   mintManualToken,
   rejectOrder,
+  resolveRefundRequestAdmin,
   saveCourse,
   saveCourseLesson,
   saveRemoteService,
@@ -47,6 +52,7 @@ import {
   seedStarterCoursesAdmin,
   seedStarterRemoteServicesAdmin,
   subscribeToAdminOrders,
+  subscribeToAdminRefundRequests,
   subscribeToAdminTokens,
   subscribeToAdminWallets,
   toggleAccessTokenStatus,
@@ -60,6 +66,7 @@ import type {
   OrderCategory,
   OrderRecord,
   OrderStatus,
+  RefundRequestRecord,
   RemotePlatform,
   RemoteServiceRecord,
   StoreSettings,
@@ -68,6 +75,7 @@ import type {
 
 export type AdminTab =
   | 'orders'
+  | 'refunds'
   | 'courses'
   | 'remote'
   | 'wallets'
@@ -91,6 +99,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const [tab, setTab] = useState<AdminTab>(initialTab);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [refundRequests, setRefundRequests] = useState<RefundRequestRecord[]>(
+    []
+  );
   const [tokens, setTokens] = useState<AccessTokenRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [courses, setCourses] = useState<CourseRecord[]>([]);
@@ -108,6 +119,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     null
   );
   const [orderNotes, setOrderNotes] = useState<Record<string, string>>({});
+  const [refundNotes, setRefundNotes] = useState<Record<string, string>>({});
+  const [processingRefundId, setProcessingRefundId] = useState<string | null>(
+    null
+  );
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Course management state
@@ -198,6 +213,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     orders: true,
     tokens: true,
     wallets: true,
+    refundRequests: true,
     courses: false,
     remoteServices: false,
   });
@@ -227,12 +243,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   useEffect(() => {
     const unsubOrders = subscribeToAdminOrders(setOrders);
+    const unsubRefunds = subscribeToAdminRefundRequests(setRefundRequests);
     const unsubTokens = subscribeToAdminTokens(setTokens);
     const unsubWallets = subscribeToAdminWallets(setWallets);
     void fetchAllCoursesAdmin().then(setCourses);
     void fetchAllRemoteServicesAdmin().then(setRemoteServices);
     return () => {
       unsubOrders();
+      unsubRefunds();
       unsubTokens();
       unsubWallets();
     };
@@ -252,6 +270,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       0
     );
     const activeTokens = tokens.filter((t) => t.status === 'active').length;
+    const pendingRefundCount = refundRequests.filter(
+      (r) => r.status === 'pending'
+    ).length;
     return {
       totalRevenue,
       pendingCount: pendingOrders.length,
@@ -259,8 +280,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         (o) => o.status === 'approved' || o.status === 'completed'
       ).length,
       activeTokens,
+      pendingRefundCount,
     };
-  }, [orders, tokens]);
+  }, [orders, tokens, refundRequests]);
 
   const filteredOrders = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -351,6 +373,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const handleMarkServiceFailed = async (order: OrderRecord) => {
+    setActionError('');
+    setProcessingOrderId(order.id);
+    try {
+      await markOrderServiceFailed(
+        order.id,
+        orderNotes[order.id]?.trim() ||
+          'Service could not be completed. Customer may apply for a refund using the Refund Application Link.'
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to mark order as service failed.'
+      );
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string) => {
     setActionError('');
     setProcessingOrderId(orderId);
@@ -362,6 +404,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
     } finally {
       setProcessingOrderId(null);
+    }
+  };
+
+  const handleResolveRefund = async (
+    request: RefundRequestRecord,
+    nextStatus: 'approved' | 'rejected',
+    creditWallet = false
+  ) => {
+    setActionError('');
+    setProcessingRefundId(request.orderId);
+    try {
+      await resolveRefundRequestAdmin({
+        request,
+        nextStatus,
+        creditWallet,
+        adminNote: refundNotes[request.orderId],
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update refund request.'
+      );
+    } finally {
+      setProcessingRefundId(null);
+    }
+  };
+
+  const handleDeleteRefund = async (orderId: string) => {
+    setActionError('');
+    setProcessingRefundId(orderId);
+    try {
+      await deleteRefundRequestAdmin(orderId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete refund request.'
+      );
+    } finally {
+      setProcessingRefundId(null);
     }
   };
 
@@ -765,7 +844,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       setClearConfirmText('');
       setClearResultMsg(
-        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
+        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.refundRequestsDeleted} refunds, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
       );
     } catch (err) {
       setActionError(
@@ -826,6 +905,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             Orders ({kpis.pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('refunds')}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'refunds'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <RefreshCcw className="w-4 h-4" />
+            <span>Refunds ({kpis.pendingRefundCount})</span>
           </button>
           <button
             type="button"
@@ -982,6 +1073,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   'in_progress',
                   'approved',
                   'completed',
+                  'service_failed',
                   'rejected',
                 ] as const
               ).map((status) => (
@@ -1012,8 +1104,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const isInProgress = order.status === 'in_progress';
                 const isApproved = order.status === 'approved';
                 const isCompleted = order.status === 'completed';
+                const isServiceFailed = order.status === 'service_failed';
+                const isRejected = order.status === 'rejected';
                 const isRemoteOrder = order.orderCategory === 'remote';
                 const isWalletDeposit = order.orderCategory === 'wallet';
+                const refundAppUrl = buildRefundApplicationUrl(order.id);
                 const busy = processingOrderId === order.id;
 
                 return (
@@ -1140,7 +1235,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       )}
 
-                      {(isPending || isInProgress) && (
+                      {(isPending ||
+                        isInProgress ||
+                        (isApproved && !isWalletDeposit)) && (
                         <input
                           type="text"
                           maxLength={280}
@@ -1153,35 +1250,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }
                           placeholder={
                             isRemoteOrder
-                              ? 'Note to buyer (e.g. Ready on AnyDesk / FRP Done)'
+                              ? 'Note to buyer (e.g. Ready on AnyDesk / Failure reason)'
                               : 'Optional note to buyer'
                           }
                           className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
                         />
+                      )}
+
+                      {isServiceFailed && !isWalletDeposit && (
+                        <div className="bg-rose-50 border border-rose-200 rounded px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-rose-800 font-medium">
+                            Service Failed — Refund Application Link Active
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(refundAppUrl)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-300 rounded text-rose-800 font-semibold hover:bg-rose-100 cursor-pointer"
+                          >
+                            {copiedText === refundAppUrl ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <Link2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {copiedText === refundAppUrl
+                                ? 'Refund Link Copied'
+                                : 'Copy Refund Link'}
+                            </span>
+                          </button>
+                        </div>
                       )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {isRemoteOrder ? (
                         <>
-                          {!isInProgress && !isCompleted && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleRemoteStatus(order, 'in_progress')
-                              }
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
-                            >
-                              {busy ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <Wrench className="w-3.5 h-3.5" />
-                              )}
-                              <span>Start Remote Work</span>
-                            </button>
-                          )}
-                          {!isCompleted && (
+                          {!isInProgress &&
+                            !isCompleted &&
+                            !isServiceFailed && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleRemoteStatus(order, 'in_progress')
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                              >
+                                {busy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Wrench className="w-3.5 h-3.5" />
+                                )}
+                                <span>Start Remote Work</span>
+                              </button>
+                            )}
+                          {!isCompleted && !isServiceFailed && (
                             <button
                               type="button"
                               disabled={busy}
@@ -1196,7 +1319,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           )}
                         </>
                       ) : (
-                        !isApproved && (
+                        !isApproved &&
+                        !isServiceFailed && (
                           <button
                             type="button"
                             disabled={busy}
@@ -1218,6 +1342,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </button>
                         )
                       )}
+
+                      {!isWalletDeposit &&
+                        !isCompleted &&
+                        !isServiceFailed &&
+                        !isRejected && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleMarkServiceFailed(order)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                          >
+                            <RefreshCcw className="w-3.5 h-3.5" />
+                            <span>Service Failed (Refund Link)</span>
+                          </button>
+                        )}
 
                       {isPending && (
                         <button
@@ -1262,6 +1401,171 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: REFUND APPLICATIONS (SERVICE FAILURE) */}
+      {tab === 'refunds' && (
+        <div className="space-y-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-5">
+            <h2 className="text-sm font-bold text-slate-900">
+              Service Failure Refund Applications
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              যেসব অর্ডার <strong>Service Failed</strong> হিসেবে চিহ্নিত করা
+              হয়েছে, কাস্টমাররা Refund Application Link দিয়ে এখানে আবেদন করবেন।
+              আপনি চাইলে সরাসরি <strong>Wallet-এ ব্যালেন্স ফেরত</strong> দিতে বা{' '}
+              <strong>bKash/Nagad/Bank রিফান্ড</strong> অনুমোদন করতে পারবেন।
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            {refundRequests.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">
+                No service-failure refund applications submitted yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {refundRequests.map((req) => {
+                  const busy = processingRefundId === req.orderId;
+                  return (
+                    <div
+                      key={req.id}
+                      className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-5"
+                    >
+                      <div className="space-y-2 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-mono font-bold text-slate-900">
+                            Order #{req.orderId.slice(0, 8).toUpperCase()}
+                          </span>
+                          <span className="font-mono uppercase text-blue-700 font-semibold">
+                            Target: {req.refundTarget}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span
+                            className={`font-mono uppercase font-semibold ${
+                              req.status === 'approved'
+                                ? 'text-emerald-700'
+                                : req.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {req.itemTitle} · ৳{req.amountBdt}
+                          </p>
+                          <p className="text-xs text-slate-600 break-words">
+                            {req.buyerName} (<span className="break-all">{req.buyerEmail}</span>)
+                          </p>
+                        </div>
+
+                        <div className="bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs space-y-1">
+                          <p>
+                            <strong>Payout Details:</strong>{' '}
+                            <span className="font-mono break-all">
+                              {req.accountDetails}
+                            </span>
+                          </p>
+                          <p className="text-slate-700">
+                            <strong>Reason:</strong> {req.reason}
+                          </p>
+                          {req.adminNote && (
+                            <p className="text-blue-800">
+                              <strong>Admin Note:</strong> {req.adminNote}
+                            </p>
+                          )}
+                        </div>
+
+                        {req.status === 'pending' && (
+                          <input
+                            type="text"
+                            maxLength={280}
+                            value={refundNotes[req.orderId] ?? ''}
+                            onChange={(e) =>
+                              setRefundNotes({
+                                ...refundNotes,
+                                [req.orderId]: e.target.value,
+                              })
+                            }
+                            placeholder="Optional admin note / refund TrxID"
+                            className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded"
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {req.status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleResolveRefund(req, 'approved', true)
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Wallet className="w-3.5 h-3.5" />
+                              )}
+                              <span>Approve & Credit Wallet (৳{req.amountBdt})</span>
+                            </button>
+                            {req.refundTarget !== 'wallet' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleResolveRefund(
+                                    req,
+                                    'approved',
+                                    false
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>
+                                  Approve {req.refundTarget.toUpperCase()} Refund
+                                </span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleResolveRefund(req, 'rejected', false)
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteRefund(req.orderId)}
+                          className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -2712,6 +3016,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     orders: true,
                     tokens: true,
                     wallets: true,
+                    refundRequests: true,
                     courses: true,
                     remoteServices: true,
                   })
@@ -2736,6 +3041,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {
                     key: 'wallets',
                     label: `Customer Wallets & Test Balances (${wallets.length})`,
+                  },
+                  {
+                    key: 'refundRequests',
+                    label: `Refund Applications (${refundRequests.length})`,
                   },
                   {
                     key: 'courses',

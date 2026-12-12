@@ -26,6 +26,7 @@ interface WalletPanelProps {
   settings: StoreSettings;
   onSignIn: () => Promise<void>;
   onNavigateServices: (target: 'storefront' | 'courses' | 'remote') => void;
+  onOpenPolicy?: (mode: 'terms' | 'refund') => void;
   embedded?: boolean;
 }
 
@@ -49,6 +50,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   settings,
   onSignIn,
   onNavigateServices,
+  onOpenPolicy,
   embedded = false,
 }) => {
   const [depositAmount, setDepositAmount] = useState('1000');
@@ -443,6 +445,32 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
               />
             </div>
           </div>
+
+          <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5 leading-relaxed">
+            <strong>Policy Note:</strong> ডিপোজিট করা ব্যালেন্স কেবল একাডেমির
+            সার্ভিসের (বই, কোর্স বা রিমোট সার্ভিস) মাধ্যমেই খরচ করতে হবে—ক্যাশ
+            আউট বা সাধারণ রিফান্ড নেই। তবে সার্ভিস দিতে ব্যর্থ হলে Refund
+            Application Link দেওয়া হবে।{' '}
+            {onOpenPolicy && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('terms')}
+                  className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                >
+                  Terms & Conditions
+                </button>
+                {' · '}
+                <button
+                  type="button"
+                  onClick={() => onOpenPolicy('refund')}
+                  className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                >
+                  Refund Policy
+                </button>
+              </>
+            )}
+          </p>
 
           <button
             type="submit"

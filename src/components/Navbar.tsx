@@ -21,7 +21,9 @@ export type AppView =
   | 'remote'
   | 'account'
   | 'reader'
-  | 'admin';
+  | 'admin'
+  | 'terms'
+  | 'refund';
 
 interface NavbarProps {
   activeView: AppView;

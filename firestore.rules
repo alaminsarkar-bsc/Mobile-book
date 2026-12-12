@@ -110,7 +110,7 @@ service cloud.firestore {
       data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
       data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
       data.amountBdt is number && data.amountBdt >= 50 && data.amountBdt <= 100000 &&
-      data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected'] &&
+      data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected', 'service_failed'] &&
       data.accessTokenCode is string && data.accessTokenCode.size() <= 40 &&
       data.adminNote is string && data.adminNote.size() <= 300 &&
       data.createdAt is timestamp &&
@@ -240,6 +240,33 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: RefundRequest
+    function isValidRefundRequest(data) {
+      return data.keys().hasAll([
+        'orderId', 'buyerUid', 'buyerName', 'buyerEmail', 'itemTitle',
+        'amountBdt', 'refundTarget', 'accountDetails', 'reason',
+        'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderId', 'buyerUid', 'buyerName', 'buyerEmail', 'itemTitle',
+        'amountBdt', 'refundTarget', 'accountDetails', 'reason',
+        'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.orderId) &&
+      isValidId(data.buyerUid) &&
+      data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100 &&
+      data.buyerEmail is string && data.buyerEmail.size() >= 5 && data.buyerEmail.size() <= 150 &&
+      data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160 &&
+      data.amountBdt is number && data.amountBdt >= 50 && data.amountBdt <= 100000 &&
+      data.refundTarget in ['wallet', 'bkash', 'nagad', 'rocket', 'bank'] &&
+      data.accountDetails is string && data.accountDetails.size() >= 4 && data.accountDetails.size() <= 160 &&
+      data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 400 &&
+      data.status in ['pending', 'approved', 'rejected'] &&
+      data.adminNote is string && data.adminNote.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Store settings singleton ('main')
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -335,6 +362,7 @@ service cloud.firestore {
         isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accessTokenCode', 'adminNote', 'updatedAt']) && (
           (incoming().status == 'rejected' && incoming().accessTokenCode == existing().accessTokenCode) ||
+          (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'remote'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status in ['in_progress', 'completed'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status == 'approved' && existing().orderCategory == 'wallet' && incoming().accessTokenCode == '') ||
           (incoming().status == 'approved' && isValidTokenId(incoming().accessTokenCode) &&
@@ -481,6 +509,40 @@ service cloud.firestore {
       allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
       allow list: if false;
       allow write: if false;
+    }
+
+    // Service-Failure Refund Applications (1 per failed service order, keyed by orderId)
+    match /refundRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        existing().buyerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().buyerUid == request.auth.uid
+      );
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidRefundRequest(incoming()) &&
+        incoming().orderId == requestId &&
+        incoming().buyerUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/orders/$(requestId)) &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.buyerUid == request.auth.uid &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.orderCategory in ['book', 'course', 'remote'] &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.status == 'service_failed' &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.amountBdt == incoming().amountBdt;
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidRefundRequest(incoming()) &&
+        incoming().orderId == existing().orderId &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().amountBdt == existing().amountBdt &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
     }
   }
 }

@@ -28,6 +28,7 @@ interface CheckoutModalProps {
   onSignIn: () => Promise<void>;
   onOpenWallet: () => void;
   onOrderSubmitted: (orderId: string) => void;
+  onOpenPolicy?: (mode: 'terms' | 'refund') => void;
 }
 
 const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; sub: string }> =
@@ -49,6 +50,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onSignIn,
   onOpenWallet,
   onOrderSubmitted,
+  onOpenPolicy,
 }) => {
   const walletBalance = wallet?.balanceBdt ?? 0;
   const hasEnoughBalance = walletBalance >= item.priceBdt;
@@ -564,6 +566,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {errorMsg}
               </p>
             )}
+
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              সাবমিট করার মাধ্যমে আপনি সম্মত হচ্ছেন যে পরিশোধিত/ডিপোজিট অর্থ
+              একাডেমির সার্ভিসে ব্যয় হবে; সার্ভিস সফল বা টোকেন চালু হলে সাধারণ
+              রিফান্ড নেই (সার্ভিস ব্যর্থ হলে Refund Application Link দেওয়া হবে)।{' '}
+              {onOpenPolicy && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPolicy('terms');
+                    }}
+                    className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                  >
+                    Terms
+                  </button>
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenPolicy('refund');
+                    }}
+                    className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                  >
+                    Refund Policy
+                  </button>
+                </>
+              )}
+            </p>
 
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
               <button

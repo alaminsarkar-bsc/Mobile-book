@@ -10,36 +10,43 @@ import {
   MonitorSmartphone,
   Play,
   ReceiptText,
+  RefreshCcw,
   Wallet,
   Wrench,
   XCircle,
 } from 'lucide-react';
-import type { OrderRecord } from '../types/bookStore';
+import { buildRefundApplicationUrl } from '../services/storeService';
+import type { OrderRecord, RefundRequestRecord } from '../types/bookStore';
 
 interface MyOrdersPanelProps {
   user: User | null;
   orders: OrderRecord[];
+  refundRequests?: RefundRequestRecord[];
   whatsappNumber: string;
   onSignIn: () => void;
   onOpenCheckout: () => void;
   onOpenWallet: () => void;
   onOpenReaderWithToken: (tokenCode: string) => void;
   onOpenCourse: (courseId: string) => void;
+  onOpenRefundForOrder?: (orderId: string) => void;
   embedded?: boolean;
 }
 
 export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   user,
   orders,
+  refundRequests = [],
   whatsappNumber,
   onSignIn,
   onOpenCheckout,
   onOpenWallet,
   onOpenReaderWithToken,
   onOpenCourse,
+  onOpenRefundForOrder,
   embedded = false,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const refundByOrderId = new Map(refundRequests.map((r) => [r.orderId, r]));
 
   const handleCopyToken = async (tokenCode: string) => {
     try {
@@ -166,6 +173,9 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
             const isInProgress = order.status === 'in_progress';
             const isCompleted = order.status === 'completed';
             const isRejected = order.status === 'rejected';
+            const isServiceFailed = order.status === 'service_failed';
+            const existingRefund = refundByOrderId.get(order.id);
+            const refundUrl = buildRefundApplicationUrl(order.id);
             const createdLabel = order.createdAt?.toDate
               ? order.createdAt.toDate().toLocaleString()
               : 'Just now';
@@ -212,6 +222,11 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       <span className="inline-flex items-center gap-1.5 text-blue-700">
                         <Wrench className="w-4 h-4" />
                         Remote Work In Progress
+                      </span>
+                    ) : isServiceFailed ? (
+                      <span className="inline-flex items-center gap-1.5 text-rose-700">
+                        <RefreshCcw className="w-4 h-4" />
+                        Service Failed · Refund Eligible
                       </span>
                     ) : isRejected ? (
                       <span className="inline-flex items-center gap-1.5 text-rose-700">
@@ -379,6 +394,58 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       {order.adminNote}
                     </p>
                   )}
+
+                {isServiceFailed && order.orderCategory !== 'wallet' && (
+                  <div className="mt-3 bg-rose-50 border border-rose-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1 text-xs">
+                      <span className="block font-mono uppercase text-[11px] text-rose-800 font-bold">
+                        {existingRefund
+                          ? `Refund Application: ${existingRefund.status.toUpperCase()}`
+                          : 'Service Failed — Refund Application Link'}
+                      </span>
+                      <p className="text-slate-700">
+                        {existingRefund
+                          ? existingRefund.adminNote ||
+                            `আপনার ৳${existingRefund.amountBdt} রিফান্ড আবেদন (${existingRefund.refundTarget.toUpperCase()}) রিভিউ করা হচ্ছে।`
+                          : 'সার্ভিসটি সম্পন্ন না হওয়ায় আপনি নিচের লিংক থেকে Wallet Credit অথবা bKash/Nagad/Rocket/Bank-এ রিফান্ড আবেদন করতে পারবেন।'}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyToken(refundUrl)}
+                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-rose-300 hover:bg-rose-100 text-rose-800 text-xs font-semibold rounded-md cursor-pointer"
+                      >
+                        {copiedId === refundUrl ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Link Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Refund Link</span>
+                          </>
+                        )}
+                      </button>
+                      {onOpenRefundForOrder && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenRefundForOrder(order.id)}
+                          className="min-h-[38px] inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                        >
+                          <RefreshCcw className="w-3.5 h-3.5" />
+                          <span>
+                            {existingRefund
+                              ? 'View Refund Status'
+                              : 'Open Refund Application'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}

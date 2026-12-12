@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type {
   OrderRecord,
+  RefundRequestRecord,
   StoreSettings,
   WalletRecord,
 } from '../types/bookStore';
@@ -24,6 +25,7 @@ interface AccountPanelProps {
   onChangeTab: (tab: AccountTab) => void;
   wallet: WalletRecord | null;
   orders: OrderRecord[];
+  refundRequests?: RefundRequestRecord[];
   settings: StoreSettings;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -31,6 +33,8 @@ interface AccountPanelProps {
   onOpenReaderWithToken: (tokenCode: string) => void;
   onOpenCourse: (courseId: string) => void;
   onNavigateServices: (target: 'storefront' | 'courses' | 'remote') => void;
+  onOpenRefundForOrder?: (orderId: string) => void;
+  onOpenPolicy?: (mode: 'terms' | 'refund') => void;
 }
 
 export const AccountPanel: React.FC<AccountPanelProps> = ({
@@ -39,6 +43,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   onChangeTab,
   wallet,
   orders,
+  refundRequests = [],
   settings,
   onSignIn,
   onSignOut,
@@ -46,6 +51,8 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   onOpenReaderWithToken,
   onOpenCourse,
   onNavigateServices,
+  onOpenRefundForOrder,
+  onOpenPolicy,
 }) => {
   if (!user) {
     return (
@@ -178,18 +185,21 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           settings={settings}
           onSignIn={onSignIn}
           onNavigateServices={onNavigateServices}
+          onOpenPolicy={onOpenPolicy}
           embedded
         />
       ) : (
         <MyOrdersPanel
           user={user}
           orders={orders}
+          refundRequests={refundRequests}
           whatsappNumber={settings.whatsappNumber}
           onSignIn={() => void onSignIn()}
           onOpenCheckout={onOpenCheckout}
           onOpenWallet={() => onChangeTab('wallet')}
           onOpenReaderWithToken={onOpenReaderWithToken}
           onOpenCourse={onOpenCourse}
+          onOpenRefundForOrder={onOpenRefundForOrder}
           embedded
         />
       )}

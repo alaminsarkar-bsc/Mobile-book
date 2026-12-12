@@ -8,6 +8,7 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar, type AppView } from './components/Navbar';
 import { PdfReader } from './components/PdfReader';
+import { PolicyPages } from './components/PolicyPages';
 import { RemoteServiceView } from './components/RemoteServiceView';
 import { StorefrontHero } from './components/StorefrontHero';
 import { VideoCoursesView } from './components/VideoCoursesView';
@@ -15,6 +16,7 @@ import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
   fetchStoreSettings,
   subscribeToMyOrders,
+  subscribeToMyRefundRequests,
   subscribeToMyWallet,
 } from './services/storeService';
 import {
@@ -23,6 +25,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   type CheckoutItem,
   type OrderRecord,
+  type RefundRequestRecord,
   type StoreSettings,
   type WalletRecord,
 } from './types/bookStore';
@@ -32,12 +35,17 @@ function AppShell() {
   const [user, setUser] = useState<User | null>(null);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
+  const [myRefundRequests, setMyRefundRequests] = useState<
+    RefundRequestRecord[]
+  >([]);
   const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('storefront');
   const [accountTab, setAccountTab] = useState<AccountTab>('wallet');
   const [adminTab, setAdminTab] = useState<AdminTab>('orders');
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
+  const [selectedRefundOrderId, setSelectedRefundOrderId] =
+    useState<string>('');
   const [checkoutItem, setCheckoutItem] = useState<CheckoutItem | null>(null);
 
   const [readerToken, setReaderToken] = useState('');
@@ -58,14 +66,18 @@ function AppShell() {
     priceBdt: settings.priceBdt,
   };
 
-  // Check ?token=... query parameter on initial load
+  // Check ?token=... or ?refundOrder=... query parameter on initial load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token')?.trim();
+    const urlRefundOrder = params.get('refundOrder')?.trim();
     if (urlToken) {
       setReaderToken(urlToken);
       setReaderSampleMode(false);
       setActiveView('reader');
+    } else if (urlRefundOrder) {
+      setSelectedRefundOrderId(urlRefundOrder);
+      setActiveView('refund');
     }
   }, []);
 
@@ -83,18 +95,24 @@ function AppShell() {
     void fetchStoreSettings().then(setSettings);
   }, []);
 
-  // Subscribe to current buyer's own orders & wallet only when signed in
+  // Subscribe to current buyer's own orders, wallet & refund applications when signed in
   useEffect(() => {
     if (!authReady || !user) {
       setMyOrders([]);
+      setMyRefundRequests([]);
       setWallet(null);
       return;
     }
     const unsubOrders = subscribeToMyOrders(user.uid, setMyOrders);
     const unsubWallet = subscribeToMyWallet(user.uid, setWallet);
+    const unsubRefunds = subscribeToMyRefundRequests(
+      user.uid,
+      setMyRefundRequests
+    );
     return () => {
       unsubOrders();
       unsubWallet();
+      unsubRefunds();
     };
   }, [authReady, user]);
 
@@ -300,6 +318,7 @@ function AppShell() {
             onChangeTab={setAccountTab}
             wallet={wallet}
             orders={myOrders}
+            refundRequests={myRefundRequests}
             settings={settings}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
@@ -310,6 +329,32 @@ function AppShell() {
               setActiveView('courses');
             }}
             onNavigateServices={(target) => setActiveView(target)}
+            onOpenRefundForOrder={(orderId) => {
+              setSelectedRefundOrderId(orderId);
+              setActiveView('refund');
+            }}
+            onOpenPolicy={(mode) => {
+              setSelectedRefundOrderId('');
+              setActiveView(mode);
+            }}
+          />
+        )}
+
+        {(activeView === 'terms' || activeView === 'refund') && (
+          <PolicyPages
+            mode={activeView}
+            user={user}
+            orders={myOrders}
+            refundRequests={myRefundRequests}
+            settings={settings}
+            initialOrderId={selectedRefundOrderId}
+            onSwitchMode={(mode) => setActiveView(mode)}
+            onBackHome={() => setActiveView('storefront')}
+            onOpenMyOrders={() => {
+              setAccountTab('orders');
+              setActiveView('account');
+            }}
+            onSignIn={handleSignIn}
           />
         )}
 
@@ -387,6 +432,23 @@ function AppShell() {
               >
                 My Orders
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedRefundOrderId('');
+                  setActiveView('refund');
+                }}
+                className="hover:text-white cursor-pointer"
+              >
+                Refund Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('terms')}
+                className="hover:text-white cursor-pointer"
+              >
+                Terms & Conditions
+              </button>
               {isAdmin && (
                 <button
                   type="button"
@@ -420,6 +482,10 @@ function AppShell() {
           onOrderSubmitted={() => {
             setAccountTab('orders');
             setActiveView('account');
+          }}
+          onOpenPolicy={(mode) => {
+            setSelectedRefundOrderId('');
+            setActiveView(mode);
           }}
         />
       )}

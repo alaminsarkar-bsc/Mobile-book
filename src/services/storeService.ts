@@ -34,6 +34,9 @@ import {
   type OrderRecord,
   type OrderStatus,
   type PaymentMethod,
+  type RefundRequestRecord,
+  type RefundStatus,
+  type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
   type StoreSettings,
@@ -1027,7 +1030,10 @@ export async function approveOrderAndIssueToken(params: {
 
 export async function updateRemoteOrderStatus(params: {
   orderId: string;
-  status: Extract<OrderStatus, 'in_progress' | 'completed' | 'rejected'>;
+  status: Extract<
+    OrderStatus,
+    'in_progress' | 'completed' | 'rejected' | 'service_failed'
+  >;
   adminNote: string;
 }): Promise<void> {
   const path = `orders/${params.orderId}`;
@@ -1036,6 +1042,8 @@ export async function updateRemoteOrderStatus(params: {
       ? 'Payment verified. Remote session started — please stay ready on AnyDesk / WhatsApp.'
       : params.status === 'completed'
       ? 'Remote Android/iPhone servicing completed successfully.'
+      : params.status === 'service_failed'
+      ? 'Service could not be completed. Use the Refund Application Link in My Orders to request a refund or wallet credit.'
       : 'Transaction ID could not be verified. Please contact support on WhatsApp.';
   const cleanNote = (params.adminNote.trim() || defaultMsg).slice(
     0,
@@ -1051,6 +1059,17 @@ export async function updateRemoteOrderStatus(params: {
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function markOrderServiceFailed(
+  orderId: string,
+  adminNote: string
+): Promise<void> {
+  return updateRemoteOrderStatus({
+    orderId,
+    status: 'service_failed',
+    adminNote,
+  });
 }
 
 export async function rejectOrder(
@@ -1866,18 +1885,21 @@ export async function clearAdminDatabaseSections(options: {
   wallets?: boolean;
   courses?: boolean;
   remoteServices?: boolean;
+  refundRequests?: boolean;
 }): Promise<{
   ordersDeleted: number;
   tokensDeleted: number;
   walletsDeleted: number;
   coursesDeleted: number;
   remoteServicesDeleted: number;
+  refundRequestsDeleted: number;
 }> {
   let ordersDeleted = 0;
   let tokensDeleted = 0;
   let walletsDeleted = 0;
   let coursesDeleted = 0;
   let remoteServicesDeleted = 0;
+  let refundRequestsDeleted = 0;
 
   if (options.orders) {
     ordersDeleted = await clearTopCollectionChunks('orders');
@@ -1913,6 +1935,9 @@ export async function clearAdminDatabaseSections(options: {
   if (options.remoteServices) {
     remoteServicesDeleted = await clearTopCollectionChunks('remoteServices');
   }
+  if (options.refundRequests) {
+    refundRequestsDeleted = await clearTopCollectionChunks('refundRequests');
+  }
 
   return {
     ordersDeleted,
@@ -1920,5 +1945,222 @@ export async function clearAdminDatabaseSections(options: {
     walletsDeleted,
     coursesDeleted,
     remoteServicesDeleted,
+    refundRequestsDeleted,
   };
+}
+
+// ======================= REFUND APPLICATIONS (SERVICE FAILURE) =======================
+
+export function buildRefundApplicationUrl(orderId: string): string {
+  return `${window.location.origin}${window.location.pathname}?refundOrder=${encodeURIComponent(orderId)}`;
+}
+
+function mapRefundRequestDoc(
+  id: string,
+  data: Record<string, unknown>
+): RefundRequestRecord {
+  return {
+    id,
+    orderId: String(data.orderId ?? id),
+    buyerUid: String(data.buyerUid ?? ''),
+    buyerName: String(data.buyerName ?? ''),
+    buyerEmail: String(data.buyerEmail ?? ''),
+    itemTitle: String(data.itemTitle ?? ''),
+    amountBdt: Number(data.amountBdt ?? 0),
+    refundTarget: (data.refundTarget ?? 'wallet') as RefundTarget,
+    accountDetails: String(data.accountDetails ?? ''),
+    reason: String(data.reason ?? ''),
+    status: (data.status ?? 'pending') as RefundStatus,
+    adminNote: String(data.adminNote ?? ''),
+    createdAt: data.createdAt as RefundRequestRecord['createdAt'],
+    updatedAt: data.updatedAt as RefundRequestRecord['updatedAt'],
+  };
+}
+
+export async function submitRefundApplication(params: {
+  order: OrderRecord;
+  refundTarget: RefundTarget;
+  accountDetails: string;
+  reason: string;
+}): Promise<string> {
+  const { order } = params;
+  if (!SCHEMA_LIMITS.idPattern.test(order.id)) {
+    throw new Error('Invalid order reference ID.');
+  }
+  if (order.orderCategory === 'wallet') {
+    throw new Error(
+      'Wallet deposits must be spent on Academy services and are not eligible for direct cashout.'
+    );
+  }
+  if (order.status !== 'service_failed') {
+    throw new Error(
+      'Refund applications can only be submitted for orders marked as Service Failed.'
+    );
+  }
+
+  const accountDetails = (
+    params.refundTarget === 'wallet' && !params.accountDetails.trim()
+      ? 'Academy Wallet Balance Credit'
+      : params.accountDetails.trim()
+  ).slice(0, SCHEMA_LIMITS.refundAccountDetails.max);
+  const reason = params.reason
+    .trim()
+    .slice(0, SCHEMA_LIMITS.refundReason.max);
+
+  if (accountDetails.length < SCHEMA_LIMITS.refundAccountDetails.min) {
+    throw new Error(
+      'Please enter your payout account number/details (at least 4 characters).'
+    );
+  }
+  if (reason.length < SCHEMA_LIMITS.refundReason.min) {
+    throw new Error('Please briefly explain the service failure issue.');
+  }
+
+  const path = `refundRequests/${order.id}`;
+  try {
+    await setDoc(doc(db, 'refundRequests', order.id), {
+      orderId: order.id,
+      buyerUid: order.buyerUid,
+      buyerName: order.buyerName.trim().slice(0, SCHEMA_LIMITS.buyerName.max),
+      buyerEmail: order.buyerEmail.trim().slice(0, SCHEMA_LIMITS.buyerEmail.max),
+      itemTitle: order.itemTitle.trim().slice(0, SCHEMA_LIMITS.itemTitle.max),
+      amountBdt: Math.round(Number(order.amountBdt) || 0),
+      refundTarget: params.refundTarget,
+      accountDetails,
+      reason,
+      status: 'pending',
+      adminNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return order.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToMyRefundRequests(
+  buyerUid: string,
+  onData: (requests: RefundRequestRecord[]) => void
+): Unsubscribe {
+  const path = 'refundRequests';
+  const q = query(
+    collection(db, path),
+    where('buyerUid', '==', buyerUid),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) => mapRefundRequestDoc(d.id, d.data()));
+      items.sort((a, b) => {
+        const ta = a.createdAt?.toMillis?.() ?? 0;
+        const tb = b.createdAt?.toMillis?.() ?? 0;
+        return tb - ta;
+      });
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToAdminRefundRequests(
+  onData: (requests: RefundRequestRecord[]) => void
+): Unsubscribe {
+  const path = 'refundRequests';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapRefundRequestDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function resolveRefundRequestAdmin(params: {
+  request: RefundRequestRecord;
+  nextStatus: Extract<RefundStatus, 'approved' | 'rejected'>;
+  creditWallet?: boolean;
+  adminNote?: string;
+}): Promise<void> {
+  const { request } = params;
+  const reqRef = doc(db, 'refundRequests', request.orderId);
+  const cleanNote = (
+    params.adminNote?.trim() ||
+    (params.nextStatus === 'approved'
+      ? params.creditWallet
+        ? `Refund approved: ৳${request.amountBdt} credited back to your Wallet Balance.`
+        : `Refund of ৳${request.amountBdt} sent via ${request.refundTarget.toUpperCase()}.`
+      : 'Refund request could not be approved under academy policy.')
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    if (params.nextStatus === 'approved' && params.creditWallet) {
+      const walletRef = doc(db, 'wallets', request.buyerUid);
+      const walletSnap = await getDoc(walletRef);
+      const batch = writeBatch(db);
+      const added = Math.max(0, Math.round(Number(request.amountBdt) || 0));
+
+      if (!walletSnap.exists()) {
+        batch.set(walletRef, {
+          uid: request.buyerUid,
+          email: request.buyerEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
+          displayName: request.buyerName.slice(0, SCHEMA_LIMITS.buyerName.max),
+          balanceBdt: added,
+          totalSpentBdt: 0,
+          demoClaimed: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+        const nextBalance = Math.min(
+          SCHEMA_LIMITS.walletBalanceBdt.max,
+          Math.round(current.balanceBdt + added)
+        );
+        batch.update(walletRef, {
+          balanceBdt: nextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      batch.update(reqRef, {
+        status: 'approved',
+        adminNote: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      return;
+    }
+
+    await updateDoc(reqRef, {
+      status: params.nextStatus,
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `refundRequests/${request.orderId}`
+    );
+  }
+}
+
+export async function deleteRefundRequestAdmin(orderId: string): Promise<void> {
+  const path = `refundRequests/${orderId}`;
+  try {
+    await deleteDoc(doc(db, 'refundRequests', orderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }

@@ -17,7 +17,10 @@ export type OrderStatus =
   | 'approved'
   | 'in_progress'
   | 'completed'
-  | 'rejected';
+  | 'rejected'
+  | 'service_failed';
+export type RefundTarget = 'wallet' | 'bkash' | 'nagad' | 'rocket' | 'bank';
+export type RefundStatus = 'pending' | 'approved' | 'rejected';
 export type TokenStatus = 'active' | 'revoked';
 export type AccessScope = 'book' | 'course' | 'bundle';
 export type RemotePlatform = 'android' | 'iphone';
@@ -142,6 +145,23 @@ export interface RemoteServiceRecord {
   updatedAt?: Timestamp;
 }
 
+export interface RefundRequestRecord {
+  id: string;
+  orderId: string;
+  buyerUid: string;
+  buyerName: string;
+  buyerEmail: string;
+  itemTitle: string;
+  amountBdt: number;
+  refundTarget: RefundTarget;
+  accountDetails: string;
+  reason: string;
+  status: RefundStatus;
+  adminNote: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 // Synchronized verbatim with firebase-blueprint.json bounds & patterns
 export const SCHEMA_LIMITS = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
@@ -181,6 +201,8 @@ export const SCHEMA_LIMITS = {
   supportedModels: { min: 2, max: 180 },
   estimatedTime: { min: 2, max: 60 },
   serviceImageUrl: { max: 150000 },
+  refundAccountDetails: { min: 4, max: 160 },
+  refundReason: { min: 5, max: 400 },
 } as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
