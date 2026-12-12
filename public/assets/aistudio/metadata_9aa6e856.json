@@ -1,6 +1,0 @@
-{
-  "name": "Al Amin Hardware Academy — Mobile Repair Book",
-  "description": "Official storefront, payment verification portal, and access-token-protected PDF reader for Android Mobile Hardware & Schematic Repair by MD Al Amin Sarkar.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
