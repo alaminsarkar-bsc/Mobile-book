@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
@@ -12,6 +12,7 @@ import {
   Lock,
   Maximize2,
   Minimize2,
+  RotateCcw,
   ShieldCheck,
   X,
   ZoomIn,
@@ -30,6 +31,14 @@ import {
 } from '../types/bookStore';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+const BASE_PREFIX = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+const PDFJS_ASSET_BASE = `${BASE_PREFIX}pdfjs/`;
+
+// Cap total backing canvas pixels (~12MP) to stay safe on iOS/Android GPU memory limits
+const MAX_CANVAS_PIXELS = 12_000_000;
 
 interface PdfReaderProps {
   initialToken: string;
@@ -56,15 +65,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [numPages, setNumPages] = useState(TOTAL_BOOK_PAGES);
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [pageJumpInput, setPageJumpInput] = useState(String(initialPage));
-  const [scale, setScale] = useState(1.25);
+  const [zoomMultiplier, setZoomMultiplier] = useState(1);
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 900
+  );
+  const [pageBaseWidth, setPageBaseWidth] = useState(595);
   const [loadingPdf, setLoadingPdf] = useState(false);
   const [renderingPage, setRenderingPage] = useState(false);
   const [pdfError, setPdfError] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readerContainerRef = useRef<HTMLDivElement | null>(null);
+  const viewportScrollRef = useRef<HTMLDivElement | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
 
   const hasUnlockedFull = Boolean(activeToken);
@@ -110,6 +126,26 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     }
   }, [initialSampleMode, initialPage, activeToken]);
 
+  // Track available viewport width via ResizeObserver for proportional fit-width scaling
+  useEffect(() => {
+    const el = viewportScrollRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        setContainerWidth(width);
+      }
+    };
+
+    updateWidth();
+    const observer = new ResizeObserver(() => {
+      updateWidth();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canReadCurrent, sidebarOpen]);
+
   // Load PDF document once access (sample or verified token) is granted
   useEffect(() => {
     if (!canReadCurrent || pdfDoc) return;
@@ -117,7 +153,16 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     setLoadingPdf(true);
     setPdfError('');
 
-    const loadingTask = pdfjsLib.getDocument({ url: PDF_ASSET_URL });
+    const loadingTask = pdfjsLib.getDocument({
+      url: PDF_ASSET_URL,
+      cMapUrl: `${PDFJS_ASSET_BASE}cmaps/`,
+      cMapPacked: true,
+      standardFontDataUrl: `${PDFJS_ASSET_BASE}standard_fonts/`,
+      wasmUrl: `${PDFJS_ASSET_BASE}wasm/`,
+      // Render embedded font glyphs directly as crisp canvas vector paths so
+      // Android/iOS browser font sanitizers never mangle Bengali conjuncts.
+      disableFontFace: true,
+    });
     loadingTask.promise
       .then((doc) => {
         if (cancelled) return;
@@ -141,10 +186,25 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
   }, [canReadCurrent, pdfDoc]);
 
+  // Compute exact fit-to-width PDF scale (capped sensibly on wide desktop monitors)
+  const fitScale = useMemo(() => {
+    const horizontalPadding = containerWidth < 640 ? 16 : 48;
+    const availableWidth = Math.max(240, containerWidth - horizontalPadding);
+    const rawFit = availableWidth / Math.max(1, pageBaseWidth);
+    if (containerWidth >= 900) {
+      return Math.min(rawFit, 1.35);
+    }
+    return rawFit;
+  }, [containerWidth, pageBaseWidth]);
+
+  const effectiveScale = useMemo(() => {
+    return Math.max(0.35, Math.min(4, fitScale * zoomMultiplier));
+  }, [fitScale, zoomMultiplier]);
+
   // Clamp current page in sample mode
   const maxAllowedPage = hasUnlockedFull ? numPages : FREE_SAMPLE_END_PAGE;
 
-  // Render active page on canvas at high DPI
+  // Render active page on canvas at high DPI with exact proportional width/height
   useEffect(() => {
     if (!pdfDoc || !canvasRef.current || !canReadCurrent) return;
     const safePage = Math.max(1, Math.min(maxAllowedPage, currentPage));
@@ -165,18 +225,37 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       .getPage(safePage)
       .then((page) => {
         if (cancelled || !canvasRef.current) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const viewport = page.getViewport({ scale });
+
+        const naturalVp = page.getViewport({ scale: 1 });
+        if (Math.abs(naturalVp.width - pageBaseWidth) > 2) {
+          setPageBaseWidth(naturalVp.width);
+        }
+
+        const viewport = page.getViewport({ scale: effectiveScale });
+        const cssWidth = Math.max(1, Math.round(viewport.width));
+        const cssHeight = Math.max(1, Math.round(viewport.height));
+
+        // Supersample small/mobile screens to >= 1500px wide for crisp Bengali vowel marks & conjuncts
+        const nativeDpr = window.devicePixelRatio || 1;
+        const minSharpDpr = 1500 / cssWidth;
+        let renderDpr = Math.min(Math.max(nativeDpr, minSharpDpr, 2), 3.75);
+        const rawPixels = cssWidth * renderDpr * (cssHeight * renderDpr);
+        if (rawPixels > MAX_CANVAS_PIXELS) {
+          renderDpr = Math.max(1, Math.sqrt(MAX_CANVAS_PIXELS / (cssWidth * cssHeight)));
+        }
+
         const canvas = canvasRef.current;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        canvas.width = Math.floor(viewport.width * dpr);
-        canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
+        canvas.width = Math.floor(viewport.width * renderDpr);
+        canvas.height = Math.floor(viewport.height * renderDpr);
+        canvas.style.width = `${cssWidth}px`;
+        canvas.style.height = `${cssHeight}px`;
 
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.setTransform(renderDpr, 0, 0, renderDpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
         const task = page.render({
           canvasContext: ctx,
@@ -209,7 +288,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         renderTaskRef.current.cancel();
       }
     };
-  }, [pdfDoc, currentPage, scale, canReadCurrent, maxAllowedPage]);
+  }, [pdfDoc, currentPage, effectiveScale, canReadCurrent, maxAllowedPage, pageBaseWidth]);
+
+  // Scroll page back to top smoothly when turning pages
+  const goToPage = useCallback(
+    (targetPage: number) => {
+      const clamped = Math.max(1, Math.min(maxAllowedPage, targetPage));
+      setCurrentPage(clamped);
+      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [maxAllowedPage]
+  );
 
   // Keyboard arrow navigation
   useEffect(() => {
@@ -222,14 +311,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         return;
       }
       if (e.key === 'ArrowRight') {
-        setCurrentPage((p) => Math.min(maxAllowedPage, p + 1));
+        goToPage(currentPage + 1);
       } else if (e.key === 'ArrowLeft') {
-        setCurrentPage((p) => Math.max(1, p - 1));
+        goToPage(currentPage - 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canReadCurrent, maxAllowedPage]);
+  }, [canReadCurrent, currentPage, goToPage]);
 
   const toggleFullscreen = async () => {
     if (!readerContainerRef.current) return;
@@ -250,8 +339,20 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     e.preventDefault();
     const parsed = parseInt(pageJumpInput, 10);
     if (!Number.isNaN(parsed)) {
-      setCurrentPage(Math.max(1, Math.min(maxAllowedPage, parsed)));
+      goToPage(parsed);
     }
+  };
+
+  const handleSelectChapter = (startPage: number) => {
+    goToPage(startPage);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setSidebarOpen(false);
+    }
+  };
+
+  const handleResetFit = () => {
+    setZoomMultiplier(1);
+    viewportScrollRef.current?.scrollTo({ left: 0 });
   };
 
   // Token Gate Screen (when neither unlocked nor sample mode)
@@ -349,25 +450,25 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   return (
     <div
       ref={readerContainerRef}
-      className="flex flex-col h-[calc(100vh-4rem)] bg-slate-100"
+      className="flex flex-col h-[calc(100dvh-4rem)] bg-slate-100 relative"
     >
       {/* Top Reader Toolbar */}
-      <div className="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2.5">
+      <div className="bg-white border-b border-slate-200 px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={() => setSidebarOpen((v) => !v)}
             title="Toggle 18 Chapters Index"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200 cursor-pointer shrink-0"
           >
             <List className="w-4 h-4" />
             <span className="hidden sm:inline">Chapters</span>
           </button>
 
           {hasUnlockedFull && activeToken ? (
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-1.5 text-xs min-w-0">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span className="font-mono font-semibold text-slate-900">
+              <span className="font-mono font-semibold text-slate-900 truncate max-w-[125px] sm:max-w-none">
                 {activeToken.tokenCode}
               </span>
               <span className="hidden md:inline text-slate-500">
@@ -375,36 +476,40 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-amber-700">
-                Free Sample Preview (Pages 1–{FREE_SAMPLE_END_PAGE})
+            <div className="flex items-center gap-1.5 text-xs min-w-0">
+              <span className="font-semibold text-amber-700 truncate">
+                Sample (1–{FREE_SAMPLE_END_PAGE})
               </span>
               <button
                 type="button"
                 onClick={() => setIsSampleMode(false)}
-                className="text-blue-700 font-semibold hover:underline cursor-pointer"
+                className="text-blue-700 font-semibold hover:underline cursor-pointer shrink-0"
               >
-                Enter Token
+                Token
               </button>
             </div>
           )}
         </div>
 
-        {/* Center Page Navigation */}
-        <div className="flex items-center gap-1.5">
+        {/* Center Page Navigation (Desktop/Tablet) */}
+        <div className="hidden md:flex items-center gap-1.5">
           <button
             type="button"
             disabled={currentPage <= 1}
-            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+            onClick={() => goToPage(currentPage - 1)}
             className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
             title="Previous Page"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
-          <form onSubmit={handleJumpSubmit} className="flex items-center gap-1.5 text-xs font-mono">
+          <form
+            onSubmit={handleJumpSubmit}
+            className="flex items-center gap-1.5 text-xs font-mono"
+          >
             <input
               type="text"
+              inputMode="numeric"
               value={pageJumpInput}
               onChange={(e) => setPageJumpInput(e.target.value)}
               className="w-12 text-center py-1 border border-slate-300 rounded text-xs font-mono tabular-nums"
@@ -416,9 +521,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           <button
             type="button"
             disabled={currentPage >= maxAllowedPage}
-            onClick={() =>
-              setCurrentPage((p) => Math.min(maxAllowedPage, p + 1))
-            }
+            onClick={() => goToPage(currentPage + 1)}
             className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
             title="Next Page"
           >
@@ -427,26 +530,41 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         </div>
 
         {/* Right Zoom & Exit Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setScale((s) => Math.max(0.65, Number((s - 0.15).toFixed(2))))}
+            onClick={() =>
+              setZoomMultiplier((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))
+            }
             className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 cursor-pointer"
             title="Zoom Out"
           >
             <ZoomOut className="w-4 h-4" />
           </button>
-          <span className="text-xs font-mono text-slate-600 w-11 text-center tabular-nums">
-            {Math.round(scale * 100)}%
+          <span className="text-xs font-mono text-slate-600 w-10 text-center tabular-nums">
+            {Math.round(zoomMultiplier * 100)}%
           </span>
           <button
             type="button"
-            onClick={() => setScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))}
+            onClick={() =>
+              setZoomMultiplier((z) => Math.min(3, Number((z + 0.25).toFixed(2))))
+            }
             className="p-1.5 border border-slate-200 rounded bg-white hover:bg-slate-50 cursor-pointer"
             title="Zoom In"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
+          {zoomMultiplier !== 1 && (
+            <button
+              type="button"
+              onClick={handleResetFit}
+              title="Reset to Fit Screen Width"
+              className="inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Fit</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -462,7 +580,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           <button
             type="button"
             onClick={onBackToStore}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Close</span>
@@ -471,10 +589,19 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       </div>
 
       {/* Main Reader Split Body */}
-      <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Chapter Quick-Jump Sidebar */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative">
+        {/* Mobile Backdrop for Chapter Drawer */}
         {sidebarOpen && (
-          <aside className="w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-0">
+          <div
+            onClick={() => setSidebarOpen(false)}
+            className="md:hidden fixed inset-0 z-20 bg-slate-900/40"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Chapter Quick-Jump Sidebar (Overlay Drawer on Mobile, Split Column on Desktop) */}
+        {sidebarOpen && (
+          <aside className="fixed md:static inset-y-0 left-0 z-30 w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-0 shadow-2xl md:shadow-none">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <span className="text-xs font-mono uppercase tracking-wider font-semibold text-slate-600">
                 18 Chapters Index
@@ -482,7 +609,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="sm:hidden p-1 text-slate-500"
+                className="md:hidden p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                aria-label="Close chapters"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -490,7 +618,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             <div className="flex-1 overflow-y-auto reader-scroll divide-y divide-slate-100">
               <button
                 type="button"
-                onClick={() => setCurrentPage(1)}
+                onClick={() => handleSelectChapter(1)}
                 className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
                   currentPage <= 4 ? 'bg-blue-50 text-blue-800 font-semibold' : 'text-slate-700'
                 }`}
@@ -510,7 +638,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                     key={ch.number}
                     type="button"
                     disabled={locked}
-                    onClick={() => setCurrentPage(ch.startPage)}
+                    onClick={() => handleSelectChapter(ch.startPage)}
                     className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 ${
                       locked
                         ? 'opacity-50 cursor-not-allowed bg-slate-50/60'
@@ -534,13 +662,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           </aside>
         )}
 
-        {/* PDF Canvas Viewport */}
+        {/* PDF Canvas Viewport: block overflow-auto allows true 2D panning when zoomed */}
         <div
-          className="flex-1 overflow-auto reader-scroll p-4 sm:p-8 flex flex-col items-center relative select-none"
+          ref={viewportScrollRef}
+          className="flex-1 overflow-auto touch-pan-x touch-pan-y reader-scroll px-2 py-3 sm:p-6 select-none"
           onContextMenu={(e) => e.preventDefault()}
         >
           {loadingPdf && (
-            <div className="my-auto flex flex-col items-center gap-3 text-slate-600">
+            <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 text-slate-600">
               <Loader2 className="w-7 h-7 animate-spin text-[#0B1F4D]" />
               <span className="text-sm font-medium">
                 Loading Training Manual ({numPages} Pages)...
@@ -549,22 +678,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {pdfError && (
-            <div className="my-auto max-w-md bg-white border border-rose-200 rounded-md p-5 text-center">
+            <div className="my-10 mx-auto max-w-md bg-white border border-rose-200 rounded-md p-5 text-center">
               <AlertCircle className="w-6 h-6 text-rose-600 mx-auto mb-2" />
               <p className="text-sm text-rose-800">{pdfError}</p>
             </div>
           )}
 
           {!loadingPdf && !pdfError && (
-            <div className="relative bg-white border border-slate-300 shadow-sm">
-              <canvas ref={canvasRef} className="block max-w-full h-auto" />
+            <div className="w-fit mx-auto relative bg-white border border-slate-300 shadow-sm">
+              <canvas ref={canvasRef} className="block" />
 
               {/* Subtle Security License Watermark Overlay */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
               >
-                <div className="-rotate-24 text-slate-900/[0.06] font-mono text-sm sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+                <div className="-rotate-24 text-slate-900/[0.06] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
                   {hasUnlockedFull && activeToken
                     ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
                     : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'}
@@ -572,7 +701,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               </div>
 
               {renderingPage && (
-                <div className="absolute top-3 right-3 bg-white/90 border border-slate-200 rounded px-2 py-1 text-[11px] font-mono text-slate-600 flex items-center gap-1.5">
+                <div className="absolute top-2.5 right-2.5 bg-white/90 border border-slate-200 rounded px-2 py-1 text-[11px] font-mono text-slate-600 flex items-center gap-1.5">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Rendering
                 </div>
@@ -582,7 +711,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
           {/* Free Sample Upgrade Banner on Last Sample Page */}
           {!hasUnlockedFull && currentPage >= FREE_SAMPLE_END_PAGE && (
-            <div className="mt-6 max-w-xl w-full bg-[#0B1F4D] text-white rounded-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="mt-5 mx-auto max-w-xl w-full bg-[#0B1F4D] text-white rounded-md p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h4 className="text-sm font-bold">
                   Free Sample Ends at Page {FREE_SAMPLE_END_PAGE}
@@ -611,6 +740,44 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Mobile Bottom Page Navigation Bar */}
+      <div className="md:hidden bg-white border-t border-slate-200 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          disabled={currentPage <= 1}
+          onClick={() => goToPage(currentPage - 1)}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span>Prev</span>
+        </button>
+
+        <form
+          onSubmit={handleJumpSubmit}
+          className="flex items-center gap-1.5 text-xs font-mono"
+        >
+          <input
+            type="text"
+            inputMode="numeric"
+            value={pageJumpInput}
+            onChange={(e) => setPageJumpInput(e.target.value)}
+            className="w-12 text-center py-1 border border-slate-300 rounded text-xs font-mono tabular-nums"
+            aria-label="Mobile page number"
+          />
+          <span className="text-slate-500 tabular-nums">/ {numPages}</span>
+        </form>
+
+        <button
+          type="button"
+          disabled={currentPage >= maxAllowedPage}
+          onClick={() => goToPage(currentPage + 1)}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold border border-slate-200 rounded bg-slate-50 active:bg-slate-100 disabled:opacity-40 cursor-pointer"
+        >
+          <span>Next</span>
+          <ChevronRight className="w-4 h-4" />
+        </button>
       </div>
     </div>
   );
