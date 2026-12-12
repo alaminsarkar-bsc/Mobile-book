@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront configuration including book pricing and merchant payment account details.",
+      "type": "object",
+      "properties": {
+        "bookTitle": {
+          "type": "string",
+          "description": "Display title of the book.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "bookSubtitle": {
+          "type": "string",
+          "description": "Subtitle and topic summary of the book.",
+          "minLength": 3,
+          "maxLength": 320
+        },
+        "priceBdt": {
+          "type": "number",
+          "description": "Current discounted selling price in BDT."
+        },
+        "regularPriceBdt": {
+          "type": "number",
+          "description": "Original regular price in BDT."
+        },
+        "bkashNumber": {
+          "type": "string",
+          "description": "bKash personal or merchant number.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "nagadNumber": {
+          "type": "string",
+          "description": "Nagad personal or merchant number.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "rocketNumber": {
+          "type": "string",
+          "description": "Rocket account number.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "bankDetails": {
+          "type": "string",
+          "description": "Bank transfer details.",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "description": "Support WhatsApp number.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "paymentInstructions": {
+          "type": "string",
+          "description": "Step-by-step payment guide for buyers.",
+          "minLength": 0,
+          "maxLength": 800
+        },
+        "isAvailable": {
+          "type": "boolean",
+          "description": "Whether storefront checkout is open."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "bookTitle",
+        "bookSubtitle",
+        "priceBdt",
+        "regularPriceBdt",
+        "bkashNumber",
+        "nagadNumber",
+        "rocketNumber",
+        "bankDetails",
+        "whatsappNumber",
+        "paymentInstructions",
+        "isAvailable",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer book purchase and payment submission awaiting or completed verification.",
+      "type": "object",
+      "properties": {
+        "buyerUid": {
+          "type": "string",
+          "description": "Authenticated buyer Firebase UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerName": {
+          "type": "string",
+          "description": "Buyer full name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "buyerEmail": {
+          "type": "string",
+          "description": "Buyer email address.",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "buyerPhone": {
+          "type": "string",
+          "description": "Buyer contact phone number.",
+          "minLength": 6,
+          "maxLength": 25
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bkash", "nagad", "rocket", "bank"],
+          "description": "Selected payment channel."
+        },
+        "senderNumber": {
+          "type": "string",
+          "description": "Account number or wallet from which payment was sent.",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "transactionId": {
+          "type": "string",
+          "description": "Payment transaction ID or bank reference.",
+          "minLength": 4,
+          "maxLength": 64
+        },
+        "amountBdt": {
+          "type": "number",
+          "description": "Paid amount in BDT."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "description": "Order verification status."
+        },
+        "accessTokenCode": {
+          "type": "string",
+          "description": "Issued PDF access token code once approved.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional note from seller during review.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was placed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated."
+        }
+      },
+      "required": [
+        "buyerUid",
+        "buyerName",
+        "buyerEmail",
+        "buyerPhone",
+        "paymentMethod",
+        "senderNumber",
+        "transactionId",
+        "amountBdt",
+        "status",
+        "accessTokenCode",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AccessToken": {
+      "title": "AccessToken",
+      "description": "Non-PII PDF viewer access license keyed by high-entropy token code.",
+      "type": "object",
+      "properties": {
+        "tokenCode": {
+          "type": "string",
+          "description": "Unique uppercase alphanumeric token code matching document ID.",
+          "minLength": 8,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Non-PII display label or short reference.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "orderId": {
+          "type": "string",
+          "description": "Associated order ID or 'manual' for direct issue.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buyerUid": {
+          "type": "string",
+          "description": "Optional bound buyer UID for My Access lookup.",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "description": "Activation status of the token."
+        },
+        "viewCount": {
+          "type": "number",
+          "description": "Number of reader sessions opened with this token."
+        },
+        "maxViews": {
+          "type": "number",
+          "description": "Maximum allowed reader sessions."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Admin UID who minted the token.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when token was minted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last token update."
+        }
+      },
+      "required": [
+        "tokenCode",
+        "label",
+        "orderId",
+        "buyerUid",
+        "status",
+        "viewCount",
+        "maxViews",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authoritative admin user document.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Verified admin email.",
+          "minLength": 5,
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Publicly readable book pricing and payment configuration (singleton 'main')."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Buyer payment submissions containing buyer PII, strictly isolated to owner and admin."
+    },
+    "/accessTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/AccessToken" },
+      "description": "Token-gated PDF licenses keyed by high-entropy tokenId without PII."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role registry."
+    }
+  }
+}
