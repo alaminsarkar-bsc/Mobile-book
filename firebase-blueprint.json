@@ -5,71 +5,18 @@
       "description": "Public storefront configuration including book pricing and merchant payment account details.",
       "type": "object",
       "properties": {
-        "bookTitle": {
-          "type": "string",
-          "description": "Display title of the book.",
-          "minLength": 3,
-          "maxLength": 160
-        },
-        "bookSubtitle": {
-          "type": "string",
-          "description": "Subtitle and topic summary of the book.",
-          "minLength": 3,
-          "maxLength": 320
-        },
-        "priceBdt": {
-          "type": "number",
-          "description": "Current discounted selling price in BDT."
-        },
-        "regularPriceBdt": {
-          "type": "number",
-          "description": "Original regular price in BDT."
-        },
-        "bkashNumber": {
-          "type": "string",
-          "description": "bKash personal or merchant number.",
-          "minLength": 0,
-          "maxLength": 30
-        },
-        "nagadNumber": {
-          "type": "string",
-          "description": "Nagad personal or merchant number.",
-          "minLength": 0,
-          "maxLength": 30
-        },
-        "rocketNumber": {
-          "type": "string",
-          "description": "Rocket account number.",
-          "minLength": 0,
-          "maxLength": 30
-        },
-        "bankDetails": {
-          "type": "string",
-          "description": "Bank transfer details.",
-          "minLength": 0,
-          "maxLength": 400
-        },
-        "whatsappNumber": {
-          "type": "string",
-          "description": "Support WhatsApp number.",
-          "minLength": 0,
-          "maxLength": 30
-        },
-        "paymentInstructions": {
-          "type": "string",
-          "description": "Step-by-step payment guide for buyers.",
-          "minLength": 0,
-          "maxLength": 800
-        },
-        "isAvailable": {
-          "type": "boolean",
-          "description": "Whether storefront checkout is open."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last update."
-        }
+        "bookTitle": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "bookSubtitle": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "priceBdt": { "type": "number" },
+        "regularPriceBdt": { "type": "number" },
+        "bkashNumber": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "nagadNumber": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "rocketNumber": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "bankDetails": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "whatsappNumber": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "paymentInstructions": { "type": "string", "minLength": 0, "maxLength": 800 },
+        "isAvailable": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "bookTitle",
@@ -86,84 +33,53 @@
         "updatedAt"
       ]
     },
-    "Order": {
-      "title": "Order",
-      "description": "Customer book purchase and payment submission awaiting or completed verification.",
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Customer digital wallet holding admin-approved deposits for purchasing books, courses, and remote services.",
       "type": "object",
       "properties": {
-        "buyerUid": {
-          "type": "string",
-          "description": "Authenticated buyer Firebase UID.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "buyerName": {
-          "type": "string",
-          "description": "Buyer full name.",
-          "minLength": 2,
-          "maxLength": 100
-        },
-        "buyerEmail": {
-          "type": "string",
-          "description": "Buyer email address.",
-          "minLength": 5,
-          "maxLength": 150
-        },
-        "buyerPhone": {
-          "type": "string",
-          "description": "Buyer contact phone number.",
-          "minLength": 6,
-          "maxLength": 25
-        },
-        "paymentMethod": {
-          "type": "string",
-          "enum": ["bkash", "nagad", "rocket", "bank"],
-          "description": "Selected payment channel."
-        },
-        "senderNumber": {
-          "type": "string",
-          "description": "Account number or wallet from which payment was sent.",
-          "minLength": 4,
-          "maxLength": 40
-        },
-        "transactionId": {
-          "type": "string",
-          "description": "Payment transaction ID or bank reference.",
-          "minLength": 4,
-          "maxLength": 64
-        },
-        "amountBdt": {
-          "type": "number",
-          "description": "Paid amount in BDT."
-        },
-        "status": {
-          "type": "string",
-          "enum": ["pending", "approved", "rejected"],
-          "description": "Order verification status."
-        },
-        "accessTokenCode": {
-          "type": "string",
-          "description": "Issued PDF access token code once approved.",
-          "minLength": 0,
-          "maxLength": 40
-        },
-        "adminNote": {
-          "type": "string",
-          "description": "Optional note from seller during review.",
-          "minLength": 0,
-          "maxLength": 300
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when order was placed."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when order was last updated."
-        }
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 100 },
+        "balanceBdt": { "type": "number" },
+        "totalSpentBdt": { "type": "number" },
+        "demoClaimed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "balanceBdt",
+        "totalSpentBdt",
+        "demoClaimed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Unified customer purchase, wallet top-up, and remote service submission.",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "buyerEmail": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "buyerPhone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "orderCategory": { "type": "string", "enum": ["book", "course", "remote", "wallet"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "itemTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "deviceInfo": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "paymentMethod": { "type": "string", "enum": ["bkash", "nagad", "rocket", "bank", "wallet"] },
+        "senderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "transactionId": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "amountBdt": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "in_progress", "completed", "rejected"] },
+        "accessTokenCode": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "adminNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "buyerUid",
@@ -183,65 +99,21 @@
     },
     "AccessToken": {
       "title": "AccessToken",
-      "description": "Non-PII PDF viewer access license keyed by high-entropy token code.",
+      "description": "Non-PII PDF & Course access license keyed by high-entropy token code.",
       "type": "object",
       "properties": {
-        "tokenCode": {
-          "type": "string",
-          "description": "Unique uppercase alphanumeric token code matching document ID.",
-          "minLength": 8,
-          "maxLength": 40,
-          "pattern": "^[A-Z0-9\\-]+$"
-        },
-        "label": {
-          "type": "string",
-          "description": "Non-PII display label or short reference.",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "orderId": {
-          "type": "string",
-          "description": "Associated order ID or 'manual' for direct issue.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "buyerUid": {
-          "type": "string",
-          "description": "Optional bound buyer UID for My Access lookup.",
-          "minLength": 0,
-          "maxLength": 128
-        },
-        "status": {
-          "type": "string",
-          "enum": ["active", "revoked"],
-          "description": "Activation status of the token."
-        },
-        "viewCount": {
-          "type": "number",
-          "description": "Number of reader sessions opened with this token."
-        },
-        "maxViews": {
-          "type": "number",
-          "description": "Maximum allowed reader sessions."
-        },
-        "createdByUid": {
-          "type": "string",
-          "description": "Admin UID who minted the token.",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when token was minted."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of last token update."
-        }
+        "tokenCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "accessScope": { "type": "string", "enum": ["book", "course", "bundle"] },
+        "courseId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "viewCount": { "type": "number" },
+        "maxViews": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "tokenCode",
@@ -256,27 +128,110 @@
         "updatedAt"
       ]
     },
+    "Course": {
+      "title": "Course",
+      "description": "Public online video course catalog metadata.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "subtitle": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "priceBdt": { "type": "number" },
+        "regularPriceBdt": { "type": "number" },
+        "durationLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "previewVideoUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "lessonSummaries": { "type": "array" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "category",
+        "priceBdt",
+        "regularPriceBdt",
+        "durationLabel",
+        "previewVideoUrl",
+        "lessonSummaries",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseLesson": {
+      "title": "CourseLesson",
+      "description": "Protected course video lesson under a course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderIndex": { "type": "number" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "videoUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "isFreePreview": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "courseId",
+        "orderIndex",
+        "title",
+        "duration",
+        "videoUrl",
+        "isFreePreview",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Grants verified user access to a course's protected lessons.",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tokenCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerUid", "courseId", "tokenCode", "createdAt"]
+    },
+    "RemoteService": {
+      "title": "RemoteService",
+      "description": "Android & iPhone remote bypass/unlocking service item.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["android", "iphone"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 360 },
+        "supportedModels": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "priceBdt": { "type": "number" },
+        "estimatedTime": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "isAvailable": { "type": "boolean" },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "platform",
+        "title",
+        "description",
+        "supportedModels",
+        "priceBdt",
+        "estimatedTime",
+        "isAvailable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Authoritative admin user document.",
       "type": "object",
       "properties": {
-        "email": {
-          "type": "string",
-          "description": "Verified admin email.",
-          "minLength": 5,
-          "maxLength": 150
-        },
-        "role": {
-          "type": "string",
-          "enum": ["admin"],
-          "description": "Role identifier."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Creation timestamp."
-        }
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "role", "createdAt"]
     }
@@ -286,13 +241,33 @@
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Publicly readable book pricing and payment configuration (singleton 'main')."
     },
+    "/wallets/{uid}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "Customer wallet balances from admin-approved deposits."
+    },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Buyer payment submissions containing buyer PII, strictly isolated to owner and admin."
+      "description": "Buyer payment submissions for books, courses, remote services, and wallet top-ups."
     },
     "/accessTokens/{tokenId}": {
       "schema": { "$ref": "#/entities/AccessToken" },
-      "description": "Token-gated PDF licenses keyed by high-entropy tokenId without PII."
+      "description": "Token-gated PDF & Course access licenses keyed by high-entropy tokenId."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Video course catalog."
+    },
+    "/courses/{courseId}/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CourseLesson" },
+      "description": "Protected video lessons scoped to courseId."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Course enrollment records unlocking protected lessons."
+    },
+    "/remoteServices/{serviceId}": {
+      "schema": { "$ref": "#/entities/RemoteService" },
+      "description": "Android & iPhone remote service catalog."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

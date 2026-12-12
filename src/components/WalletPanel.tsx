@@ -1,0 +1,525 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  LogIn,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import { submitWalletDepositOrder } from '../services/storeService';
+import type {
+  OrderRecord,
+  PaymentMethod,
+  StoreSettings,
+  WalletRecord,
+} from '../types/bookStore';
+
+interface WalletPanelProps {
+  user: User | null;
+  wallet: WalletRecord | null;
+  orders: OrderRecord[];
+  settings: StoreSettings;
+  onSignIn: () => Promise<void>;
+  onNavigateServices: (target: 'storefront' | 'courses' | 'remote') => void;
+  embedded?: boolean;
+}
+
+const DEPOSIT_METHODS: Array<{
+  id: Exclude<PaymentMethod, 'wallet'>;
+  label: string;
+  sub: string;
+}> = [
+  { id: 'bkash', label: 'bKash', sub: 'Send Money' },
+  { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
+  { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
+  { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
+];
+
+const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
+
+export const WalletPanel: React.FC<WalletPanelProps> = ({
+  user,
+  wallet,
+  orders,
+  settings,
+  onSignIn,
+  onNavigateServices,
+  embedded = false,
+}) => {
+  const [depositAmount, setDepositAmount] = useState('1000');
+  const [paymentMethod, setPaymentMethod] =
+    useState<Exclude<PaymentMethod, 'wallet'>>('bkash');
+  const [buyerName, setBuyerName] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [senderNumber, setSenderNumber] = useState('');
+  const [transactionId, setTransactionId] = useState('');
+
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (user?.displayName && !buyerName) {
+      setBuyerName(user.displayName);
+    }
+  }, [user, buyerName]);
+
+  const walletHistory = useMemo(
+    () =>
+      orders.filter(
+        (o) => o.orderCategory === 'wallet' || o.paymentMethod === 'wallet'
+      ),
+    [orders]
+  );
+
+  const getAccountNumber = (): string => {
+    switch (paymentMethod) {
+      case 'bkash':
+        return settings.bkashNumber || 'Not configured yet';
+      case 'nagad':
+        return settings.nagadNumber || 'Not configured yet';
+      case 'rocket':
+        return settings.rocketNumber || 'Not configured yet';
+      case 'bank':
+        return settings.bankDetails || 'Not configured yet';
+    }
+  };
+
+  const handleCopyAccount = async () => {
+    try {
+      await navigator.clipboard.writeText(getAccountNumber());
+      setCopiedAccount(true);
+      setTimeout(() => setCopiedAccount(false), 1800);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
+
+  const handleDepositSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSubmitting(true);
+    try {
+      const amount = Number(depositAmount) || 500;
+      await submitWalletDepositOrder({
+        buyerUid: user.uid,
+        buyerName,
+        buyerEmail: user.email || '',
+        buyerPhone,
+        paymentMethod,
+        senderNumber,
+        transactionId,
+        amountBdt: amount,
+      });
+      setTransactionId('');
+      setSenderNumber('');
+      setSuccessMsg(
+        `৳${amount} ডিপোজিট রিকোয়েস্ট জমা হয়েছে। অ্যাডমিন Approve করলেই ব্যালেন্স অটোমেটিক আপনার ওয়ালেটে যোগ হয়ে যাবে।`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not submit deposit request.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!user) {
+    return (
+      <section className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
+        <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-10">
+          <Wallet className="w-10 h-10 text-[#0B1F4D] mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-slate-900 mb-2">
+            Sign In to Open Your Academy Wallet
+          </h1>
+          <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
+            আগে ওয়ালেটে ডিপোজিট করুন—অ্যাডমিন অনুমোদন দিলেই ব্যালেন্স অটো যোগ
+            হবে এবং সেই ব্যালেন্স দিয়ে বই, ভিডিও কোর্স ও রিমোট সার্ভিস নিতে
+            পারবেন।
+          </p>
+          <button
+            type="button"
+            onClick={() => void onSignIn()}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Sign in with Google</span>
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className={
+        embedded
+          ? 'space-y-8'
+          : 'max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8'
+      }
+    >
+      {/* Header & Live Balance Summary */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-7 bg-[#0B1F4D] text-white rounded-lg p-6 sm:p-8 flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-200 font-semibold mb-2">
+              Account Wallet Balance
+            </p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight">
+              ৳{(wallet?.balanceBdt ?? 0).toLocaleString()}
+            </h2>
+            <p className="text-sm text-blue-100 mt-2 max-w-lg">
+              এই ব্যালেন্স দিয়ে আপনি Repair Book, Online Video Courses এবং Android /
+              iPhone Remote Bypass সার্ভিস সরাসরি অর্ডার করতে পারবেন।
+            </p>
+          </div>
+
+          <div className="mt-6 pt-5 border-t border-blue-800/80 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div>
+              <span className="text-blue-200 block font-mono uppercase text-[10px]">
+                Total Spent
+              </span>
+              <span className="font-mono font-bold text-base tabular-nums">
+                ৳{(wallet?.totalSpentBdt ?? 0).toLocaleString()}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigateServices('storefront')}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium rounded transition-colors cursor-pointer"
+              >
+                Buy Book
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateServices('courses')}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium rounded transition-colors cursor-pointer"
+              >
+                Video Courses
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateServices('remote')}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium rounded transition-colors cursor-pointer"
+              >
+                Remote Service
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Deposit-First Auto Credit Workflow */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-6 flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-mono uppercase tracking-[0.12em] text-blue-700 font-semibold mb-1.5">
+              Deposit & Auto Credit
+            </p>
+            <h3 className="text-lg font-bold text-slate-900 mb-3">
+              কীভাবে ব্যালেন্স যোগ হবে?
+            </h3>
+            <ol className="space-y-2.5 text-xs sm:text-sm text-slate-600">
+              <li className="flex items-start gap-2">
+                <span className="font-mono font-bold text-blue-700">01.</span>
+                <span>
+                  নিচের ফর্ম থেকে bKash, Nagad, Rocket বা Bank-এ টাকা পাঠিয়ে
+                  TrxID সাবমিট করুন।
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-mono font-bold text-blue-700">02.</span>
+                <span>
+                  অ্যাডমিন পেমেন্ট যাচাই করে Approve করলেই ব্যালেন্স অটোমেটিক
+                  আপনার অ্যাকাউন্টে যোগ হবে।
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-mono font-bold text-blue-700">03.</span>
+                <span>
+                  এরপর কোনো অপেক্ষা ছাড়াই বই, কোর্স বা রিমোট সার্ভিস ইনস্ট্যান্ট
+                  নিতে পারবেন।
+                </span>
+              </li>
+            </ol>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-emerald-700 font-medium">
+            <ShieldCheck className="w-4 h-4 shrink-0" />
+            <span>Verified deposits credit automatically on approval</span>
+          </div>
+        </div>
+      </div>
+
+      {successMsg && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md px-4 py-3 text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-md px-4 py-3 text-sm">
+          {errorMsg}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Deposit Funds Form */}
+        <form
+          onSubmit={handleDepositSubmit}
+          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-6 space-y-5"
+        >
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Deposit Balance to Wallet
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              bKash, Nagad, Rocket বা Bank-এ টাকা পাঠিয়ে TrxID সাবমিট করুন।
+              অ্যাডমিন অনুমোদন দিলেই ব্যালেন্স অটোমেটিক ওয়ালেটে যোগ হবে।
+            </p>
+          </div>
+
+          {/* Deposit Amount */}
+          <div>
+            <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
+              1. Choose Deposit Amount (BDT ৳)
+            </label>
+            <div className="flex flex-wrap gap-2 mb-2.5">
+              {QUICK_AMOUNTS.map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => setDepositAmount(String(amt))}
+                  className={`px-3.5 py-1.5 text-xs font-mono font-semibold rounded border cursor-pointer tabular-nums ${
+                    Number(depositAmount) === amt
+                      ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  ৳{amt.toLocaleString()}
+                </button>
+              ))}
+            </div>
+            <input
+              type="number"
+              required
+              min={50}
+              max={100000}
+              value={depositAmount}
+              onChange={(e) => setDepositAmount(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
+            />
+          </div>
+
+          {/* Payment Channel */}
+          <div>
+            <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
+              2. Select Payment Method
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {DEPOSIT_METHODS.map((opt) => {
+                const active = paymentMethod === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(opt.id)}
+                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                        : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="block text-sm font-bold">{opt.label}</span>
+                    <span
+                      className={`block text-[11px] ${
+                        active ? 'text-blue-200' : 'text-slate-500'
+                      }`}
+                    >
+                      {opt.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
+                Send ৳{Number(depositAmount) || 0} via {paymentMethod.toUpperCase()} to:
+              </span>
+              <p className="font-mono text-base font-bold text-slate-900 break-words">
+                {getAccountNumber()}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyAccount}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+            >
+              {copiedAccount ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {/* Sender Details */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Your Name *
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={buyerName}
+                onChange={(e) => setBuyerName(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                WhatsApp / Contact Number *
+              </label>
+              <input
+                type="tel"
+                required
+                minLength={6}
+                maxLength={25}
+                value={buyerPhone}
+                onChange={(e) => setBuyerPhone(e.target.value)}
+                placeholder="01XXXXXXXXX"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Sender {paymentMethod.toUpperCase()} Number *
+              </label>
+              <input
+                type="text"
+                required
+                minLength={4}
+                maxLength={40}
+                value={senderNumber}
+                onChange={(e) => setSenderNumber(e.target.value)}
+                placeholder="Number used to send money"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Transaction ID (TrxID) *
+              </label>
+              <input
+                type="text"
+                required
+                minLength={4}
+                maxLength={64}
+                value={transactionId}
+                onChange={(e) => setTransactionId(e.target.value)}
+                placeholder="e.g. BL94X72M8Q"
+                className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+          >
+            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Submit Deposit Request (৳{Number(depositAmount) || 0})</span>
+          </button>
+        </form>
+
+        {/* Right: Wallet Ledger */}
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50">
+            <h2 className="text-sm font-bold text-slate-900">
+              Wallet Deposits & Balance Activity
+            </h2>
+            <p className="text-xs text-slate-500">
+              Recent wallet top-ups and instant balance payments
+            </p>
+          </div>
+
+          {walletHistory.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              No wallet deposits or balance transactions yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+              {walletHistory.map((item) => {
+                const isDeposit = item.orderCategory === 'wallet';
+                return (
+                  <div
+                    key={item.id}
+                    className="px-5 py-3.5 flex items-start justify-between gap-3 text-xs"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {isDeposit ? (
+                        <ArrowDownLeft className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4 text-blue-700 mt-0.5 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
+                          {item.itemTitle}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 mt-0.5">
+                          {item.transactionId} ·{' '}
+                          <span
+                            className={
+                              item.status === 'approved' ||
+                              item.status === 'completed'
+                                ? 'text-emerald-700 font-semibold'
+                                : item.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }
+                          >
+                            {item.status.replace('_', ' ').toUpperCase()}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`font-mono font-bold tabular-nums shrink-0 ${
+                        isDeposit ? 'text-emerald-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {isDeposit ? '+' : '-'}৳{item.amountBdt}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};

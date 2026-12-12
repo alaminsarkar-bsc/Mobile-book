@@ -65,6 +65,26 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: Wallet
+    function isValidWallet(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'balanceBdt', 'totalSpentBdt',
+        'demoClaimed', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'balanceBdt', 'totalSpentBdt',
+        'demoClaimed', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+      data.displayName is string && data.displayName.size() <= 100 &&
+      data.balanceBdt is number && data.balanceBdt >= 0 && data.balanceBdt <= 500000 &&
+      data.totalSpentBdt is number && data.totalSpentBdt >= 0 && data.totalSpentBdt <= 5000000 &&
+      data.demoClaimed is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Validation blueprint: Order
     function isValidOrder(data) {
       return data.keys().hasAll([
@@ -74,6 +94,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'buyerUid', 'buyerName', 'buyerEmail', 'buyerPhone',
+        'orderCategory', 'itemId', 'itemTitle', 'deviceInfo',
         'paymentMethod', 'senderNumber', 'transactionId', 'amountBdt',
         'status', 'accessTokenCode', 'adminNote', 'createdAt', 'updatedAt'
       ]) &&
@@ -81,31 +102,50 @@ service cloud.firestore {
       data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100 &&
       data.buyerEmail is string && data.buyerEmail.size() >= 5 && data.buyerEmail.size() <= 150 &&
       data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 25 &&
-      data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank'] &&
+      (!('orderCategory' in data) || data.orderCategory in ['book', 'course', 'remote', 'wallet']) &&
+      (!('itemId' in data) || (data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128)) &&
+      (!('itemTitle' in data) || (data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160)) &&
+      (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 300)) &&
+      data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank', 'wallet'] &&
       data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
       data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
       data.amountBdt is number && data.amountBdt >= 50 && data.amountBdt <= 100000 &&
-      data.status in ['pending', 'approved', 'rejected'] &&
+      data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected'] &&
       data.accessTokenCode is string && data.accessTokenCode.size() <= 40 &&
       data.adminNote is string && data.adminNote.size() <= 300 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
-    // Validation blueprint: AccessToken (Zero PII)
+    function matchesCatalogPrice(data) {
+      return (data.orderCategory == 'book' && (
+          (!exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == 490) ||
+          (exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/main).data.priceBdt)
+        )) ||
+        (data.orderCategory == 'course' &&
+          exists(/databases/$(database)/documents/courses/$(data.itemId)) &&
+          data.amountBdt == get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt) ||
+        (data.orderCategory == 'remote' &&
+          exists(/databases/$(database)/documents/remoteServices/$(data.itemId)) &&
+          data.amountBdt == get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt);
+    }
+
+    // Validation blueprint: AccessToken (Zero PII, backward compatible)
     function isValidAccessToken(data) {
       return data.keys().hasAll([
         'tokenCode', 'label', 'orderId', 'buyerUid', 'status',
         'viewCount', 'maxViews', 'createdByUid', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'tokenCode', 'label', 'orderId', 'buyerUid', 'status',
-        'viewCount', 'maxViews', 'createdByUid', 'createdAt', 'updatedAt'
+        'tokenCode', 'label', 'orderId', 'buyerUid', 'accessScope', 'courseId',
+        'status', 'viewCount', 'maxViews', 'createdByUid', 'createdAt', 'updatedAt'
       ]) &&
       isValidTokenId(data.tokenCode) &&
       data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
       isValidId(data.orderId) &&
       data.buyerUid is string && data.buyerUid.size() <= 128 &&
+      (!('accessScope' in data) || data.accessScope in ['book', 'course', 'bundle']) &&
+      (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
       data.status in ['active', 'revoked'] &&
       data.viewCount is int && data.viewCount >= 0 && data.viewCount <= 100000 &&
       data.maxViews is int && data.maxViews >= 1 && data.maxViews <= 100000 &&
@@ -114,22 +154,135 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: Course
+    function isValidCourse(data) {
+      return data.keys().hasAll([
+        'title', 'subtitle', 'category', 'priceBdt', 'regularPriceBdt',
+        'durationLabel', 'previewVideoUrl', 'lessonSummaries', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'subtitle', 'category', 'priceBdt', 'regularPriceBdt',
+        'durationLabel', 'previewVideoUrl', 'lessonSummaries', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+      data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
+      data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+      data.priceBdt is number && data.priceBdt >= 50 && data.priceBdt <= 50000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 50 && data.regularPriceBdt <= 100000 &&
+      data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 60 &&
+      data.previewVideoUrl is string && data.previewVideoUrl.size() <= 400 &&
+      data.lessonSummaries is list && data.lessonSummaries.size() <= 30 &&
+      (data.lessonSummaries.size() == 0 || data.lessonSummaries[0] is string) &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: CourseLesson
+    function isValidCourseLesson(data, courseId) {
+      return data.keys().hasAll([
+        'courseId', 'orderIndex', 'title', 'duration', 'videoUrl',
+        'isFreePreview', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'courseId', 'orderIndex', 'title', 'duration', 'videoUrl',
+        'isFreePreview', 'createdAt', 'updatedAt'
+      ]) &&
+      data.courseId == courseId &&
+      data.orderIndex is int && data.orderIndex >= 1 && data.orderIndex <= 200 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+      data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 40 &&
+      data.videoUrl is string && data.videoUrl.size() >= 5 && data.videoUrl.size() <= 500 &&
+      data.isFreePreview is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Enrollment
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['buyerUid', 'courseId', 'tokenCode', 'createdAt']) &&
+      data.keys().hasOnly(['buyerUid', 'courseId', 'tokenCode', 'createdAt']) &&
+      isValidId(data.buyerUid) &&
+      isValidId(data.courseId) &&
+      isValidTokenId(data.tokenCode) &&
+      data.createdAt is timestamp;
+    }
+
+    // Validation blueprint: RemoteService
+    function isValidRemoteService(data) {
+      return data.keys().hasAll([
+        'platform', 'title', 'description', 'supportedModels',
+        'priceBdt', 'estimatedTime', 'isAvailable', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'platform', 'title', 'description', 'supportedModels',
+        'priceBdt', 'estimatedTime', 'isAvailable', 'imageUrl', 'createdAt', 'updatedAt'
+      ]) &&
+      data.platform in ['android', 'iphone'] &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+      data.description is string && data.description.size() >= 3 && data.description.size() <= 360 &&
+      data.supportedModels is string && data.supportedModels.size() >= 2 && data.supportedModels.size() <= 180 &&
+      data.priceBdt is number && data.priceBdt >= 50 && data.priceBdt <= 50000 &&
+      data.estimatedTime is string && data.estimatedTime.size() >= 2 && data.estimatedTime.size() <= 60 &&
+      data.isAvailable is bool &&
+      (!('imageUrl' in data) || (
+        data.imageUrl is string &&
+        data.imageUrl.size() <= 150000 &&
+        (
+          data.imageUrl == '' ||
+          data.imageUrl.matches('^https://.*') ||
+          data.imageUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        )
+      )) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Store settings singleton ('main')
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if false;
-      allow create: if isValidId(settingId) && settingId == 'main' &&
-        isValidStoreSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-      allow update: if isValidId(settingId) && settingId == 'main' &&
+      allow create, update: if isValidId(settingId) && settingId == 'main' &&
         isValidStoreSettings(incoming()) &&
         incoming().updatedAt == request.time &&
         isAdmin();
       allow delete: if false;
     }
 
-    // Orders & Payment Submissions (PII Strictly Isolated)
+    // Customer Wallets (Admin-approved Top-Ups & Manual Admin Adjustments Only)
+    match /wallets/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidWallet(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidWallet(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == uid &&
+            incoming().email == existing().email &&
+            incoming().demoClaimed == existing().demoClaimed &&
+            incoming().balanceBdt >= 0 &&
+            incoming().balanceBdt < existing().balanceBdt &&
+            incoming().totalSpentBdt == existing().totalSpentBdt + (existing().balanceBdt - incoming().balanceBdt)
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Orders & Payment Submissions (Manual or Atomic Wallet-Paid)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && isVerifiedUser() && (
         existing().buyerUid == request.auth.uid || isAdmin()
@@ -141,11 +294,38 @@ service cloud.firestore {
         isVerifiedUser() &&
         isValidOrder(incoming()) &&
         incoming().buyerUid == request.auth.uid &&
-        incoming().status == 'pending' &&
-        incoming().accessTokenCode == '' &&
-        incoming().adminNote == '' &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time && (
+          // Manual payment flow
+          (
+            incoming().paymentMethod != 'wallet' &&
+            incoming().status == 'pending' &&
+            incoming().accessTokenCode == '' &&
+            incoming().adminNote == ''
+          ) ||
+          // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price)
+          (
+            incoming().paymentMethod == 'wallet' &&
+            incoming().orderCategory in ['book', 'course', 'remote'] &&
+            matchesCatalogPrice(incoming()) &&
+            exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
+              getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().amountBdt &&
+            (
+              (
+                incoming().orderCategory in ['book', 'course'] &&
+                incoming().status == 'approved' &&
+                isValidTokenId(incoming().accessTokenCode) &&
+                existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))
+              ) ||
+              (
+                incoming().orderCategory == 'remote' &&
+                incoming().status == 'pending' &&
+                incoming().accessTokenCode == ''
+              )
+            )
+          )
+        );
       allow update: if isValidId(orderId) &&
         isVerifiedUser() &&
         isValidOrder(incoming()) &&
@@ -155,11 +335,13 @@ service cloud.firestore {
         isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accessTokenCode', 'adminNote', 'updatedAt']) && (
           (incoming().status == 'rejected' && incoming().accessTokenCode == existing().accessTokenCode) ||
+          (incoming().status in ['in_progress', 'completed'] && incoming().accessTokenCode == existing().accessTokenCode) ||
+          (incoming().status == 'approved' && existing().orderCategory == 'wallet' && incoming().accessTokenCode == '') ||
           (incoming().status == 'approved' && isValidTokenId(incoming().accessTokenCode) &&
             existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))) ||
           (incoming().status == 'pending' && incoming().accessTokenCode == '')
         );
-      allow delete: if false;
+      allow delete: if isValidId(orderId) && isAdmin();
     }
 
     // Access Tokens (Zero PII; high-entropy lookup by exact tokenId only)
@@ -172,11 +354,26 @@ service cloud.firestore {
         isValidAccessToken(incoming()) &&
         incoming().tokenCode == tokenId &&
         incoming().viewCount == 0 &&
-        incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isAdmin() &&
-        (incoming().orderId == 'manual' || existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)));
+        incoming().updatedAt == request.time && (
+          (
+            isAdmin() &&
+            incoming().createdByUid == request.auth.uid &&
+            (incoming().orderId == 'manual' || existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)))
+          ) ||
+          (
+            isVerifiedUser() &&
+            incoming().orderId != 'manual' &&
+            incoming().buyerUid == request.auth.uid &&
+            incoming().createdByUid == request.auth.uid &&
+            incoming().maxViews == 100 &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.buyerUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.paymentMethod == 'wallet' &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.status == 'approved' &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.accessTokenCode == tokenId
+          )
+        );
       allow update: if isValidTokenId(tokenId) &&
         isVerifiedUser() &&
         isValidAccessToken(incoming()) &&
@@ -185,14 +382,98 @@ service cloud.firestore {
         incoming().createdByUid == existing().createdByUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status', 'maxViews', 'buyerUid', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status', 'maxViews', 'buyerUid', 'accessScope', 'courseId', 'updatedAt'])) ||
           (existing().status == 'active' &&
             existing().viewCount < existing().maxViews &&
             (existing().buyerUid == request.auth.uid || existing().buyerUid == '') &&
             incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']) &&
             incoming().viewCount == existing().viewCount + 1)
         );
-      allow delete: if false;
+      allow delete: if isValidTokenId(tokenId) && isAdmin();
+    }
+
+    // Online Video Courses Catalog
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (isAdmin() || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(courseId) &&
+        isAdmin() &&
+        isValidCourse(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(courseId) &&
+        isAdmin() &&
+        isValidCourse(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(courseId) && isAdmin();
+
+      // Protected Video Lessons Subcollection (Master Gate via parent course + Enrollment)
+      match /lessons/{lessonId} {
+        allow get, list: if isAdmin() ||
+          existing().isFreePreview == true ||
+          (isVerifiedUser() && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId)));
+        allow create: if isValidId(courseId) && isValidId(lessonId) &&
+          isAdmin() &&
+          isValidCourseLesson(incoming(), courseId) &&
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(courseId) && isValidId(lessonId) &&
+          isAdmin() &&
+          isValidCourseLesson(incoming(), courseId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(courseId) && isValidId(lessonId) && isAdmin();
+      }
+    }
+
+    // Course Enrollments (Unlocks Course Lessons via Admin approval, Wallet purchase, or active token)
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && isVerifiedUser() && (
+        isAdmin() || existing().buyerUid == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().buyerUid == request.auth.uid
+      );
+      allow create: if isValidId(enrollmentId) &&
+        isVerifiedUser() &&
+        isValidEnrollment(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            incoming().buyerUid == request.auth.uid &&
+            enrollmentId == (request.auth.uid + '_' + incoming().courseId) &&
+            existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)) &&
+            getAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.status == 'active' &&
+            (
+              getAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.courseId == incoming().courseId ||
+              getAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.accessScope == 'bundle'
+            ) &&
+            (
+              getAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.buyerUid == '' ||
+              getAfter(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.buyerUid == request.auth.uid
+            )
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidId(enrollmentId) && isAdmin();
+    }
+
+    // Remote Android & iPhone Servicing Catalog
+    match /remoteServices/{serviceId} {
+      allow get: if isValidId(serviceId) && (isAdmin() || existing().isAvailable == true);
+      allow list: if isAdmin() || existing().isAvailable == true;
+      allow create: if isValidId(serviceId) &&
+        isAdmin() &&
+        isValidRemoteService(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(serviceId) &&
+        isAdmin() &&
+        isValidRemoteService(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(serviceId) && isAdmin();
     }
 
     // Admins registry

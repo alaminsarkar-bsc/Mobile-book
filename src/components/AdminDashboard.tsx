@@ -4,66 +4,178 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ImagePlus,
   KeyRound,
   Link2,
+  ListVideo,
   Loader2,
+  MonitorSmartphone,
+  Pencil,
   Plus,
   Search,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Trash2,
+  Video,
+  Wallet,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import {
+  adminAdjustWalletBalance,
   approveOrderAndIssueToken,
+  batchImportCoursePlaylist,
+  clearAdminDatabaseSections,
+  compressImageFileToDataUrl,
+  deleteAccessTokenAdmin,
+  deleteCourse,
+  deleteCourseLesson,
+  deleteOrderAdmin,
+  deleteRemoteService,
+  deleteWalletAdmin,
+  fetchAllCoursesAdmin,
+  fetchAllRemoteServicesAdmin,
+  fetchCourseLessons,
   mintManualToken,
   rejectOrder,
+  saveCourse,
+  saveCourseLesson,
+  saveRemoteService,
   saveStoreSettings,
+  seedStarterCoursesAdmin,
+  seedStarterRemoteServicesAdmin,
   subscribeToAdminOrders,
   subscribeToAdminTokens,
+  subscribeToAdminWallets,
   toggleAccessTokenStatus,
+  updateRemoteOrderStatus,
 } from '../services/storeService';
 import type {
+  AccessScope,
   AccessTokenRecord,
+  CourseLessonRecord,
+  CourseRecord,
+  OrderCategory,
   OrderRecord,
   OrderStatus,
+  RemotePlatform,
+  RemoteServiceRecord,
   StoreSettings,
+  WalletRecord,
 } from '../types/bookStore';
+
+export type AdminTab =
+  | 'orders'
+  | 'courses'
+  | 'remote'
+  | 'wallets'
+  | 'tokens'
+  | 'settings';
 
 interface AdminDashboardProps {
   user: User;
   settings: StoreSettings;
+  initialTab?: AdminTab;
   onSettingsSaved: (next: StoreSettings) => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
 
-type AdminTab = 'orders' | 'tokens' | 'settings';
-
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   settings,
+  initialTab = 'orders',
   onSettingsSaved,
   onPreviewReaderWithToken,
 }) => {
-  const [tab, setTab] = useState<AdminTab>('orders');
+  const [tab, setTab] = useState<AdminTab>(initialTab);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [tokens, setTokens] = useState<AccessTokenRecord[]>([]);
+  const [wallets, setWallets] = useState<WalletRecord[]>([]);
+  const [courses, setCourses] = useState<CourseRecord[]>([]);
+  const [remoteServices, setRemoteServices] = useState<RemoteServiceRecord[]>(
+    []
+  );
 
   // Orders filter & actions
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | OrderCategory>(
+    'all'
+  );
   const [searchTerm, setSearchTerm] = useState('');
-  const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
+  const [processingOrderId, setProcessingOrderId] = useState<string | null>(
+    null
+  );
+  const [orderNotes, setOrderNotes] = useState<Record<string, string>>({});
   const [copiedText, setCopiedText] = useState<string | null>(null);
+
+  // Course management state
+  const [editingCourseId, setEditingCourseId] = useState<string | undefined>(
+    undefined
+  );
+  const [courseTitle, setCourseTitle] = useState('');
+  const [courseSubtitle, setCourseSubtitle] = useState('');
+  const [courseCategory, setCourseCategory] = useState('Hardware & Power');
+  const [coursePrice, setCoursePrice] = useState('1200');
+  const [courseRegularPrice, setCourseRegularPrice] = useState('2500');
+  const [courseDuration, setCourseDuration] = useState('10 Lessons · 5 Hours');
+  const [coursePreviewUrl, setCoursePreviewUrl] = useState('');
+  const [courseSummariesText, setCourseSummariesText] = useState('');
+  const [coursePublished, setCoursePublished] = useState(true);
+  const [savingCourse, setSavingCourse] = useState(false);
+
+  // Lesson & Playlist management state
+  const [selectedCourseForLessons, setSelectedCourseForLessons] =
+    useState<CourseRecord | null>(null);
+  const [courseLessons, setCourseLessons] = useState<CourseLessonRecord[]>([]);
+  const [loadingLessons, setLoadingLessons] = useState(false);
+  const [playlistMode, setPlaylistMode] = useState<'single' | 'bulk'>('single');
+  const [lessonOrder, setLessonOrder] = useState('1');
+  const [lessonTitle, setLessonTitle] = useState('');
+  const [lessonDuration, setLessonDuration] = useState('15 min');
+  const [lessonVideoUrl, setLessonVideoUrl] = useState('');
+  const [lessonFreePreview, setLessonFreePreview] = useState(false);
+  const [bulkPlaylistLines, setBulkPlaylistLines] = useState('');
+  const [savingLesson, setSavingLesson] = useState(false);
+
+  // Remote service management state
+  const [editingServiceId, setEditingServiceId] = useState<string | undefined>(
+    undefined
+  );
+  const [servicePlatform, setServicePlatform] =
+    useState<RemotePlatform>('android');
+  const [serviceTitle, setServiceTitle] = useState('');
+  const [serviceDesc, setServiceDesc] = useState('');
+  const [serviceModels, setServiceModels] = useState('');
+  const [servicePrice, setServicePrice] = useState('500');
+  const [serviceTime, setServiceTime] = useState('20–45 Minutes');
+  const [serviceImageUrl, setServiceImageUrl] = useState('');
+  const [uploadingServiceImage, setUploadingServiceImage] = useState(false);
+  const [serviceAvailable, setServiceAvailable] = useState(true);
+  const [savingService, setSavingService] = useState(false);
+
+  // Wallet admin controls
+  const [walletDraftAmounts, setWalletDraftAmounts] = useState<
+    Record<string, string>
+  >({});
+  const [updatingWalletUid, setUpdatingWalletUid] = useState<string | null>(
+    null
+  );
 
   // Manual Token Minting
   const [mintLabel, setMintLabel] = useState('');
   const [mintMaxViews, setMintMaxViews] = useState('100');
+  const [mintScope, setMintScope] = useState<AccessScope>('book');
+  const [mintCourseId, setMintCourseId] = useState('');
   const [minting, setMinting] = useState(false);
   const [mintedCode, setMintedCode] = useState('');
   const [tokenActionCode, setTokenActionCode] = useState<string | null>(null);
 
   // Settings Editor
-  const [formSettings, setFormSettings] = useState<Omit<StoreSettings, 'updatedAt'>>({
+  const [formSettings, setFormSettings] = useState<
+    Omit<StoreSettings, 'updatedAt'>
+  >({
     bookTitle: settings.bookTitle,
     bookSubtitle: settings.bookSubtitle,
     priceBdt: settings.priceBdt,
@@ -79,6 +191,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
   const [actionError, setActionError] = useState('');
+  const [seeding, setSeeding] = useState(false);
+
+  // Database Clear / Cleanup state
+  const [clearChoices, setClearChoices] = useState({
+    orders: true,
+    tokens: true,
+    wallets: true,
+    courses: false,
+    remoteServices: false,
+  });
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearingDb, setClearingDb] = useState(false);
+  const [clearResultMsg, setClearResultMsg] = useState('');
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     setFormSettings({
@@ -99,16 +228,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     const unsubOrders = subscribeToAdminOrders(setOrders);
     const unsubTokens = subscribeToAdminTokens(setTokens);
+    const unsubWallets = subscribeToAdminWallets(setWallets);
+    void fetchAllCoursesAdmin().then(setCourses);
+    void fetchAllRemoteServicesAdmin().then(setRemoteServices);
     return () => {
       unsubOrders();
       unsubTokens();
+      unsubWallets();
     };
   }, []);
 
   const kpis = useMemo(() => {
-    const approvedOrders = orders.filter((o) => o.status === 'approved');
-    const pendingOrders = orders.filter((o) => o.status === 'pending');
-    const totalRevenue = approvedOrders.reduce(
+    const paidOrders = orders.filter(
+      (o) =>
+        (o.status === 'approved' || o.status === 'completed') &&
+        o.paymentMethod !== 'wallet'
+    );
+    const pendingOrders = orders.filter(
+      (o) => o.status === 'pending' || o.status === 'in_progress'
+    );
+    const totalRevenue = paidOrders.reduce(
       (sum, o) => sum + (Number(o.amountBdt) || 0),
       0
     );
@@ -116,7 +255,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return {
       totalRevenue,
       pendingCount: pendingOrders.length,
-      approvedCount: approvedOrders.length,
+      paidCount: orders.filter(
+        (o) => o.status === 'approved' || o.status === 'completed'
+      ).length,
       activeTokens,
     };
   }, [orders, tokens]);
@@ -125,17 +266,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const q = searchTerm.trim().toLowerCase();
     return orders.filter((o) => {
       if (orderFilter !== 'all' && o.status !== orderFilter) return false;
+      if (categoryFilter !== 'all' && o.orderCategory !== categoryFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         o.buyerName.toLowerCase().includes(q) ||
         o.buyerEmail.toLowerCase().includes(q) ||
         o.buyerPhone.toLowerCase().includes(q) ||
+        o.itemTitle.toLowerCase().includes(q) ||
+        o.deviceInfo.toLowerCase().includes(q) ||
         o.transactionId.toLowerCase().includes(q) ||
         o.senderNumber.toLowerCase().includes(q) ||
         o.accessTokenCode.toLowerCase().includes(q)
       );
     });
-  }, [orders, orderFilter, searchTerm]);
+  }, [orders, orderFilter, categoryFilter, searchTerm]);
 
   const handleCopy = async (text: string) => {
     try {
@@ -155,10 +301,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         order,
         adminUid: user.uid,
         maxViews: 100,
+        adminNote: orderNotes[order.id],
       });
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Failed to approve order.'
+      );
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
+  const handleRemoteStatus = async (
+    order: OrderRecord,
+    status: 'in_progress' | 'completed' | 'rejected'
+  ) => {
+    setActionError('');
+    setProcessingOrderId(order.id);
+    try {
+      await updateRemoteOrderStatus({
+        orderId: order.id,
+        status,
+        adminNote: orderNotes[order.id] ?? '',
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update remote order.'
       );
     } finally {
       setProcessingOrderId(null);
@@ -171,7 +339,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       await rejectOrder(
         order.id,
-        'Transaction ID could not be matched. Please contact support on WhatsApp.'
+        orderNotes[order.id]?.trim() ||
+          'Transaction ID could not be matched. Please contact support on WhatsApp.'
       );
     } catch (err) {
       setActionError(
@@ -182,6 +351,338 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const handleDeleteOrder = async (orderId: string) => {
+    setActionError('');
+    setProcessingOrderId(orderId);
+    try {
+      await deleteOrderAdmin(orderId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete order.'
+      );
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
+  // ==================== COURSE & PLAYLIST HANDLERS ====================
+  const resetCourseForm = () => {
+    setEditingCourseId(undefined);
+    setCourseTitle('');
+    setCourseSubtitle('');
+    setCourseCategory('Hardware & Power');
+    setCoursePrice('1200');
+    setCourseRegularPrice('2500');
+    setCourseDuration('10 Lessons · 5 Hours');
+    setCoursePreviewUrl('');
+    setCourseSummariesText('');
+    setCoursePublished(true);
+  };
+
+  const handleSaveCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setSavingCourse(true);
+    try {
+      await saveCourse({
+        id: editingCourseId,
+        title: courseTitle,
+        subtitle: courseSubtitle,
+        category: courseCategory,
+        priceBdt: Number(coursePrice),
+        regularPriceBdt: Number(courseRegularPrice),
+        durationLabel: courseDuration,
+        previewVideoUrl: coursePreviewUrl,
+        lessonSummaries: courseSummariesText
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        isPublished: coursePublished,
+      });
+      resetCourseForm();
+      const updated = await fetchAllCoursesAdmin();
+      setCourses(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to save course.'
+      );
+    } finally {
+      setSavingCourse(false);
+    }
+  };
+
+  const handleEditCourse = (c: CourseRecord) => {
+    setEditingCourseId(c.id);
+    setCourseTitle(c.title);
+    setCourseSubtitle(c.subtitle);
+    setCourseCategory(c.category);
+    setCoursePrice(String(c.priceBdt));
+    setCourseRegularPrice(String(c.regularPriceBdt));
+    setCourseDuration(c.durationLabel);
+    setCoursePreviewUrl(c.previewVideoUrl);
+    setCourseSummariesText(c.lessonSummaries.join('\n'));
+    setCoursePublished(c.isPublished);
+  };
+
+  const handleDeleteCourse = async (courseId: string) => {
+    setActionError('');
+    try {
+      await deleteCourse(courseId);
+      if (selectedCourseForLessons?.id === courseId) {
+        setSelectedCourseForLessons(null);
+      }
+      const updated = await fetchAllCoursesAdmin();
+      setCourses(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete course.'
+      );
+    }
+  };
+
+  const handleOpenCourseLessons = async (course: CourseRecord) => {
+    setSelectedCourseForLessons(course);
+    setLoadingLessons(true);
+    try {
+      const list = await fetchCourseLessons(course.id, true);
+      setCourseLessons(list);
+      setLessonOrder(String(list.length + 1));
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to load lessons.'
+      );
+    } finally {
+      setLoadingLessons(false);
+    }
+  };
+
+  const handleSaveLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCourseForLessons) return;
+    setActionError('');
+    setSavingLesson(true);
+    try {
+      await saveCourseLesson({
+        courseId: selectedCourseForLessons.id,
+        orderIndex: Number(lessonOrder) || 1,
+        title: lessonTitle,
+        duration: lessonDuration,
+        videoUrl: lessonVideoUrl,
+        isFreePreview: lessonFreePreview,
+      });
+      setLessonTitle('');
+      setLessonVideoUrl('');
+      setLessonFreePreview(false);
+      const list = await fetchCourseLessons(selectedCourseForLessons.id, true);
+      setCourseLessons(list);
+      setLessonOrder(String(list.length + 1));
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to save video lesson.'
+      );
+    } finally {
+      setSavingLesson(false);
+    }
+  };
+
+  const handleBulkImportPlaylist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCourseForLessons) return;
+    setActionError('');
+    setSavingLesson(true);
+    try {
+      await batchImportCoursePlaylist({
+        courseId: selectedCourseForLessons.id,
+        rawLines: bulkPlaylistLines,
+        startingIndex: courseLessons.length + 1,
+      });
+      setBulkPlaylistLines('');
+      const list = await fetchCourseLessons(selectedCourseForLessons.id, true);
+      setCourseLessons(list);
+      setLessonOrder(String(list.length + 1));
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to import playlist.'
+      );
+    } finally {
+      setSavingLesson(false);
+    }
+  };
+
+  const handleDeleteLesson = async (lessonId: string) => {
+    if (!selectedCourseForLessons) return;
+    setActionError('');
+    try {
+      await deleteCourseLesson(selectedCourseForLessons.id, lessonId);
+      const list = await fetchCourseLessons(selectedCourseForLessons.id, true);
+      setCourseLessons(list);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete lesson.'
+      );
+    }
+  };
+
+  const handleSeedStarterCourses = async () => {
+    setActionError('');
+    setSeeding(true);
+    try {
+      await seedStarterCoursesAdmin();
+      const updated = await fetchAllCoursesAdmin();
+      setCourses(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to load starter courses.'
+      );
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  // ==================== REMOTE SERVICE HANDLERS ====================
+  const resetServiceForm = () => {
+    setEditingServiceId(undefined);
+    setServicePlatform('android');
+    setServiceTitle('');
+    setServiceDesc('');
+    setServiceModels('');
+    setServicePrice('500');
+    setServiceTime('20–45 Minutes');
+    setServiceImageUrl('');
+    setServiceAvailable(true);
+  };
+
+  const handleRemoteImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setActionError('');
+    setUploadingServiceImage(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      setServiceImageUrl(compressed);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to process selected image.'
+      );
+    } finally {
+      setUploadingServiceImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveRemoteService = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setSavingService(true);
+    try {
+      await saveRemoteService({
+        id: editingServiceId,
+        platform: servicePlatform,
+        title: serviceTitle,
+        description: serviceDesc,
+        supportedModels: serviceModels,
+        priceBdt: Number(servicePrice),
+        estimatedTime: serviceTime,
+        isAvailable: serviceAvailable,
+        imageUrl: serviceImageUrl,
+      });
+      resetServiceForm();
+      const updated = await fetchAllRemoteServicesAdmin();
+      setRemoteServices(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to save remote service.'
+      );
+    } finally {
+      setSavingService(false);
+    }
+  };
+
+  const handleEditRemoteService = (svc: RemoteServiceRecord) => {
+    setEditingServiceId(svc.id);
+    setServicePlatform(svc.platform);
+    setServiceTitle(svc.title);
+    setServiceDesc(svc.description);
+    setServiceModels(svc.supportedModels);
+    setServicePrice(String(svc.priceBdt));
+    setServiceTime(svc.estimatedTime);
+    setServiceImageUrl(svc.imageUrl ?? '');
+    setServiceAvailable(svc.isAvailable);
+  };
+
+  const handleDeleteRemoteService = async (serviceId: string) => {
+    setActionError('');
+    try {
+      await deleteRemoteService(serviceId);
+      const updated = await fetchAllRemoteServicesAdmin();
+      setRemoteServices(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete service.'
+      );
+    }
+  };
+
+  const handleSeedStarterServices = async () => {
+    setActionError('');
+    setSeeding(true);
+    try {
+      await seedStarterRemoteServicesAdmin();
+      const updated = await fetchAllRemoteServicesAdmin();
+      setRemoteServices(updated);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to load starter services.'
+      );
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  // ==================== WALLET ADMIN HANDLERS ====================
+  const handleAdjustWallet = async (w: WalletRecord) => {
+    const raw = walletDraftAmounts[w.uid];
+    const nextBalance =
+      raw !== undefined && raw.trim() !== '' ? Number(raw) : w.balanceBdt;
+    if (Number.isNaN(nextBalance) || nextBalance < 0) {
+      setActionError('Please enter a valid non-negative wallet balance.');
+      return;
+    }
+    setActionError('');
+    setUpdatingWalletUid(w.uid);
+    try {
+      await adminAdjustWalletBalance({
+        uid: w.uid,
+        email: w.email,
+        displayName: w.displayName,
+        nextBalanceBdt: nextBalance,
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update wallet balance.'
+      );
+    } finally {
+      setUpdatingWalletUid(null);
+    }
+  };
+
+  const handleDeleteWallet = async (uid: string) => {
+    setActionError('');
+    setUpdatingWalletUid(uid);
+    try {
+      await deleteWalletAdmin(uid);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete wallet.'
+      );
+    } finally {
+      setUpdatingWalletUid(null);
+    }
+  };
+
+  // ==================== TOKENS & SETTINGS HANDLERS ====================
   const handleMintManual = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError('');
@@ -192,6 +693,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         label: mintLabel,
         maxViews: parseInt(mintMaxViews, 10) || 100,
         adminUid: user.uid,
+        accessScope: mintScope,
+        courseId: mintScope === 'course' ? mintCourseId : '',
       });
       setMintedCode(code);
       setMintLabel('');
@@ -221,6 +724,58 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const handleDeleteToken = async (tokenCode: string) => {
+    setActionError('');
+    setTokenActionCode(tokenCode);
+    try {
+      await deleteAccessTokenAdmin(tokenCode);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete token.'
+      );
+    } finally {
+      setTokenActionCode(null);
+    }
+  };
+
+  const handleClearDatabase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setClearResultMsg('');
+
+    const anySelected = Object.values(clearChoices).some(Boolean);
+    if (!anySelected) {
+      setActionError('Please select at least one category to clear.');
+      return;
+    }
+    if (clearConfirmText.trim().toUpperCase() !== 'CLEAR') {
+      setActionError('Please type CLEAR in the confirmation box to proceed.');
+      return;
+    }
+
+    setClearingDb(true);
+    try {
+      const res = await clearAdminDatabaseSections(clearChoices);
+      if (clearChoices.courses) {
+        setSelectedCourseForLessons(null);
+        setCourses(await fetchAllCoursesAdmin());
+      }
+      if (clearChoices.remoteServices) {
+        setRemoteServices(await fetchAllRemoteServicesAdmin());
+      }
+      setClearConfirmText('');
+      setClearResultMsg(
+        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to clear selected data.'
+      );
+    } finally {
+      setClearingDb(false);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError('');
@@ -241,22 +796,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const buildDirectTokenUrl = (tokenCode: string) =>
-    `${window.location.origin}/?token=${encodeURIComponent(tokenCode)}`;
+    `${window.location.origin}${window.location.pathname}?token=${encodeURIComponent(tokenCode)}`;
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
         <div>
           <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-1">
             Seller Control Center
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            Sales, Payments & Access Tokens
+            Deposits, Orders, Courses & Remote Desk
           </h1>
           <p className="text-sm text-slate-600">
-            Verify bKash/Nagad/Rocket TrxIDs, issue PDF access tokens, and manage
-            store pricing.
+            Approve wallet deposits, build course video playlists, manage remote
+            Android/iPhone unlocks, and issue tokens.
           </p>
         </div>
 
@@ -264,36 +819,72 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer ${
+            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'orders'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            Orders ({kpis.pendingCount} Pending)
+            Orders ({kpis.pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('wallets')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'wallets'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>Wallets ({wallets.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('courses')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'courses'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <Video className="w-4 h-4" />
+            <span>Courses ({courses.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('remote')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'remote'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <MonitorSmartphone className="w-4 h-4" />
+            <span>Remote ({remoteServices.length})</span>
           </button>
           <button
             type="button"
             onClick={() => setTab('tokens')}
-            className={`px-4 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer ${
+            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'tokens'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            Access Tokens ({tokens.length})
+            Tokens ({tokens.length})
           </button>
           <button
             type="button"
             onClick={() => setTab('settings')}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'settings'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
             <Settings className="w-4 h-4" />
-            <span>Store Settings</span>
+            <span>Settings</span>
           </button>
         </div>
       </div>
@@ -302,7 +893,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="bg-white border border-slate-200 rounded-md p-5">
           <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-            Approved Revenue
+            Cash / Bank Revenue
           </span>
           <span className="text-2xl font-bold font-mono text-slate-900 tabular-nums">
             ৳{kpis.totalRevenue.toLocaleString()}
@@ -310,7 +901,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
         <div className="bg-white border border-slate-200 rounded-md p-5">
           <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-            Pending Review
+            Needs Action
           </span>
           <span className="text-2xl font-bold font-mono text-amber-700 tabular-nums">
             {kpis.pendingCount}
@@ -318,10 +909,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
         <div className="bg-white border border-slate-200 rounded-md p-5">
           <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-            Approved Sales
+            Approved / Completed
           </span>
           <span className="text-2xl font-bold font-mono text-emerald-700 tabular-nums">
-            {kpis.approvedCount}
+            {kpis.paidCount}
           </span>
         </div>
         <div className="bg-white border border-slate-200 rounded-md p-5">
@@ -341,38 +932,72 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 1: ORDERS & PAYMENT VERIFICATION */}
+      {/* TAB 1: UNIFIED ORDERS & WALLET DEPOSITS */}
       {tab === 'orders' && (
         <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-2">
-              {(['all', 'pending', 'approved', 'rejected'] as const).map(
-                (status) => (
+          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'All Types' },
+                    { id: 'wallet', label: 'Wallet Deposit' },
+                    { id: 'book', label: 'Book' },
+                    { id: 'course', label: 'Video Course' },
+                    { id: 'remote', label: 'Remote Service' },
+                  ] as const
+                ).map((cat) => (
                   <button
-                    key={status}
+                    key={cat.id}
                     type="button"
-                    onClick={() => setOrderFilter(status)}
-                    className={`px-3 py-1.5 text-xs font-mono uppercase font-semibold rounded border cursor-pointer ${
-                      orderFilter === status
-                        ? 'bg-slate-900 text-white border-slate-900'
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer ${
+                      categoryFilter === cat.id
+                        ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    {status}
+                    {cat.label}
                   </button>
-                )
-              )}
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search TrxID, phone, model, name..."
+                  className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
             </div>
 
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search TrxID, phone, name..."
-                className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  'all',
+                  'pending',
+                  'in_progress',
+                  'approved',
+                  'completed',
+                  'rejected',
+                ] as const
+              ).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setOrderFilter(status)}
+                  className={`px-2.5 py-1 text-[11px] font-mono uppercase font-semibold rounded border cursor-pointer ${
+                    orderFilter === status
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {status.replace('_', ' ')}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -384,28 +1009,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="divide-y divide-slate-200">
               {filteredOrders.map((order) => {
                 const isPending = order.status === 'pending';
+                const isInProgress = order.status === 'in_progress';
                 const isApproved = order.status === 'approved';
+                const isCompleted = order.status === 'completed';
+                const isRemoteOrder = order.orderCategory === 'remote';
+                const isWalletDeposit = order.orderCategory === 'wallet';
                 const busy = processingOrderId === order.id;
 
                 return (
-                  <div key={order.id} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                    <div className="space-y-2 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <div
+                    key={order.id}
+                    className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-5"
+                  >
+                    <div className="space-y-2.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs">
                         <span className="font-mono font-bold text-slate-900">
                           #{order.id.slice(0, 8).toUpperCase()}
                         </span>
+                        <span className="font-mono uppercase text-blue-700 font-semibold">
+                          {isWalletDeposit
+                            ? 'Wallet Deposit'
+                            : order.orderCategory === 'course'
+                            ? 'Video Course'
+                            : isRemoteOrder
+                            ? 'Remote Service'
+                            : 'PDF Book'}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
                         <span
                           className={`font-mono uppercase font-semibold ${
-                            isApproved
+                            isApproved || isCompleted
                               ? 'text-emerald-700'
+                              : isInProgress
+                              ? 'text-blue-700'
                               : isPending
                               ? 'text-amber-700'
                               : 'text-rose-700'
                           }`}
                         >
-                          {order.status}
+                          {order.status.replace('_', ' ')}
                         </span>
-                        <span className="text-slate-400">·</span>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
                         <span className="text-slate-500">
                           {order.createdAt?.toDate
                             ? order.createdAt.toDate().toLocaleString()
@@ -413,25 +1061,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </span>
                       </div>
 
-                      <div className="text-sm">
-                        <span className="font-bold text-slate-900">
-                          {order.buyerName}
-                        </span>{' '}
-                        <span className="text-slate-500">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">
+                          {order.itemTitle}
+                        </p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          <span className="font-semibold text-slate-800">
+                            {order.buyerName}
+                          </span>{' '}
                           ({order.buyerEmail} · {order.buyerPhone})
-                        </span>
+                        </p>
                       </div>
+
+                      {order.deviceInfo && (
+                        <div className="bg-blue-50 border border-blue-200 rounded px-3 py-2 text-xs text-slate-800">
+                          <strong className="font-mono text-[11px] uppercase text-blue-800">
+                            Device & AnyDesk Info:{' '}
+                          </strong>
+                          <span className="font-medium">{order.deviceInfo}</span>
+                        </div>
+                      )}
 
                       <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded px-3 py-2">
                         <span>
                           METHOD:{' '}
-                          <strong className="uppercase">{order.paymentMethod}</strong>
+                          <strong className="uppercase">
+                            {order.paymentMethod}
+                          </strong>
                         </span>
                         <span>
                           SENDER: <strong>{order.senderNumber}</strong>
                         </span>
                         <span>
-                          TRXID: <strong className="text-blue-700">{order.transactionId}</strong>
+                          TRXID:{' '}
+                          <strong className="text-blue-700">
+                            {order.transactionId}
+                          </strong>
                         </span>
                         <span className="tabular-nums">
                           AMOUNT: <strong>৳{order.amountBdt}</strong>
@@ -456,42 +1121,102 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
-                            <span>Copy Code</span>
+                            <span>Copy</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopy(buildDirectTokenUrl(order.accessTokenCode))
-                            }
-                            className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-800 cursor-pointer"
-                          >
-                            <Link2 className="w-3.5 h-3.5" />
-                            <span>
-                              {copiedText ===
-                              buildDirectTokenUrl(order.accessTokenCode)
-                                ? 'Link Copied'
-                                : 'Copy Direct Link'}
-                            </span>
-                          </button>
+                          {order.orderCategory === 'book' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(
+                                  buildDirectTokenUrl(order.accessTokenCode)
+                                )
+                              }
+                              className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-800 cursor-pointer"
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>Copy Direct Link</span>
+                            </button>
+                          )}
                         </div>
+                      )}
+
+                      {(isPending || isInProgress) && (
+                        <input
+                          type="text"
+                          maxLength={280}
+                          value={orderNotes[order.id] ?? ''}
+                          onChange={(e) =>
+                            setOrderNotes({
+                              ...orderNotes,
+                              [order.id]: e.target.value,
+                            })
+                          }
+                          placeholder={
+                            isRemoteOrder
+                              ? 'Note to buyer (e.g. Ready on AnyDesk / FRP Done)'
+                              : 'Optional note to buyer'
+                          }
+                          className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                        />
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                      {!isApproved && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleApproveOrder(order)}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                        >
-                          {busy ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4" />
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isRemoteOrder ? (
+                        <>
+                          {!isInProgress && !isCompleted && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleRemoteStatus(order, 'in_progress')
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Wrench className="w-3.5 h-3.5" />
+                              )}
+                              <span>Start Remote Work</span>
+                            </button>
                           )}
-                          <span>Approve & Issue Token</span>
-                        </button>
+                          {!isCompleted && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                handleRemoteStatus(order, 'completed')
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Mark Completed</span>
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        !isApproved && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleApproveOrder(order)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                          >
+                            {busy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-4 h-4" />
+                            )}
+                            <span>
+                              {isWalletDeposit
+                                ? `Approve & Add ৳${order.amountBdt}`
+                                : order.orderCategory === 'course'
+                                ? 'Approve & Unlock Course'
+                                : 'Approve & Issue Token'}
+                            </span>
+                          </button>
+                        )
                       )}
 
                       {isPending && (
@@ -499,25 +1224,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="button"
                           disabled={busy}
                           onClick={() => handleRejectOrder(order)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
                           <XCircle className="w-4 h-4" />
                           <span>Reject</span>
                         </button>
                       )}
 
-                      {isApproved && order.accessTokenCode && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onPreviewReaderWithToken(order.accessTokenCode)
-                          }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-md cursor-pointer"
-                        >
-                          <KeyRound className="w-3.5 h-3.5 text-blue-700" />
-                          <span>Test Token</span>
-                        </button>
-                      )}
+                      {isApproved &&
+                        order.orderCategory === 'book' &&
+                        order.accessTokenCode && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPreviewReaderWithToken(order.accessTokenCode)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-blue-700" />
+                            <span>Test Token</span>
+                          </button>
+                        )}
+
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteOrder(order.id)}
+                        title="Delete order / log"
+                        className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -527,10 +1265,952 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 2: ACCESS TOKENS & DIRECT MINTING */}
+      {/* TAB 2: CUSTOMER WALLETS & APPROVED DEPOSIT BALANCES */}
+      {tab === 'wallets' && (
+        <div className="space-y-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-5">
+            <h2 className="text-sm font-bold text-slate-900">
+              Customer Wallet Balances (Deposit & Admin Control)
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              কাস্টমাররা <strong>Account → Wallet</strong> থেকে bKash/Nagad/Rocket
+              ডিপোজিট সাবমিট করলে{' '}
+              <strong>Orders → Wallet Deposit</strong> থেকে অ্যাপ্রুভ করুন—ব্যালেন্স
+              অটোমেটিক যোগ হয়ে যাবে। প্রয়োজনে এখান থেকে সরাসরিও ব্যালেন্স আপডেট করতে
+              পারবেন।
+            </p>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-mono uppercase text-slate-500">
+                    <th className="py-3 px-4">Customer</th>
+                    <th className="py-3 px-4">Updated</th>
+                    <th className="py-3 px-4">Total Spent</th>
+                    <th className="py-3 px-4">Current Balance</th>
+                    <th className="py-3 px-4 text-right">Adjust Balance (৳)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {wallets.map((w) => {
+                    const draft =
+                      walletDraftAmounts[w.uid] ?? String(w.balanceBdt);
+                    const busy = updatingWalletUid === w.uid;
+                    return (
+                      <tr key={w.uid} className="hover:bg-slate-50/60">
+                        <td className="py-3.5 px-4">
+                          <span className="font-semibold text-slate-900 block">
+                            {w.displayName || 'Customer'}
+                          </span>
+                          <span className="text-xs text-slate-500 font-mono">
+                            {w.email}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs text-slate-500">
+                          {w.updatedAt?.toDate
+                            ? w.updatedAt.toDate().toLocaleDateString()
+                            : 'Active'}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700">
+                          ৳{w.totalSpentBdt.toLocaleString()}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-bold text-emerald-700 tabular-nums">
+                          ৳{w.balanceBdt.toLocaleString()}
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={500000}
+                              value={draft}
+                              onChange={(e) =>
+                                setWalletDraftAmounts({
+                                  ...walletDraftAmounts,
+                                  [w.uid]: e.target.value,
+                                })
+                              }
+                              className="w-28 px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleAdjustWallet(w)}
+                              className="px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded cursor-pointer"
+                            >
+                              {busy ? 'Saving...' : 'Update'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDeleteWallet(w.uid)}
+                              title="Delete wallet record"
+                              className="px-2.5 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {wallets.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-8 text-center text-slate-500 text-sm"
+                      >
+                        No customer wallets created yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: VIDEO COURSES & PLAYLIST MANAGER */}
+      {tab === 'courses' && (
+        <div className="space-y-6">
+          {courses.length === 0 && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Quick Start: Load Sample Mobile Repair Video Courses
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  এক ক্লিকে ২টি স্টার্টার কোর্স তৈরি করুন, তারপর প্রতিটিতে
+                  আপনার ভিডিও প্লেলিস্ট যোগ করুন।
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={handleSeedStarterCourses}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+              >
+                {seeding ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>Load Starter Courses</span>
+              </button>
+            </div>
+          )}
+
+          {/* How to Build a Playlist Guide */}
+          <div className="bg-slate-900 text-slate-100 rounded-lg p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div>
+              <span className="font-mono text-blue-300 font-bold uppercase block mb-1">
+                Step 1. Create the Course Container
+              </span>
+              <p className="text-slate-300">
+                নিচের ফর্ম থেকে কোর্সের নাম, দাম ও বর্ণনা দিয়ে Save Video Course
+                করুন (এটাই আপনার প্লেলিস্ট ফোল্ডার)।
+              </p>
+            </div>
+            <div>
+              <span className="font-mono text-blue-300 font-bold uppercase block mb-1">
+                Step 2. Click Manage Playlist / Lessons
+              </span>
+              <p className="text-slate-300">
+                কোর্স কার্ডের <strong>Manage Playlist / Lessons</strong> বাটনে
+                ক্লিক করলে ভিডিও যোগ করার প্যানেল খুলবে।
+              </p>
+            </div>
+            <div>
+              <span className="font-mono text-blue-300 font-bold uppercase block mb-1">
+                Step 3. Add Videos One-by-One or Bulk
+              </span>
+              <p className="text-slate-300">
+                YouTube Unlisted, YouTube Playlist লিংক অথবা Google Drive
+                (Download Disabled) ভিডিও লিংক একসাথে বা একে একে যোগ করুন।
+              </p>
+            </div>
+          </div>
+
+          {/* Create / Edit Course Form */}
+          <form
+            onSubmit={handleSaveCourse}
+            className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                {editingCourseId ? 'Edit Video Course' : 'Add New Video Course'}
+              </h2>
+              {editingCourseId && (
+                <button
+                  type="button"
+                  onClick={resetCourseForm}
+                  className="text-xs text-slate-600 underline cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Course Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={160}
+                  value={courseTitle}
+                  onChange={(e) => setCourseTitle(e.target.value)}
+                  placeholder="e.g. Dead Boot & PMIC Repair Video Course"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Category *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={courseCategory}
+                  onChange={(e) => setCourseCategory(e.target.value)}
+                  placeholder="Hardware & Power"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Course Description *
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={320}
+                  value={courseSubtitle}
+                  onChange={(e) => setCourseSubtitle(e.target.value)}
+                  placeholder="কোর্সটির বিষয়বস্তু সংক্ষেপে লিখুন..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Selling Price (৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={50}
+                  max={50000}
+                  value={coursePrice}
+                  onChange={(e) => setCoursePrice(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Regular Price (৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={50}
+                  max={100000}
+                  value={courseRegularPrice}
+                  onChange={(e) => setCourseRegularPrice(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Duration Label *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={1}
+                  maxLength={60}
+                  value={courseDuration}
+                  onChange={(e) => setCourseDuration(e.target.value)}
+                  placeholder="12 Lessons · 6 Hours"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Free Demo / Intro Video URL (Optional HTTPS link)
+                </label>
+                <input
+                  type="url"
+                  maxLength={400}
+                  value={coursePreviewUrl}
+                  onChange={(e) => setCoursePreviewUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=... or Google Drive link"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Public Syllabus Highlights (one topic per line)
+                </label>
+                <textarea
+                  rows={3}
+                  value={courseSummariesText}
+                  onChange={(e) => setCourseSummariesText(e.target.value)}
+                  placeholder={
+                    '01. DC Power Supply Reading\n02. Short Killer & Leakage Detection\n03. PMIC Buck & LDO Tracing'
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-4 pt-2">
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={coursePublished}
+                    onChange={(e) => setCoursePublished(e.target.checked)}
+                    className="w-4 h-4 accent-[#0B1F4D]"
+                  />
+                  <span>Publish course publicly on storefront</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={savingCourse}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+                >
+                  {savingCourse ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  <span>
+                    {editingCourseId ? 'Update Course' : 'Save Video Course'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Existing Courses List */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {courses.map((c) => (
+              <div
+                key={c.id}
+                className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono mb-1">
+                    <span className="text-blue-700 font-semibold uppercase">
+                      {c.category} · {c.durationLabel}
+                    </span>
+                    <span
+                      className={
+                        c.isPublished
+                          ? 'text-emerald-700 font-semibold'
+                          : 'text-slate-500'
+                      }
+                    >
+                      {c.isPublished ? 'Published' : 'Draft'}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {c.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">{c.subtitle}</p>
+                  <p className="text-sm font-mono font-bold text-slate-900 mt-2 tabular-nums">
+                    ৳{c.priceBdt}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenCourseLessons(c)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded cursor-pointer"
+                  >
+                    <ListVideo className="w-3.5 h-3.5" />
+                    <span>Manage Playlist / Lessons</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleEditCourse(c)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteCourse(c.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Playlist & Lesson Builder Panel */}
+          {selectedCourseForLessons && (
+            <div className="bg-white border border-slate-300 rounded-lg p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                <div>
+                  <span className="text-xs font-mono uppercase text-blue-700 font-semibold">
+                    Course Playlist Builder
+                  </span>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {selectedCourseForLessons.title}
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1 p-1 bg-slate-100 rounded border border-slate-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setPlaylistMode('single')}
+                      className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                        playlistMode === 'single'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      Single Lesson
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPlaylistMode('bulk')}
+                      className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                        playlistMode === 'bulk'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      Bulk Playlist Import
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCourseForLessons(null)}
+                    className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              {playlistMode === 'single' ? (
+                <form
+                  onSubmit={handleSaveLesson}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50 border border-slate-200 rounded-md p-4"
+                >
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Lesson #
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={200}
+                      value={lessonOrder}
+                      onChange={(e) => setLessonOrder(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Lesson Title *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={160}
+                      value={lessonTitle}
+                      onChange={(e) => setLessonTitle(e.target.value)}
+                      placeholder="e.g. Buck Coil Testing on Board"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Duration *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={lessonDuration}
+                      onChange={(e) => setLessonDuration(e.target.value)}
+                      placeholder="22 min"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      HTTPS Video / Playlist Link *
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      maxLength={500}
+                      value={lessonVideoUrl}
+                      onChange={(e) => setLessonVideoUrl(e.target.value)}
+                      placeholder="https://youtu.be/... or Drive link"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={lessonFreePreview}
+                        onChange={(e) => setLessonFreePreview(e.target.checked)}
+                        className="w-4 h-4 accent-[#0B1F4D]"
+                      />
+                      <span>Allow as Free Demo lesson (anyone can preview)</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingLesson}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                    >
+                      {savingLesson ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5" />
+                      )}
+                      <span>Add to Playlist</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form
+                  onSubmit={handleBulkImportPlaylist}
+                  className="bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800 mb-1">
+                      Paste Multiple Playlist Videos (One per line)
+                    </label>
+                    <p className="text-[11px] text-slate-600 mb-2">
+                      ফরম্যাট: <code>Lesson Title | 18 min | https://...</code> (অথবা শুধু লিংক দিলেও চলবে)
+                    </p>
+                    <textarea
+                      rows={5}
+                      required
+                      value={bulkPlaylistLines}
+                      onChange={(e) => setBulkPlaylistLines(e.target.value)}
+                      placeholder={
+                        '01. DC Power Supply Basic | 18 min | https://youtu.be/...\n02. Half Short vs Full Short | 22 min | https://drive.google.com/file/d/.../view\n03. PMIC Reballing Demo | 30 min | https://youtu.be/...'
+                      }
+                      className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingLesson}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                    >
+                      {savingLesson ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ListVideo className="w-3.5 h-3.5" />
+                      )}
+                      <span>Import Playlist Lessons</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {loadingLessons ? (
+                <div className="py-6 text-center text-xs text-slate-500">
+                  Loading playlist...
+                </div>
+              ) : courseLessons.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-4">
+                  No video lessons in this playlist yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
+                  {courseLessons.map((lesson) => (
+                    <div
+                      key={lesson.id}
+                      className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-slate-900">
+                          {lesson.orderIndex}. {lesson.title}{' '}
+                          <span className="font-mono text-slate-500 font-normal">
+                            ({lesson.duration})
+                          </span>
+                          {lesson.isFreePreview && (
+                            <span className="ml-2 font-mono text-emerald-700 uppercase">
+                              · Free Demo
+                            </span>
+                          )}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500 truncate">
+                          {lesson.videoUrl}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteLesson(lesson.id)}
+                        className="px-2.5 py-1 border border-rose-300 text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: REMOTE ANDROID & IPHONE SERVICES */}
+      {tab === 'remote' && (
+        <div className="space-y-6">
+          {remoteServices.length === 0 && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Quick Start: Load Android & iPhone Remote Bypass Services
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  এক ক্লিকে Android FRP/Flash ও iPhone Hello/MDM রিমোট সার্ভিস
+                  প্যাকেজগুলো লোড করে কাস্টমাইজ করুন।
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={handleSeedStarterServices}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+              >
+                {seeding ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                <span>Load Starter Remote Services</span>
+              </button>
+            </div>
+          )}
+
+          <form
+            onSubmit={handleSaveRemoteService}
+            className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                {editingServiceId
+                  ? 'Edit Remote Service Package'
+                  : 'Add Android / iPhone Remote Service'}
+              </h2>
+              {editingServiceId && (
+                <button
+                  type="button"
+                  onClick={resetServiceForm}
+                  className="text-xs text-slate-600 underline cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Platform *
+                </label>
+                <select
+                  value={servicePlatform}
+                  onChange={(e) =>
+                    setServicePlatform(e.target.value as RemotePlatform)
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="android">Android</option>
+                  <option value="iphone">iPhone / iOS</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Service Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={140}
+                  value={serviceTitle}
+                  onChange={(e) => setServiceTitle(e.target.value)}
+                  placeholder="e.g. Samsung / Xiaomi FRP & Mi Account Remote Unlock"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Service Description *
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={360}
+                  value={serviceDesc}
+                  onChange={(e) => setServiceDesc(e.target.value)}
+                  placeholder="AnyDesk বা TeamViewer-এর মাধ্যমে কী কাজ করে দেওয়া হবে..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Supported Models *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={180}
+                  value={serviceModels}
+                  onChange={(e) => setServiceModels(e.target.value)}
+                  placeholder="e.g. iPhone 6s–X / Samsung, Xiaomi, Vivo, Oppo"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Price (৳) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={50}
+                    max={50000}
+                    value={servicePrice}
+                    onChange={(e) => setServicePrice(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Est. Time *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    value={serviceTime}
+                    onChange={(e) => setServiceTime(e.target.value)}
+                    placeholder="30 Min"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800">
+                      Service Post Image (Optional — Upload Photo or Paste HTTPS URL)
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      ডিভাইসের ছবি, FRP/Unlock ব্যানার বা সফটওয়্যার স্ক্রিনশট আপলোড করুন।
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded cursor-pointer">
+                      {uploadingServiceImage ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-3.5 h-3.5 text-blue-700" />
+                      )}
+                      <span>
+                        {uploadingServiceImage ? 'Compressing...' : 'Upload Image'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/*"
+                        onChange={(e) => void handleRemoteImageUpload(e)}
+                        className="hidden"
+                      />
+                    </label>
+                    {serviceImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setServiceImageUrl('')}
+                        className="px-2.5 py-1.5 text-xs font-medium text-rose-700 border border-rose-300 bg-white hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  maxLength={150000}
+                  value={
+                    serviceImageUrl.startsWith('data:image/')
+                      ? '[Uploaded Image Ready]'
+                      : serviceImageUrl
+                  }
+                  onChange={(e) => {
+                    if (!e.target.value.startsWith('[Uploaded Image')) {
+                      setServiceImageUrl(e.target.value);
+                    }
+                  }}
+                  readOnly={serviceImageUrl.startsWith('data:image/')}
+                  placeholder="Or paste HTTPS image URL (https://...)"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                />
+
+                {serviceImageUrl && (
+                  <div className="w-full max-w-xs aspect-[16/9] rounded border border-slate-200 overflow-hidden bg-white">
+                    <img
+                      src={serviceImageUrl}
+                      alt="Remote service preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-4 pt-2">
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={serviceAvailable}
+                    onChange={(e) => setServiceAvailable(e.target.checked)}
+                    className="w-4 h-4 accent-[#0B1F4D]"
+                  />
+                  <span>Service currently accepting remote orders</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={savingService || uploadingServiceImage}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+                >
+                  {savingService ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  <span>
+                    {editingServiceId ? 'Update Service' : 'Save Remote Service'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {remoteServices.map((svc) => (
+              <div
+                key={svc.id}
+                className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+              >
+                <div>
+                  {svc.imageUrl && (
+                    <div className="aspect-[16/9] w-full bg-slate-100 border-b border-slate-200 overflow-hidden">
+                      <img
+                        src={svc.imageUrl}
+                        alt={svc.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+                  <div className="p-5 pb-3">
+                    <div className="flex items-center justify-between text-xs font-mono mb-1">
+                      <span className="text-blue-700 font-semibold uppercase">
+                        {svc.platform === 'iphone' ? 'iPhone / iOS' : 'Android'} ·{' '}
+                        {svc.estimatedTime}
+                      </span>
+                      <span
+                        className={
+                          svc.isAvailable ? 'text-emerald-700' : 'text-slate-400'
+                        }
+                      >
+                        {svc.isAvailable ? 'Active' : 'Paused'}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      {svc.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {svc.description}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-2">
+                      <strong>Models:</strong> {svc.supportedModels}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-5 pb-5 flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                    ৳{svc.priceBdt}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEditRemoteService(svc)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteRemoteService(svc.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: ACCESS TOKENS & DIRECT MINTING */}
       {tab === 'tokens' && (
         <div className="space-y-6">
-          {/* Manual Token Generator */}
           <form
             onSubmit={handleMintManual}
             className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6"
@@ -539,12 +2219,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               Mint Direct Access Token (Offline / WhatsApp Sale)
             </h2>
             <p className="text-xs text-slate-600 mb-4">
-              হোয়াটসঅ্যাপ, ফেসবুক বা সরাসরি ক্যাশে বই বিক্রি করলে এখান থেকে নতুন
-              অ্যাক্সেস টোকেন তৈরি করে দিন।
+              হোয়াটসঅ্যাপ বা সরাসরি ক্যাশে বই অথবা ভিডিও কোর্স বিক্রি করলে
+              এখান থেকে অ্যাক্সেস টোকেন তৈরি করে দিন।
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-6">
+              <div className="sm:col-span-4">
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   Buyer / Batch Reference Label *
                 </label>
@@ -556,12 +2236,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   value={mintLabel}
                   onChange={(e) => setMintLabel(e.target.value)}
                   placeholder="e.g. Rahim Hardware · Dhaka"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                 />
               </div>
+
               <div className="sm:col-span-3">
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Max View Sessions
+                  Token Scope
+                </label>
+                <select
+                  value={mintScope}
+                  onChange={(e) => setMintScope(e.target.value as AccessScope)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="book">PDF Book Only</option>
+                  <option value="course">Specific Video Course</option>
+                  <option value="bundle">Full Bundle (Book + Courses)</option>
+                </select>
+              </div>
+
+              {mintScope === 'course' && (
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Target Video Course *
+                  </label>
+                  <select
+                    required
+                    value={mintCourseId}
+                    onChange={(e) => setMintCourseId(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value="">Select course...</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Max Views
                 </label>
                 <input
                   type="number"
@@ -569,10 +2286,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   max={100000}
                   value={mintMaxViews}
                   onChange={(e) => setMintMaxViews(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 tabular-nums"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
                 />
               </div>
-              <div className="sm:col-span-3">
+
+              <div
+                className={
+                  mintScope === 'course' ? 'sm:col-span-12' : 'sm:col-span-3'
+                }
+              >
                 <button
                   type="submit"
                   disabled={minting}
@@ -620,7 +2342,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
           </form>
 
-          {/* Issued Tokens Table */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
@@ -628,7 +2349,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-mono uppercase text-slate-500">
                     <th className="py-3 px-4">Access Token</th>
                     <th className="py-3 px-4">Reference Label</th>
-                    <th className="py-3 px-4">Source</th>
+                    <th className="py-3 px-4">Scope</th>
                     <th className="py-3 px-4">Views</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -646,10 +2367,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <td className="py-3.5 px-4 text-slate-700">
                           {token.label}
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-500">
-                          {token.orderId === 'manual'
-                            ? 'Direct Mint'
-                            : `Order #${token.orderId.slice(0, 6).toUpperCase()}`}
+                        <td className="py-3.5 px-4 font-mono text-xs uppercase text-blue-700">
+                          {token.accessScope}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700">
                           {token.viewCount} / {token.maxViews}
@@ -667,7 +2386,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => handleCopy(buildDirectTokenUrl(token.tokenCode))}
+                              onClick={() =>
+                                handleCopy(buildDirectTokenUrl(token.tokenCode))
+                              }
                               className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer"
                             >
                               {copiedText === buildDirectTokenUrl(token.tokenCode)
@@ -685,6 +2406,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }`}
                             >
                               {active ? 'Revoke' : 'Reactivate'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleDeleteToken(token.tokenCode)}
+                              className="px-2.5 py-1 text-xs rounded border border-rose-300 text-rose-700 hover:bg-rose-50 font-medium cursor-pointer"
+                            >
+                              Delete
                             </button>
                           </div>
                         </td>
@@ -708,252 +2437,377 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 3: STORE & PAYMENT SETTINGS */}
+      {/* TAB 6: STORE SETTINGS & DATABASE CLEANUP */}
       {tab === 'settings' && (
-        <form
-          onSubmit={handleSaveSettings}
-          className="bg-white border border-slate-200 rounded-lg p-6 space-y-6 max-w-4xl"
-        >
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Storefront & Merchant Payment Settings
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Update your book price and bKash / Nagad / Rocket / Bank account
-              numbers shown to buyers at checkout.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Book Title
-              </label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                maxLength={160}
-                value={formSettings.bookTitle}
-                onChange={(e) =>
-                  setFormSettings({ ...formSettings, bookTitle: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Book Subtitle / Description
-              </label>
-              <textarea
-                rows={2}
-                required
-                minLength={3}
-                maxLength={320}
-                value={formSettings.bookSubtitle}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    bookSubtitle: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
+        <div className="space-y-8 max-w-4xl">
+          <form
+            onSubmit={handleSaveSettings}
+            className="bg-white border border-slate-200 rounded-lg p-6 space-y-6"
+          >
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Selling Price (BDT ৳)
-              </label>
-              <input
-                type="number"
-                required
-                min={50}
-                max={50000}
-                value={formSettings.priceBdt}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    priceBdt: Number(e.target.value),
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-              />
+              <h2 className="text-lg font-bold text-slate-900">
+                Storefront & Unified Merchant Payment Settings
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                These bKash / Nagad / Rocket / Bank details apply across Wallet
+                Deposits, Book, Video Courses, and Remote Servicing checkouts.
+              </p>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Regular Price (BDT ৳)
-              </label>
-              <input
-                type="number"
-                required
-                min={50}
-                max={100000}
-                value={formSettings.regularPriceBdt}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    regularPriceBdt: Number(e.target.value),
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Book Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={160}
+                  value={formSettings.bookTitle}
+                  onChange={(e) =>
+                    setFormSettings({ ...formSettings, bookTitle: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Book Subtitle / Description
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={320}
+                  value={formSettings.bookSubtitle}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      bookSubtitle: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Book Selling Price (BDT ৳)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={50}
+                  max={50000}
+                  value={formSettings.priceBdt}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      priceBdt: Number(e.target.value),
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Book Regular Price (BDT ৳)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={50}
+                  max={100000}
+                  value={formSettings.regularPriceBdt}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      regularPriceBdt: Number(e.target.value),
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  bKash Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={formSettings.bkashNumber}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      bkashNumber: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nagad Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={formSettings.nagadNumber}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      nagadNumber: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Rocket Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={formSettings.rocketNumber}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      rocketNumber: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Support WhatsApp Number
+                </label>
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={formSettings.whatsappNumber}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      whatsappNumber: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Bank Transfer Details
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={formSettings.bankDetails}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      bankDetails: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Checkout Payment Instructions
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={800}
+                  value={formSettings.paymentInstructions}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      paymentInstructions: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
+                <input
+                  id="store-available"
+                  type="checkbox"
+                  checked={formSettings.isAvailable}
+                  onChange={(e) =>
+                    setFormSettings({
+                      ...formSettings,
+                      isAvailable: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 accent-[#0B1F4D]"
+                />
+                <label
+                  htmlFor="store-available"
+                  className="text-sm font-medium text-slate-800"
+                >
+                  Accept new book orders online
+                </label>
+              </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                bKash Number
-              </label>
-              <input
-                type="text"
-                maxLength={30}
-                value={formSettings.bkashNumber}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    bkashNumber: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200">
+              {settingsSavedMsg ? (
+                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                  <ShieldCheck className="w-4 h-4" />
+                  {settingsSavedMsg}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Changes reflect immediately for all visitors.
+                </span>
+              )}
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Nagad Number
-              </label>
-              <input
-                type="text"
-                maxLength={30}
-                value={formSettings.nagadNumber}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    nagadNumber: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Rocket Number
-              </label>
-              <input
-                type="text"
-                maxLength={30}
-                value={formSettings.rocketNumber}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    rocketNumber: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Support WhatsApp Number
-              </label>
-              <input
-                type="text"
-                maxLength={30}
-                value={formSettings.whatsappNumber}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    whatsappNumber: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Bank Transfer Details
-              </label>
-              <input
-                type="text"
-                maxLength={400}
-                value={formSettings.bankDetails}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    bankDetails: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Checkout Payment Instructions
-              </label>
-              <textarea
-                rows={4}
-                maxLength={800}
-                value={formSettings.paymentInstructions}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    paymentInstructions: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
-              <input
-                id="store-available"
-                type="checkbox"
-                checked={formSettings.isAvailable}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    isAvailable: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 accent-[#0B1F4D]"
-              />
-              <label
-                htmlFor="store-available"
-                className="text-sm font-medium text-slate-800"
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
               >
-                Accept new book orders online
-              </label>
+                {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Save & Publish Settings</span>
+              </button>
             </div>
-          </div>
+          </form>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200">
-            {settingsSavedMsg ? (
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
-                <ShieldCheck className="w-4 h-4" />
-                {settingsSavedMsg}
-              </span>
-            ) : (
-              <span className="text-xs text-slate-500">
-                Changes reflect immediately for all visitors.
-              </span>
+          {/* Database Reset & Test Log Cleanup */}
+          <form
+            onSubmit={handleClearDatabase}
+            className="bg-white border border-rose-200 rounded-lg p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono uppercase text-rose-700 font-semibold mb-1">
+                  Database Maintenance
+                </p>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Clear Test Logs, Tokens, Balances & Posts
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  টেস্টিংয়ের জন্য তৈরি করা অতিরিক্ত অর্ডার লগ, টোকেন, ওয়ালেট
+                  ব্যালেন্স বা কোর্স/রিমোট সার্ভিস পোস্ট একবারে ক্লিয়ার করুন। আপনার{' '}
+                  <strong>Store Payment Settings (bKash/Nagad/WhatsApp)</strong>{' '}
+                  সুরক্ষিত থাকবে।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setClearChoices({
+                    orders: true,
+                    tokens: true,
+                    wallets: true,
+                    courses: true,
+                    remoteServices: true,
+                  })
+                }
+                className="px-3 py-1.5 text-xs font-semibold border border-rose-300 text-rose-700 hover:bg-rose-50 rounded cursor-pointer shrink-0"
+              >
+                Select All Categories
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {(
+                [
+                  {
+                    key: 'orders',
+                    label: `Orders & Deposit Logs (${orders.length})`,
+                  },
+                  {
+                    key: 'tokens',
+                    label: `Access Tokens (${tokens.length})`,
+                  },
+                  {
+                    key: 'wallets',
+                    label: `Customer Wallets & Test Balances (${wallets.length})`,
+                  },
+                  {
+                    key: 'courses',
+                    label: `Video Courses, Playlists & Enrollments (${courses.length})`,
+                  },
+                  {
+                    key: 'remoteServices',
+                    label: `Remote Service Posts (${remoteServices.length})`,
+                  },
+                ] as const
+              ).map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center gap-2.5 p-3 rounded-md border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100"
+                >
+                  <input
+                    type="checkbox"
+                    checked={clearChoices[item.key]}
+                    onChange={(e) =>
+                      setClearChoices({
+                        ...clearChoices,
+                        [item.key]: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 accent-rose-700"
+                  />
+                  <span className="font-semibold text-slate-800">
+                    {item.label}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {clearResultMsg && (
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md px-4 py-3 text-xs font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{clearResultMsg}</span>
+              </div>
             )}
 
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-            >
-              {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Save & Publish Settings</span>
-            </button>
-          </div>
-        </form>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-200">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-slate-700 shrink-0">
+                  Type <strong>CLEAR</strong> to confirm:
+                </label>
+                <input
+                  type="text"
+                  value={clearConfirmText}
+                  onChange={(e) => setClearConfirmText(e.target.value)}
+                  placeholder="CLEAR"
+                  className="w-32 px-3 py-1.5 text-xs font-mono uppercase border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={
+                  clearingDb ||
+                  clearConfirmText.trim().toUpperCase() !== 'CLEAR'
+                }
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-rose-700 hover:bg-rose-800 disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                {clearingDb ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4" />
+                )}
+                <span>Clear Selected Database Data</span>
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </section>
   );

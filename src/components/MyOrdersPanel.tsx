@@ -7,7 +7,11 @@ import {
   Copy,
   KeyRound,
   LogIn,
+  MonitorSmartphone,
+  Play,
   ReceiptText,
+  Wallet,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import type { OrderRecord } from '../types/bookStore';
@@ -15,17 +19,25 @@ import type { OrderRecord } from '../types/bookStore';
 interface MyOrdersPanelProps {
   user: User | null;
   orders: OrderRecord[];
+  whatsappNumber: string;
   onSignIn: () => void;
   onOpenCheckout: () => void;
+  onOpenWallet: () => void;
   onOpenReaderWithToken: (tokenCode: string) => void;
+  onOpenCourse: (courseId: string) => void;
+  embedded?: boolean;
 }
 
 export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   user,
   orders,
+  whatsappNumber,
   onSignIn,
   onOpenCheckout,
+  onOpenWallet,
   onOpenReaderWithToken,
+  onOpenCourse,
+  embedded = false,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -48,8 +60,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
             Sign In to View Your Orders & Access Tokens
           </h2>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
-            আপনার অর্ডার স্ট্যাটাস এবং অনুমোদিত PDF অ্যাক্সেস টোকেন দেখতে আপনার
-            Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।
+            আপনার ওয়ালেট ডিপোজিট, বই, ভিডিও কোর্স বা রিমোট বাইপাস সার্ভিসের
+            অর্ডার স্ট্যাটাস ও টোকেন দেখতে Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -75,28 +87,47 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   }
 
   return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-1">
-            Customer Portal
-          </p>
-          <h2 className="text-2xl font-bold text-slate-900">
-            My Orders & Access Tokens
-          </h2>
-          <p className="text-sm text-slate-600">
-            Signed in as <span className="font-medium text-slate-900">{user.email}</span>
-          </p>
-        </div>
+    <section
+      className={
+        embedded
+          ? 'space-y-6'
+          : 'max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10'
+      }
+    >
+      {!embedded && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div>
+            <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-1">
+              Customer Portal
+            </p>
+            <h2 className="text-2xl font-bold text-slate-900">
+              My Orders, Deposits & Access Tokens
+            </h2>
+            <p className="text-sm text-slate-600">
+              Signed in as{' '}
+              <span className="font-medium text-slate-900">{user.email}</span>
+            </p>
+          </div>
 
-        <button
-          type="button"
-          onClick={onOpenCheckout}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <span>New Purchase</span>
-        </button>
-      </div>
+          <div className="flex flex-wrap gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={onOpenWallet}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-sm font-semibold rounded-md transition-colors cursor-pointer"
+            >
+              <Wallet className="w-4 h-4 text-blue-700" />
+              <span>My Wallet</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenCheckout}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+            >
+              <span>Buy Hardware Book</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {orders.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-lg p-8 text-center">
@@ -105,16 +136,16 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
             No Orders Found Yet
           </h3>
           <p className="text-sm text-slate-600 mb-5">
-            বইটি কিনতে পেমেন্ট সাবমিট করুন অথবা আপনার কাছে আগে থেকে টোকেন থাকলে
-            সরাসরি PDF রিডারে প্রবেশ করুন।
+            আগে Wallet-এ ডিপোজিট করুন (অ্যাডমিন অনুমোদন দিলে ব্যালেন্স অটো যোগ
+            হবে), তারপর বই, অনলাইন ভিডিও কোর্স বা রিমোট সার্ভিস অর্ডার করুন।
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={onOpenCheckout}
+              onClick={onOpenWallet}
               className="px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
             >
-              Buy Full Book
+              Open Wallet & Deposit
             </button>
             <button
               type="button"
@@ -128,11 +159,25 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
       ) : (
         <div className="space-y-4">
           {orders.map((order) => {
-            const isApproved = order.status === 'approved' && order.accessTokenCode;
+            const isApprovedToken =
+              order.status === 'approved' && Boolean(order.accessTokenCode);
+            const isApprovedWalletDeposit =
+              order.orderCategory === 'wallet' && order.status === 'approved';
+            const isInProgress = order.status === 'in_progress';
+            const isCompleted = order.status === 'completed';
             const isRejected = order.status === 'rejected';
             const createdLabel = order.createdAt?.toDate
               ? order.createdAt.toDate().toLocaleString()
               : 'Just now';
+
+            const categoryLabel =
+              order.orderCategory === 'wallet'
+                ? 'Wallet Deposit'
+                : order.orderCategory === 'course'
+                ? 'Video Course'
+                : order.orderCategory === 'remote'
+                ? 'Remote Service'
+                : 'PDF Book';
 
             return (
               <div
@@ -141,21 +186,32 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
               >
                 <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-100">
                   <div>
-                    <div className="flex items-center gap-3 text-xs font-mono text-slate-500 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 mb-1">
                       <span>Order #{order.id.slice(0, 8).toUpperCase()}</span>
-                      <span>·</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-blue-700 font-semibold uppercase">
+                        {categoryLabel}
+                      </span>
+                      <span aria-hidden="true">·</span>
                       <span>{createdLabel}</span>
                     </div>
                     <h3 className="text-base font-bold text-slate-900">
-                      Android Mobile Hardware & Schematic Repair (PDF)
+                      {order.itemTitle}
                     </h3>
                   </div>
 
                   <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase">
-                    {isApproved ? (
+                    {isApprovedToken ||
+                    isApprovedWalletDeposit ||
+                    isCompleted ? (
                       <span className="inline-flex items-center gap-1.5 text-emerald-700">
                         <Check className="w-4 h-4" />
-                        Approved
+                        {isCompleted ? 'Completed' : 'Approved'}
+                      </span>
+                    ) : isInProgress ? (
+                      <span className="inline-flex items-center gap-1.5 text-blue-700">
+                        <Wrench className="w-4 h-4" />
+                        Remote Work In Progress
                       </span>
                     ) : isRejected ? (
                       <span className="inline-flex items-center gap-1.5 text-rose-700">
@@ -171,6 +227,18 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                 </div>
 
+                {order.deviceInfo && (
+                  <div className="mt-4 bg-blue-50/70 border border-blue-200 rounded px-3.5 py-2.5 text-xs text-slate-800 flex items-start gap-2">
+                    <MonitorSmartphone className="w-4 h-4 text-blue-700 mt-0.5 shrink-0" />
+                    <div>
+                      <span className="font-mono uppercase text-[10px] text-blue-800 font-semibold block">
+                        Remote Device & Session Info
+                      </span>
+                      <span>{order.deviceInfo}</span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 text-xs">
                   <div>
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
@@ -182,7 +250,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                   <div>
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
-                      Sender Number
+                      Sender / Source
                     </span>
                     <span className="font-mono font-semibold text-slate-900">
                       {order.senderNumber}
@@ -198,7 +266,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                   <div>
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
-                      Amount Paid
+                      Amount
                     </span>
                     <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       ৳{order.amountBdt}
@@ -206,7 +274,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                 </div>
 
-                {isApproved && (
+                {isApprovedToken && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <span className="block text-[11px] font-mono uppercase text-emerald-800 font-semibold">
@@ -236,23 +304,81 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       </div>
                     </div>
 
+                    {order.orderCategory === 'course' ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenCourse(order.itemId)}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                      >
+                        <Play className="w-4 h-4" />
+                        <span>Watch Video Course</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenReaderWithToken(order.accessTokenCode)
+                        }
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                      >
+                        <BookOpen className="w-4 h-4" />
+                        <span>Open Full Book (308 Pages)</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {order.orderCategory === 'wallet' && (
+                  <div className="bg-slate-50 border border-slate-200 rounded px-4 py-3 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3">
+                    <span>
+                      {isApprovedWalletDeposit
+                        ? `৳${order.amountBdt} আপনার ওয়ালেট ব্যালেন্সে যোগ করা হয়েছে।`
+                        : isRejected
+                        ? order.adminNote || 'Deposit verification failed.'
+                        : 'ডিপোজিট ভেরিফিকেশনের জন্য অপেক্ষমাণ...'}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => onOpenReaderWithToken(order.accessTokenCode)}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                      onClick={onOpenWallet}
+                      className="font-semibold text-blue-700 hover:underline cursor-pointer"
                     >
-                      <BookOpen className="w-4 h-4" />
-                      <span>Open Full Book (308 Pages)</span>
+                      Go to Wallet
                     </button>
                   </div>
                 )}
 
-                {!isApproved && order.adminNote && (
-                  <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">
-                    <strong className="text-slate-800">Note:</strong>{' '}
-                    {order.adminNote}
-                  </p>
+                {order.orderCategory === 'remote' && (
+                  <div className="mt-2 bg-slate-50 border border-slate-200 rounded px-4 py-3 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <strong className="text-slate-900">
+                        {isCompleted
+                          ? 'Service Completed:'
+                          : isInProgress
+                          ? 'Active Remote Session:'
+                          : isRejected
+                          ? 'Notice:'
+                          : 'Queue Status:'}
+                      </strong>{' '}
+                      {order.adminNote ||
+                        'Waiting for admin verification. Keep AnyDesk & USB cable ready.'}
+                    </div>
+                    {whatsappNumber && (
+                      <span className="font-mono text-slate-600 shrink-0">
+                        WhatsApp: {whatsappNumber}
+                      </span>
+                    )}
+                  </div>
                 )}
+
+                {order.orderCategory !== 'remote' &&
+                  order.orderCategory !== 'wallet' &&
+                  !isApprovedToken &&
+                  order.adminNote && (
+                    <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">
+                      <strong className="text-slate-800">Note:</strong>{' '}
+                      {order.adminNote}
+                    </p>
+                  )}
               </div>
             );
           })}

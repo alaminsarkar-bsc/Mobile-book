@@ -7,10 +7,28 @@ const BASE_PREFIX = import.meta.env.BASE_URL.endsWith('/')
 export const PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Repair_Hardware_Solution_Book_ea225f05.pdf`;
 export const TOTAL_BOOK_PAGES = 308;
 export const FREE_SAMPLE_END_PAGE = 6;
+export const BOOK_ITEM_ID = 'main-hardware-book';
+export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
 
-export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank';
-export type OrderStatus = 'pending' | 'approved' | 'rejected';
+export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
+export type OrderCategory = 'book' | 'course' | 'remote' | 'wallet';
+export type OrderStatus =
+  | 'pending'
+  | 'approved'
+  | 'in_progress'
+  | 'completed'
+  | 'rejected';
 export type TokenStatus = 'active' | 'revoked';
+export type AccessScope = 'book' | 'course' | 'bundle';
+export type RemotePlatform = 'android' | 'iphone';
+
+export interface CheckoutItem {
+  category: Exclude<OrderCategory, 'wallet'>;
+  itemId: string;
+  title: string;
+  priceBdt: number;
+  subtitle?: string;
+}
 
 export interface StoreSettings {
   bookTitle: string;
@@ -27,12 +45,27 @@ export interface StoreSettings {
   updatedAt?: Timestamp;
 }
 
+export interface WalletRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  balanceBdt: number;
+  totalSpentBdt: number;
+  demoClaimed: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 export interface OrderRecord {
   id: string;
   buyerUid: string;
   buyerName: string;
   buyerEmail: string;
   buyerPhone: string;
+  orderCategory: OrderCategory;
+  itemId: string;
+  itemTitle: string;
+  deviceInfo: string;
   paymentMethod: PaymentMethod;
   senderNumber: string;
   transactionId: string;
@@ -50,10 +83,61 @@ export interface AccessTokenRecord {
   label: string;
   orderId: string;
   buyerUid: string;
+  accessScope: AccessScope;
+  courseId: string;
   status: TokenStatus;
   viewCount: number;
   maxViews: number;
   createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CourseRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  priceBdt: number;
+  regularPriceBdt: number;
+  durationLabel: string;
+  previewVideoUrl: string;
+  lessonSummaries: string[];
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CourseLessonRecord {
+  id: string;
+  courseId: string;
+  orderIndex: number;
+  title: string;
+  duration: string;
+  videoUrl: string;
+  isFreePreview: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface EnrollmentRecord {
+  id: string;
+  buyerUid: string;
+  courseId: string;
+  tokenCode: string;
+  createdAt?: Timestamp;
+}
+
+export interface RemoteServiceRecord {
+  id: string;
+  platform: RemotePlatform;
+  title: string;
+  description: string;
+  supportedModels: string;
+  priceBdt: number;
+  estimatedTime: string;
+  isAvailable: boolean;
+  imageUrl?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -66,18 +150,37 @@ export const SCHEMA_LIMITS = {
   bookSubtitle: { min: 3, max: 320 },
   priceBdt: { min: 50, max: 50000 },
   regularPriceBdt: { min: 50, max: 100000 },
+  orderAmountBdt: { min: 50, max: 100000 },
+  walletBalanceBdt: { min: 0, max: 500000 },
   phoneNumber: { max: 30 },
   bankDetails: { max: 400 },
   paymentInstructions: { max: 800 },
   buyerName: { min: 2, max: 100 },
   buyerEmail: { min: 5, max: 150 },
   buyerPhone: { min: 6, max: 25 },
+  itemId: { min: 1, max: 128 },
+  itemTitle: { min: 2, max: 160 },
+  deviceInfo: { max: 300 },
   senderNumber: { min: 4, max: 40 },
   transactionId: { min: 4, max: 64 },
   adminNote: { max: 300 },
   tokenCode: { min: 8, max: 40 },
   tokenLabel: { min: 1, max: 80 },
   maxViews: { min: 1, max: 100000 },
+  courseTitle: { min: 3, max: 160 },
+  courseSubtitle: { min: 3, max: 320 },
+  courseCategory: { min: 2, max: 60 },
+  durationLabel: { min: 1, max: 60 },
+  previewVideoUrl: { max: 400 },
+  lessonTitle: { min: 2, max: 160 },
+  lessonDuration: { min: 1, max: 40 },
+  lessonVideoUrl: { min: 5, max: 500 },
+  lessonSummariesMax: 30,
+  serviceTitle: { min: 3, max: 140 },
+  serviceDescription: { min: 3, max: 360 },
+  supportedModels: { min: 2, max: 180 },
+  estimatedTime: { min: 2, max: 60 },
+  serviceImageUrl: { max: 150000 },
 } as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -89,16 +192,23 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   bkashNumber: '01700-000000',
   nagadNumber: '01700-000000',
   rocketNumber: '01700-000000',
-  bankDetails: 'Dutch-Bangla Bank / Islami Bank — Seller updates account details in Admin Panel',
+  bankDetails:
+    'Dutch-Bangla Bank / Islami Bank — Seller updates account details in Admin Panel',
   whatsappNumber: '+8801700000000',
   paymentInstructions:
-    '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank).\n2. Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the order form below.\n4. Once verified by MD Al Amin Sarkar, your unique PDF Access Token will appear directly in My Orders.',
+    '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank) or pay instantly with Wallet Balance.\n2. For bKash/Nagad/Rocket/Bank, Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the form below.\n4. Once verified by MD Al Amin Sarkar, your balance, book token, video course, or remote service updates automatically in My Orders.',
   isAvailable: true,
 };
 
 export interface ChapterItem {
   number: string;
-  category: 'Foundation' | 'Power & Diagnostics' | 'Subsystems' | 'Advanced IC' | 'Motherboard & Recovery' | 'Schematic Reference';
+  category:
+    | 'Foundation'
+    | 'Power & Diagnostics'
+    | 'Subsystems'
+    | 'Advanced IC'
+    | 'Motherboard & Recovery'
+    | 'Schematic Reference';
   titleBn: string;
   titleEn: string;
   topics: string;
@@ -111,7 +221,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Foundation',
     titleBn: 'অধ্যায় ০১: Mobile Electronics Basic',
     titleEn: 'Voltage, Current, Resistance, AC/DC & Ohm’s Law',
-    topics: 'মোবাইল ইলেকট্রনিক্সের মৌলিক ধারণা থেকে বাস্তব বোর্ড পরিমাপ ও মাল্টিমিটার টেস্ট পর্যন্ত সম্পূর্ণ গাইড।',
+    topics:
+      'মোবাইল ইলেকট্রনিক্সের মৌলিক ধারণা থেকে বাস্তব বোর্ড পরিমাপ ও মাল্টিমিটার টেস্ট পর্যন্ত সম্পূর্ণ গাইড।',
     startPage: 5,
   },
   {
@@ -119,7 +230,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Foundation',
     titleBn: 'অধ্যায় ০২: Mobile Component Identification',
     titleEn: 'SMD Resistor, Capacitor, Coil, Diode, MOSFET & IC',
-    topics: 'মাদারবোর্ডের প্রতিটি কম্পোনেন্ট চেনা, কোড পড়া, কাজ বোঝা ও শর্ট/ওপেন টেস্টিং পদ্ধতি।',
+    topics:
+      'মাদারবোর্ডের প্রতিটি কম্পোনেন্ট চেনা, কোড পড়া, কাজ বোঝা ও শর্ট/ওপেন টেস্টিং পদ্ধতি।',
     startPage: 20,
   },
   {
@@ -127,7 +239,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Power & Diagnostics',
     titleBn: 'অধ্যায় ০৩: DC Power Supply Reading Analysis',
     titleEn: 'Boot Ampere Curve, Primary/Secondary Short & Leakage',
-    topics: 'DC পাওয়ার সাপ্লাই রিডিং দেখে ডেড ফোন, অটো-রিডিং, হাফ-শর্ট ও লিকেজ নির্ণয়।',
+    topics:
+      'DC পাওয়ার সাপ্লাই রিডিং দেখে ডেড ফোন, অটো-রিডিং, হাফ-শর্ট ও লিকেজ নির্ণয়।',
     startPage: 38,
   },
   {
@@ -135,7 +248,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Power & Diagnostics',
     titleBn: 'অধ্যায় ০৪: 6-Port USB Charger Ampere Analysis',
     titleEn: 'Charging Current Diagnostics & Fast Charge Detection',
-    topics: '6-Port চার্জারে অ্যাম্পিয়ার রিডিং বিশ্লেষণ করে চার্জিং ও পাওয়ার সেকশনের ত্রুটি নির্ণয়।',
+    topics:
+      '6-Port চার্জারে অ্যাম্পিয়ার রিডিং বিশ্লেষণ করে চার্জিং ও পাওয়ার সেকশনের ত্রুটি নির্ণয়।',
     startPage: 51,
   },
   {
@@ -143,7 +257,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Power & Diagnostics',
     titleBn: 'অধ্যায় ০৫: Power & PMIC Section Diagnosis & Repair',
     titleEn: 'Power Sequence, Buck/LDO, Boot Lines & PMIC Replacement',
-    topics: 'পাওয়ার আইসি, বাক-কয়েল, LDO লাইন, PWR_KEY ও পুরো পাওয়ার সিকুয়েন্স ট্রেসিং।',
+    topics:
+      'পাওয়ার আইসি, বাক-কয়েল, LDO লাইন, PWR_KEY ও পুরো পাওয়ার সিকুয়েন্স ট্রেসিং।',
     startPage: 61,
   },
   {
@@ -151,7 +266,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Subsystems',
     titleBn: 'অধ্যায় ০৬: Android Mobile Charging Problem & Repair',
     titleEn: 'VBUS, OVP, Charging IC, USB Data Lines & Fake Charging',
-    topics: 'স্লো চার্জিং, ফেইক চার্জিং, টেম্পারেচার এরর ও টাইপ-সি চার্জিং সার্কিট সমাধান।',
+    topics:
+      'স্লো চার্জিং, ফেইক চার্জিং, টেম্পারেচার এরর ও টাইপ-সি চার্জিং সার্কিট সমাধান।',
     startPage: 83,
   },
   {
@@ -159,7 +275,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Subsystems',
     titleBn: 'অধ্যায় ০৭: Android Mobile LCD Display & Touch Repair',
     titleEn: 'Backlight Driver, VSP/VSN, MIPI DSI & Touch Circuit',
-    topics: 'নো ডিসপ্লে, ব্ল্যাক স্ক্রিন, ব্যাকলাইট সমস্যা, গ্রাফিক্স লাইন ও টাচ আইসি রিপেয়ার।',
+    topics:
+      'নো ডিসপ্লে, ব্ল্যাক স্ক্রিন, ব্যাকলাইট সমস্যা, গ্রাফিক্স লাইন ও টাচ আইসি রিপেয়ার।',
     startPage: 93,
   },
   {
@@ -191,7 +308,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Subsystems',
     titleBn: 'অধ্যায় ১১: Wi-Fi & Bluetooth Section Diagnosis & Repair',
     titleEn: 'Wi-Fi/BT Combo IC, RF Filter, Crystal & Matching Network',
-    topics: 'ওয়াইফাই ও ব্লুটুথ অন না হওয়া, উইক সিগন্যাল ও কম্বো আইসি রিপেয়ার পদ্ধতি।',
+    topics:
+      'ওয়াইফাই ও ব্লুটুথ অন না হওয়া, উইক সিগন্যাল ও কম্বো আইসি রিপেয়ার পদ্ধতি।',
     startPage: 159,
   },
   {
@@ -199,7 +317,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Subsystems',
     titleBn: 'অধ্যায় ১২: Android Mobile Sensor Section Repair',
     titleEn: 'Proximity, Light, Gyroscope, Accelerometer & Fingerprint',
-    topics: 'কল স্ক্রিন অফ সমস্যা, অটো-রোটেট ও ফিঙ্গারপ্রিন্ট সেন্সর সার্কিট ডায়াগনোসিস।',
+    topics:
+      'কল স্ক্রিন অফ সমস্যা, অটো-রোটেট ও ফিঙ্গারপ্রিন্ট সেন্সর সার্কিট ডায়াগনোসিস।',
     startPage: 184,
   },
   {
@@ -207,7 +326,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Subsystems',
     titleBn: 'অধ্যায় ১৩: Vibration & Button Section Repair',
     titleEn: 'ERM/LRA Motor, Power & Volume Keys, Flex & Driver IC',
-    topics: 'পাওয়ার বাটন, ভলিউম কি, ফ্লেক্স কেবল ও ভাইব্রেটর ড্রাইভার সার্কিট রিপেয়ার।',
+    topics:
+      'পাওয়ার বাটন, ভলিউম কি, ফ্লেক্স কেবল ও ভাইব্রেটর ড্রাইভার সার্কিট রিপেয়ার।',
     startPage: 203,
   },
   {
@@ -215,7 +335,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Advanced IC',
     titleBn: 'অধ্যায় ১৪: Memory & CPU Section Diagnosis & Repair',
     titleEn: 'eMMC, UFS, RAM, CPU, Dead Boot & Bootloop',
-    topics: 'স্টোরেজ আইসি, র‍্যাম, সিপিইউ লাইন, ডেড বুট ও বুটলুপ হার্ডওয়্যার সমাধান।',
+    topics:
+      'স্টোরেজ আইসি, র‍্যাম, সিপিইউ লাইন, ডেড বুট ও বুটলুপ হার্ডওয়্যার সমাধান।',
     startPage: 226,
   },
   {
@@ -231,7 +352,8 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Motherboard & Recovery',
     titleBn: 'অধ্যায় ১৬: Water Damage Repair & Corrosion Cleaning',
     titleEn: 'Liquid Damage Diagnosis, IPA & Ultrasonic Cleaning',
-    topics: 'পানিতে পড়া ফোন রিকভারি, করোশন ক্লিনিং ও ক্ষতিগ্রস্ত ট্র্যাক পুনরুদ্ধার।',
+    topics:
+      'পানিতে পড়া ফোন রিকভারি, করোশন ক্লিনিং ও ক্ষতিগ্রস্ত ট্র্যাক পুনরুদ্ধার।',
     startPage: 267,
   },
   {
@@ -247,7 +369,104 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     category: 'Schematic Reference',
     titleBn: 'অধ্যায় ১৮: Mobile Schematic Net Name ও Line',
     titleEn: 'Schematic Net Names for Power, Charging, Display, RF & CPU',
-    topics: 'স্কিম্যাটিক ডায়াগ্রামের গুরুত্বপূর্ণ নেট নেম ও লাইন রেফারেন্স—দ্রুত ফল্ট ফাইন্ডিং।',
+    topics:
+      'স্কিম্যাটিক ডায়াগ্রামের গুরুত্বপূর্ণ নেট নেম ও লাইন রেফারেন্স—দ্রুত ফল্ট ফাইন্ডিং।',
     startPage: 305,
+  },
+];
+
+// Explicit starter templates (ONLY created when Admin clicks "Load Starter Templates")
+export const STARTER_COURSE_TEMPLATES: Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  priceBdt: number;
+  regularPriceBdt: number;
+  durationLabel: string;
+  lessonSummaries: string[];
+}> = [
+  {
+    id: 'course-dead-boot-pmic',
+    title: 'Dead Boot & DC Power Supply Diagnostics Masterclass',
+    subtitle:
+      'DC পাওয়ার সাপ্লাই রিডিং, শর্ট কিলিং ও PMIC সিকুয়েন্স ট্রেসিংয়ের প্র্যাকটিক্যাল ভিডিও কোর্স।',
+    category: 'Hardware & Power',
+    priceBdt: 1200,
+    regularPriceBdt: 2500,
+    durationLabel: '12 Lessons · 5.5 Hours',
+    lessonSummaries: [
+      '01. DC Power Supply Ampere Reading Fundamentals',
+      '02. VPH_PWR Primary Line Short Tracing',
+      '03. PMIC Buck & LDO Voltage Sequencing',
+      '04. Live Dead Android Board Troubleshooting',
+    ],
+  },
+  {
+    id: 'course-bga-emmc-reballing',
+    title: 'BGA IC, CPU & eMMC/UFS Micro-Soldering Course',
+    subtitle:
+      'CPU, RAM, eMMC ও UFS আইসি সেফ রিমুভাল, আন্ডারফিল ক্লিনিং এবং পারফেক্ট রিবলিং প্রশিক্ষণ।',
+    category: 'Advanced IC & BGA',
+    priceBdt: 1500,
+    regularPriceBdt: 3000,
+    durationLabel: '15 Lessons · 7 Hours',
+    lessonSummaries: [
+      '01. Hot Air Station Temperature & Airflow Calibration',
+      '02. Black Glue / Underfill Safe Scraping Without Pad Rip',
+      '03. Universal & Stencil BGA Reballing Technique',
+      '04. UV Masking Broken Motherboard Pads & Jumper',
+    ],
+  },
+];
+
+export const STARTER_REMOTE_SERVICES: Array<{
+  id: string;
+  platform: RemotePlatform;
+  title: string;
+  description: string;
+  supportedModels: string;
+  priceBdt: number;
+  estimatedTime: string;
+}> = [
+  {
+    id: 'remote-android-frp-unlock',
+    platform: 'android',
+    title: 'Android FRP / Google Account & Screen Lock Remote Support',
+    description:
+      'AnyDesk বা TeamViewer-এর মাধ্যমে অনলাইনে Android ফোনের FRP Lock, Mi Account, বা অফিসিয়াল ফার্মওয়্যার ফ্ল্যাশিং সাপোর্ট।',
+    supportedModels: 'Samsung, Xiaomi, Redmi, Poco, Vivo, Oppo, Realme, Tecno',
+    priceBdt: 500,
+    estimatedTime: '20–45 Minutes',
+  },
+  {
+    id: 'remote-android-unbrick-auth',
+    platform: 'android',
+    title: 'Android Dead Boot / Auth Flash & Network Fix (Remote)',
+    description:
+      'সফটওয়্যার আপডেটের পর হ্যাং অন লোগো, সফট-ব্রিক বা অথোরাইজড ফ্ল্যাশিং রিমোটলি সমাধান করা হয়।',
+    supportedModels: 'MediaTek (MTK) & Qualcomm EDL Supported Android Devices',
+    priceBdt: 750,
+    estimatedTime: '30–60 Minutes',
+  },
+  {
+    id: 'remote-iphone-bypass-hello',
+    platform: 'iphone',
+    title: 'iPhone Activation / Hello Screen & Passcode Support (Remote)',
+    description:
+      'রিমোট USB কানেকশনের মাধ্যমে সাপোর্টেড iPhone/iPad ডিভাইসের Activation, Hello Screen বা Passcode রিকভারি সাপোর্ট।',
+    supportedModels: 'iPhone 6s to iPhone X (Checkm8) & Supported iOS Models',
+    priceBdt: 1200,
+    estimatedTime: '30–60 Minutes',
+  },
+  {
+    id: 'remote-iphone-mdm-restore',
+    platform: 'iphone',
+    title: 'iPhone MDM Lock / iTunes Error & Firmware Restore',
+    description:
+      'iPhone ও iPad-এর MDM রিমুভাল, iTunes এরর ফিক্স এবং ক্লিন iOS ফার্মওয়্যার রিস্টোর রিমোটলি করে দেওয়া হয়।',
+    supportedModels: 'iPhone 8, X, XR, 11, 12, 13, 14, 15 Series & iPad',
+    priceBdt: 950,
+    estimatedTime: '25–50 Minutes',
   },
 ];

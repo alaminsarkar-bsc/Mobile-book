@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -18,13 +19,26 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  BOOK_ITEM_ID,
   DEFAULT_STORE_SETTINGS,
   SCHEMA_LIMITS,
+  STARTER_COURSE_TEMPLATES,
+  STARTER_REMOTE_SERVICES,
+  WALLET_DEPOSIT_ITEM_ID,
+  type AccessScope,
   type AccessTokenRecord,
+  type CourseLessonRecord,
+  type CourseRecord,
+  type EnrollmentRecord,
+  type OrderCategory,
   type OrderRecord,
+  type OrderStatus,
   type PaymentMethod,
+  type RemotePlatform,
+  type RemoteServiceRecord,
   type StoreSettings,
   type TokenStatus,
+  type WalletRecord,
 } from '../types/bookStore';
 
 const TOKEN_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -51,6 +65,327 @@ export function isValidTokenFormat(code: string): boolean {
   );
 }
 
+export interface ParsedVideoSource {
+  type: 'iframe' | 'video' | 'invalid';
+  embedUrl: string;
+  providerLabel: string;
+  isGoogleDrive: boolean;
+}
+
+/**
+ * Safely parses YouTube videos & playlists, Vimeo, Google Drive, Bunny Stream,
+ * or direct HTTPS MP4 links. Rejects non-HTTPS URLs.
+ */
+export function parseEmbedVideoUrl(rawUrl: string): ParsedVideoSource {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return {
+      type: 'invalid',
+      embedUrl: '',
+      providerLabel: 'Missing URL',
+      isGoogleDrive: false,
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      type: 'invalid',
+      embedUrl: '',
+      providerLabel: 'Invalid URL',
+      isGoogleDrive: false,
+    };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return {
+      type: 'invalid',
+      embedUrl: '',
+      providerLabel: 'HTTPS required',
+      isGoogleDrive: false,
+    };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+
+  // YouTube (videos, shorts, live, playlists)
+  if (
+    host === 'youtube.com' ||
+    host === 'www.youtube.com' ||
+    host === 'm.youtube.com' ||
+    host === 'youtu.be' ||
+    host === 'www.youtube-nocookie.com'
+  ) {
+    const listId = parsed.searchParams.get('list') ?? '';
+    if (
+      parsed.pathname === '/playlist' &&
+      listId &&
+      /^[a-zA-Z0-9_-]{8,64}$/.test(listId)
+    ) {
+      return {
+        type: 'iframe',
+        embedUrl: `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(listId)}&rel=0`,
+        providerLabel: 'YouTube Playlist',
+        isGoogleDrive: false,
+      };
+    }
+
+    let videoId = '';
+    if (host === 'youtu.be') {
+      videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
+    } else if (parsed.pathname.startsWith('/embed/')) {
+      videoId = parsed.pathname.split('/')[2] ?? '';
+    } else if (parsed.pathname.startsWith('/shorts/')) {
+      videoId = parsed.pathname.split('/')[2] ?? '';
+    } else if (parsed.pathname.startsWith('/live/')) {
+      videoId = parsed.pathname.split('/')[2] ?? '';
+    } else {
+      videoId = parsed.searchParams.get('v') ?? '';
+    }
+    if (videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+      const playlistParam =
+        listId && /^[a-zA-Z0-9_-]{8,64}$/.test(listId)
+          ? `&list=${encodeURIComponent(listId)}`
+          : '';
+      return {
+        type: 'iframe',
+        embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1${playlistParam}`,
+        providerLabel: listId ? 'YouTube Playlist Video' : 'YouTube Video',
+        isGoogleDrive: false,
+      };
+    }
+  }
+
+  // Vimeo
+  if (
+    host === 'vimeo.com' ||
+    host === 'www.vimeo.com' ||
+    host === 'player.vimeo.com'
+  ) {
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const id = segments[segments.length - 1] ?? '';
+    if (/^\d{5,15}$/.test(id)) {
+      return {
+        type: 'iframe',
+        embedUrl: `https://player.vimeo.com/video/${id}`,
+        providerLabel: 'Vimeo Video',
+        isGoogleDrive: false,
+      };
+    }
+  }
+
+  // Google Drive shared video (/file/d/<ID>/view -> /preview)
+  if (host === 'drive.google.com') {
+    const match = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (match?.[1]) {
+      return {
+        type: 'iframe',
+        embedUrl: `https://drive.google.com/file/d/${match[1]}/preview`,
+        providerLabel: 'Google Drive Video',
+        isGoogleDrive: true,
+      };
+    }
+  }
+
+  // Bunny Stream / generic HTTPS embed URL
+  if (host.includes('mediadelivery.net') || parsed.pathname.includes('/embed/')) {
+    return {
+      type: 'iframe',
+      embedUrl: parsed.toString(),
+      providerLabel: 'Embedded Stream',
+      isGoogleDrive: false,
+    };
+  }
+
+  // Direct MP4 / WebM / OGG video file
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(parsed.pathname)) {
+    return {
+      type: 'video',
+      embedUrl: parsed.toString(),
+      providerLabel: 'Direct HD Video',
+      isGoogleDrive: false,
+    };
+  }
+
+  return {
+    type: 'iframe',
+    embedUrl: parsed.toString(),
+    providerLabel: 'External HTTPS Video',
+    isGoogleDrive: false,
+  };
+}
+
+function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
+  return {
+    id,
+    buyerUid: String(data.buyerUid ?? ''),
+    buyerName: String(data.buyerName ?? ''),
+    buyerEmail: String(data.buyerEmail ?? ''),
+    buyerPhone: String(data.buyerPhone ?? ''),
+    orderCategory: (data.orderCategory ?? 'book') as OrderCategory,
+    itemId: String(data.itemId ?? BOOK_ITEM_ID),
+    itemTitle: String(
+      data.itemTitle ?? 'Android Mobile Hardware & Schematic Repair (PDF)'
+    ),
+    deviceInfo: String(data.deviceInfo ?? ''),
+    paymentMethod: (data.paymentMethod ?? 'bkash') as PaymentMethod,
+    senderNumber: String(data.senderNumber ?? ''),
+    transactionId: String(data.transactionId ?? ''),
+    amountBdt: Number(data.amountBdt ?? 0),
+    status: (data.status ?? 'pending') as OrderStatus,
+    accessTokenCode: String(data.accessTokenCode ?? ''),
+    adminNote: String(data.adminNote ?? ''),
+    createdAt: data.createdAt as OrderRecord['createdAt'],
+    updatedAt: data.updatedAt as OrderRecord['updatedAt'],
+  };
+}
+
+function mapWalletDoc(id: string, data: Record<string, unknown>): WalletRecord {
+  return {
+    uid: String(data.uid ?? id),
+    email: String(data.email ?? ''),
+    displayName: String(data.displayName ?? ''),
+    balanceBdt: Number(data.balanceBdt ?? 0),
+    totalSpentBdt: Number(data.totalSpentBdt ?? 0),
+    demoClaimed: Boolean(data.demoClaimed ?? false),
+    createdAt: data.createdAt as WalletRecord['createdAt'],
+    updatedAt: data.updatedAt as WalletRecord['updatedAt'],
+  };
+}
+
+function mapAccessTokenDoc(
+  id: string,
+  data: Record<string, unknown>
+): AccessTokenRecord {
+  return {
+    id,
+    tokenCode: String(data.tokenCode ?? id),
+    label: String(data.label ?? 'Licensed Reader'),
+    orderId: String(data.orderId ?? 'manual'),
+    buyerUid: String(data.buyerUid ?? ''),
+    accessScope: (data.accessScope ?? 'book') as AccessScope,
+    courseId: String(data.courseId ?? ''),
+    status: (data.status ?? 'active') as TokenStatus,
+    viewCount: Number(data.viewCount ?? 0),
+    maxViews: Number(data.maxViews ?? 100),
+    createdByUid: String(data.createdByUid ?? ''),
+    createdAt: data.createdAt as AccessTokenRecord['createdAt'],
+    updatedAt: data.updatedAt as AccessTokenRecord['updatedAt'],
+  };
+}
+
+function mapCourseDoc(id: string, data: Record<string, unknown>): CourseRecord {
+  const summaries = Array.isArray(data.lessonSummaries)
+    ? data.lessonSummaries
+        .map((s) => String(s))
+        .slice(0, SCHEMA_LIMITS.lessonSummariesMax)
+    : [];
+  return {
+    id,
+    title: String(data.title ?? ''),
+    subtitle: String(data.subtitle ?? ''),
+    category: String(data.category ?? 'Hardware'),
+    priceBdt: Number(data.priceBdt ?? 500),
+    regularPriceBdt: Number(data.regularPriceBdt ?? 1000),
+    durationLabel: String(data.durationLabel ?? ''),
+    previewVideoUrl: String(data.previewVideoUrl ?? ''),
+    lessonSummaries: summaries,
+    isPublished: Boolean(data.isPublished ?? false),
+    createdAt: data.createdAt as CourseRecord['createdAt'],
+    updatedAt: data.updatedAt as CourseRecord['updatedAt'],
+  };
+}
+
+function mapLessonDoc(
+  id: string,
+  data: Record<string, unknown>
+): CourseLessonRecord {
+  return {
+    id,
+    courseId: String(data.courseId ?? ''),
+    orderIndex: Number(data.orderIndex ?? 1),
+    title: String(data.title ?? ''),
+    duration: String(data.duration ?? ''),
+    videoUrl: String(data.videoUrl ?? ''),
+    isFreePreview: Boolean(data.isFreePreview ?? false),
+    createdAt: data.createdAt as CourseLessonRecord['createdAt'],
+    updatedAt: data.updatedAt as CourseLessonRecord['updatedAt'],
+  };
+}
+
+function mapRemoteServiceDoc(
+  id: string,
+  data: Record<string, unknown>
+): RemoteServiceRecord {
+  return {
+    id,
+    platform: (data.platform === 'iphone' ? 'iphone' : 'android') as RemotePlatform,
+    title: String(data.title ?? ''),
+    description: String(data.description ?? ''),
+    supportedModels: String(data.supportedModels ?? ''),
+    priceBdt: Number(data.priceBdt ?? 500),
+    estimatedTime: String(data.estimatedTime ?? '30 Minutes'),
+    isAvailable: Boolean(data.isAvailable ?? true),
+    imageUrl: sanitizeServiceImageUrl(String(data.imageUrl ?? '')),
+    createdAt: data.createdAt as RemoteServiceRecord['createdAt'],
+    updatedAt: data.updatedAt as RemoteServiceRecord['updatedAt'],
+  };
+}
+
+export function sanitizeServiceImageUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > SCHEMA_LIMITS.serviceImageUrl.max) return '';
+  if (trimmed.startsWith('https://')) return trimmed;
+  if (/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+export async function compressImageFileToDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, WebP).');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+
+    const maxDim = 800;
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Image processing is not supported in this browser.');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let dataUrl = canvas.toDataURL('image/webp', 0.78);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    }
+    if (dataUrl.length > SCHEMA_LIMITS.serviceImageUrl.max) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+    }
+    if (dataUrl.length > SCHEMA_LIMITS.serviceImageUrl.max) {
+      throw new Error('Image is still too large after compression. Choose a smaller image.');
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function fetchStoreSettings(): Promise<StoreSettings> {
   const path = 'storeSettings/main';
   try {
@@ -61,7 +396,9 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
     const data = snap.data();
     return {
       bookTitle: String(data.bookTitle ?? DEFAULT_STORE_SETTINGS.bookTitle),
-      bookSubtitle: String(data.bookSubtitle ?? DEFAULT_STORE_SETTINGS.bookSubtitle),
+      bookSubtitle: String(
+        data.bookSubtitle ?? DEFAULT_STORE_SETTINGS.bookSubtitle
+      ),
       priceBdt: Number(data.priceBdt ?? DEFAULT_STORE_SETTINGS.priceBdt),
       regularPriceBdt: Number(
         data.regularPriceBdt ?? DEFAULT_STORE_SETTINGS.regularPriceBdt
@@ -93,13 +430,13 @@ export async function saveStoreSettings(
       .slice(0, SCHEMA_LIMITS.bookSubtitle.max),
     priceBdt: Math.max(
       SCHEMA_LIMITS.priceBdt.min,
-      Math.min(SCHEMA_LIMITS.priceBdt.max, Number(settings.priceBdt) || 490)
+      Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(settings.priceBdt) || 490))
     ),
     regularPriceBdt: Math.max(
       SCHEMA_LIMITS.regularPriceBdt.min,
       Math.min(
         SCHEMA_LIMITS.regularPriceBdt.max,
-        Number(settings.regularPriceBdt) || 950
+        Math.round(Number(settings.regularPriceBdt) || 950)
       )
     ),
     bkashNumber: settings.bkashNumber
@@ -138,11 +475,328 @@ export async function saveStoreSettings(
   }
 }
 
+// ======================= WALLET SYSTEM =======================
+
+export function subscribeToMyWallet(
+  uid: string,
+  onData: (wallet: WalletRecord | null) => void
+): Unsubscribe {
+  const path = `wallets/${uid}`;
+  return onSnapshot(
+    doc(db, 'wallets', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapWalletDoc(snap.id, snap.data()));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export function subscribeToAdminWallets(
+  onData: (wallets: WalletRecord[]) => void
+): Unsubscribe {
+  const path = 'wallets';
+  const q = query(
+    collection(db, path),
+    orderBy('updatedAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapWalletDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+// Deposit-only wallet: created automatically on first Admin deposit approval or Admin adjustment.
+
+export async function submitWalletDepositOrder(params: {
+  buyerUid: string;
+  buyerName: string;
+  buyerEmail: string;
+  buyerPhone: string;
+  paymentMethod: Exclude<PaymentMethod, 'wallet'>;
+  senderNumber: string;
+  transactionId: string;
+  amountBdt: number;
+}): Promise<string> {
+  const amountBdt = Math.max(
+    SCHEMA_LIMITS.orderAmountBdt.min,
+    Math.min(SCHEMA_LIMITS.orderAmountBdt.max, Math.round(Number(params.amountBdt) || 500))
+  );
+  return createOrder({
+    buyerUid: params.buyerUid,
+    buyerName: params.buyerName,
+    buyerEmail: params.buyerEmail,
+    buyerPhone: params.buyerPhone,
+    orderCategory: 'wallet',
+    itemId: WALLET_DEPOSIT_ITEM_ID,
+    itemTitle: `Wallet Balance Deposit (৳${amountBdt})`,
+    deviceInfo: '',
+    paymentMethod: params.paymentMethod,
+    senderNumber: params.senderNumber,
+    transactionId: params.transactionId,
+    amountBdt,
+  });
+}
+
+export async function approveWalletDepositOrder(params: {
+  order: OrderRecord;
+  adminNote?: string;
+}): Promise<void> {
+  const { order } = params;
+  const walletRef = doc(db, 'wallets', order.buyerUid);
+  const orderRef = doc(db, 'orders', order.id);
+  const adminNote = (
+    params.adminNote?.trim() ||
+    `Deposit of ৳${order.amountBdt} verified & added to Wallet Balance.`
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    const walletSnap = await getDoc(walletRef);
+    const batch = writeBatch(db);
+    const added = Math.max(0, Math.round(Number(order.amountBdt) || 0));
+
+    if (!walletSnap.exists()) {
+      batch.set(walletRef, {
+        uid: order.buyerUid,
+        email: order.buyerEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
+        displayName: order.buyerName.slice(0, SCHEMA_LIMITS.buyerName.max),
+        balanceBdt: added,
+        totalSpentBdt: 0,
+        demoClaimed: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+      const nextBalance = Math.min(
+        SCHEMA_LIMITS.walletBalanceBdt.max,
+        Math.round(current.balanceBdt + added)
+      );
+      batch.update(walletRef, {
+        balanceBdt: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(orderRef, {
+      status: 'approved',
+      adminNote,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `orders/${order.id} & wallets/${order.buyerUid}`
+    );
+  }
+}
+
+export async function adminAdjustWalletBalance(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  nextBalanceBdt: number;
+}): Promise<void> {
+  const path = `wallets/${params.uid}`;
+  const clamped = Math.max(
+    0,
+    Math.min(SCHEMA_LIMITS.walletBalanceBdt.max, Math.round(params.nextBalanceBdt))
+  );
+  try {
+    const snap = await getDoc(doc(db, 'wallets', params.uid));
+    if (!snap.exists()) {
+      await setDoc(doc(db, 'wallets', params.uid), {
+        uid: params.uid,
+        email: params.email.trim().slice(0, SCHEMA_LIMITS.buyerEmail.max),
+        displayName: params.displayName
+          .trim()
+          .slice(0, SCHEMA_LIMITS.buyerName.max),
+        balanceBdt: clamped,
+        totalSpentBdt: 0,
+        demoClaimed: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'wallets', params.uid), {
+        balanceBdt: clamped,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export interface PayWithWalletInput {
+  buyerUid: string;
+  buyerName: string;
+  buyerEmail: string;
+  buyerPhone: string;
+  orderCategory: Exclude<OrderCategory, 'wallet'>;
+  itemId: string;
+  itemTitle: string;
+  deviceInfo?: string;
+  amountBdt: number;
+}
+
+export async function payOrderWithWallet(
+  input: PayWithWalletInput
+): Promise<{ orderId: string; accessTokenCode: string }> {
+  const buyerName = input.buyerName.trim().slice(0, SCHEMA_LIMITS.buyerName.max);
+  const buyerEmail = input.buyerEmail
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerEmail.max);
+  const buyerPhone = input.buyerPhone
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerPhone.max);
+  const itemId = input.itemId.trim().slice(0, SCHEMA_LIMITS.itemId.max);
+  const itemTitle = input.itemTitle.trim().slice(0, SCHEMA_LIMITS.itemTitle.max);
+  const deviceInfo = (input.deviceInfo ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deviceInfo.max);
+  const amountBdt = Math.round(Number(input.amountBdt) || 0);
+
+  if (buyerName.length < SCHEMA_LIMITS.buyerName.min) {
+    throw new Error('Please enter your full name (at least 2 characters).');
+  }
+  if (buyerPhone.length < SCHEMA_LIMITS.buyerPhone.min) {
+    throw new Error('Please enter a valid WhatsApp/contact phone number.');
+  }
+  if (input.orderCategory === 'remote' && deviceInfo.length < 3) {
+    throw new Error(
+      'Please enter your device model and AnyDesk/TeamViewer ID for remote servicing.'
+    );
+  }
+
+  const walletRef = doc(db, 'wallets', input.buyerUid);
+  const orderRef = doc(collection(db, 'orders'));
+
+  try {
+    const walletSnap = await getDoc(walletRef);
+    if (!walletSnap.exists()) {
+      throw new Error(
+        'Your wallet balance is ৳0. Please deposit funds in Account → Wallet and wait for admin approval.'
+      );
+    }
+
+    const wallet = mapWalletDoc(walletSnap.id, walletSnap.data());
+    if (wallet.balanceBdt < amountBdt) {
+      throw new Error(
+        `Insufficient wallet balance (৳${wallet.balanceBdt}). Need ৳${amountBdt} — please deposit funds first.`
+      );
+    }
+
+    const nextBalance = Math.round(wallet.balanceBdt - amountBdt);
+    const nextSpent = Math.round(wallet.totalSpentBdt + amountBdt);
+    const isRemote = input.orderCategory === 'remote';
+    const tokenCode = isRemote ? '' : generateAccessTokenCode();
+    const txRef = `WALLET-${orderRef.id.slice(0, 8).toUpperCase()}`;
+
+    const batch = writeBatch(db);
+
+    // 1. Deduct balance atomically
+    batch.update(walletRef, {
+      balanceBdt: nextBalance,
+      totalSpentBdt: nextSpent,
+      updatedAt: serverTimestamp(),
+    });
+
+    // 2. Create order record
+    batch.set(orderRef, {
+      buyerUid: input.buyerUid,
+      buyerName,
+      buyerEmail,
+      buyerPhone,
+      orderCategory: input.orderCategory,
+      itemId,
+      itemTitle,
+      deviceInfo,
+      paymentMethod: 'wallet',
+      senderNumber: 'Wallet Balance',
+      transactionId: txRef,
+      amountBdt,
+      status: isRemote ? 'pending' : 'approved',
+      accessTokenCode: tokenCode,
+      adminNote: isRemote
+        ? 'Paid via Wallet Balance. Waiting for Admin remote AnyDesk session.'
+        : 'Paid instantly via Wallet Balance & unlocked.',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // 3. Issue access token + enrollment if Book or Course
+    if (!isRemote && tokenCode) {
+      const firstWord = buyerName.split(/\s+/)[0] || 'Student';
+      const label = `${firstWord} · Wallet #${orderRef.id.slice(0, 6).toUpperCase()}`.slice(
+        0,
+        SCHEMA_LIMITS.tokenLabel.max
+      );
+      const accessScope: AccessScope =
+        input.orderCategory === 'course' ? 'course' : 'book';
+      const courseId = input.orderCategory === 'course' ? itemId : '';
+
+      batch.set(doc(db, 'accessTokens', tokenCode), {
+        tokenCode,
+        label,
+        orderId: orderRef.id,
+        buyerUid: input.buyerUid,
+        accessScope,
+        courseId,
+        status: 'active',
+        viewCount: 0,
+        maxViews: 100,
+        createdByUid: input.buyerUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (accessScope === 'course' && courseId) {
+        batch.set(doc(db, 'enrollments', `${input.buyerUid}_${courseId}`), {
+          buyerUid: input.buyerUid,
+          courseId,
+          tokenCode,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
+    await batch.commit();
+    return { orderId: orderRef.id, accessTokenCode: tokenCode };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `wallets/${input.buyerUid} & orders/${orderRef.id}`
+    );
+  }
+}
+
+// ======================= STANDARD ORDERS =======================
+
 export interface CreateOrderInput {
   buyerUid: string;
   buyerName: string;
   buyerEmail: string;
   buyerPhone: string;
+  orderCategory: OrderCategory;
+  itemId: string;
+  itemTitle: string;
+  deviceInfo?: string;
   paymentMethod: PaymentMethod;
   senderNumber: string;
   transactionId: string;
@@ -160,6 +814,11 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
   const buyerPhone = input.buyerPhone
     .trim()
     .slice(0, SCHEMA_LIMITS.buyerPhone.max);
+  const itemId = input.itemId.trim().slice(0, SCHEMA_LIMITS.itemId.max);
+  const itemTitle = input.itemTitle.trim().slice(0, SCHEMA_LIMITS.itemTitle.max);
+  const deviceInfo = (input.deviceInfo ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deviceInfo.max);
   const senderNumber = input.senderNumber
     .trim()
     .slice(0, SCHEMA_LIMITS.senderNumber.max);
@@ -175,7 +834,12 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
     throw new Error('A valid email address is required.');
   }
   if (buyerPhone.length < SCHEMA_LIMITS.buyerPhone.min) {
-    throw new Error('Please enter a valid phone number.');
+    throw new Error('Please enter a valid WhatsApp/contact phone number.');
+  }
+  if (input.orderCategory === 'remote' && deviceInfo.length < 3) {
+    throw new Error(
+      'Please enter your device model and AnyDesk/TeamViewer info for remote servicing.'
+    );
   }
   if (senderNumber.length < SCHEMA_LIMITS.senderNumber.min) {
     throw new Error('Please enter the sender wallet or account number.');
@@ -184,16 +848,25 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
     throw new Error('Please enter a valid Transaction ID (TrxID).');
   }
 
+  const amountBdt = Math.max(
+    SCHEMA_LIMITS.orderAmountBdt.min,
+    Math.min(SCHEMA_LIMITS.orderAmountBdt.max, Math.round(Number(input.amountBdt) || 50))
+  );
+
   try {
     const docRef = await addDoc(collection(db, path), {
       buyerUid: input.buyerUid,
       buyerName,
       buyerEmail,
       buyerPhone,
+      orderCategory: input.orderCategory,
+      itemId,
+      itemTitle,
+      deviceInfo,
       paymentMethod: input.paymentMethod,
       senderNumber,
       transactionId,
-      amountBdt: Number(input.amountBdt),
+      amountBdt,
       status: 'pending',
       accessTokenCode: '',
       adminNote: '',
@@ -219,25 +892,9 @@ export function subscribeToMyOrders(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: OrderRecord[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          buyerUid: String(data.buyerUid ?? ''),
-          buyerName: String(data.buyerName ?? ''),
-          buyerEmail: String(data.buyerEmail ?? ''),
-          buyerPhone: String(data.buyerPhone ?? ''),
-          paymentMethod: (data.paymentMethod ?? 'bkash') as PaymentMethod,
-          senderNumber: String(data.senderNumber ?? ''),
-          transactionId: String(data.transactionId ?? ''),
-          amountBdt: Number(data.amountBdt ?? 0),
-          status: (data.status ?? 'pending') as OrderRecord['status'],
-          accessTokenCode: String(data.accessTokenCode ?? ''),
-          adminNote: String(data.adminNote ?? ''),
-          createdAt: data.createdAt,
-          updatedAt: data.updatedAt,
-        };
-      });
+      const items: OrderRecord[] = snapshot.docs.map((d) =>
+        mapOrderDoc(d.id, d.data())
+      );
       items.sort((a, b) => {
         const ta = a.createdAt?.toMillis?.() ?? 0;
         const tb = b.createdAt?.toMillis?.() ?? 0;
@@ -263,25 +920,7 @@ export function subscribeToAdminOrders(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: OrderRecord[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          buyerUid: String(data.buyerUid ?? ''),
-          buyerName: String(data.buyerName ?? ''),
-          buyerEmail: String(data.buyerEmail ?? ''),
-          buyerPhone: String(data.buyerPhone ?? ''),
-          paymentMethod: (data.paymentMethod ?? 'bkash') as PaymentMethod,
-          senderNumber: String(data.senderNumber ?? ''),
-          transactionId: String(data.transactionId ?? ''),
-          amountBdt: Number(data.amountBdt ?? 0),
-          status: (data.status ?? 'pending') as OrderRecord['status'],
-          accessTokenCode: String(data.accessTokenCode ?? ''),
-          adminNote: String(data.adminNote ?? ''),
-          createdAt: data.createdAt,
-          updatedAt: data.updatedAt,
-        };
-      });
+      const items = snapshot.docs.map((d) => mapOrderDoc(d.id, d.data()));
       onData(items);
     },
     (error) => {
@@ -297,20 +936,37 @@ export async function approveOrderAndIssueToken(params: {
   adminNote?: string;
 }): Promise<string> {
   const { order, adminUid } = params;
+  if (order.orderCategory === 'wallet') {
+    await approveWalletDepositOrder({ order, adminNote: params.adminNote });
+    return '';
+  }
+
   const maxViews = Math.max(
     SCHEMA_LIMITS.maxViews.min,
     Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews ?? 100))
   );
-  const adminNote = (params.adminNote ?? 'Payment verified & access token issued.')
+  const accessScope: AccessScope =
+    order.orderCategory === 'course' ? 'course' : 'book';
+  const courseId =
+    order.orderCategory === 'course'
+      ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
+      : '';
+
+  const defaultNote =
+    order.orderCategory === 'course'
+      ? 'Payment verified & course access unlocked.'
+      : 'Payment verified & access token issued.';
+  const adminNote = (params.adminNote ?? defaultNote)
     .trim()
     .slice(0, SCHEMA_LIMITS.adminNote.max);
+
   const tokenCode =
     order.accessTokenCode && isValidTokenFormat(order.accessTokenCode)
       ? order.accessTokenCode
       : generateAccessTokenCode();
 
-  // Zero PII inside accessTokens: label holds buyer first name / short order ref only
-  const firstWord = order.buyerName.trim().split(/\s+/)[0] || 'Reader';
+  // Zero PII inside accessTokens
+  const firstWord = order.buyerName.trim().split(/\s+/)[0] || 'Student';
   const label = `${firstWord} · Order #${order.id.slice(0, 6).toUpperCase()}`.slice(
     0,
     SCHEMA_LIMITS.tokenLabel.max
@@ -326,6 +982,8 @@ export async function approveOrderAndIssueToken(params: {
       label,
       orderId: order.id,
       buyerUid: order.buyerUid,
+      accessScope,
+      courseId,
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -341,6 +999,21 @@ export async function approveOrderAndIssueToken(params: {
       updatedAt: serverTimestamp(),
     });
 
+    if (
+      accessScope === 'course' &&
+      courseId &&
+      SCHEMA_LIMITS.idPattern.test(order.buyerUid) &&
+      SCHEMA_LIMITS.idPattern.test(courseId)
+    ) {
+      const enrollmentId = `${order.buyerUid}_${courseId}`;
+      batch.set(doc(db, 'enrollments', enrollmentId), {
+        buyerUid: order.buyerUid,
+        courseId,
+        tokenCode,
+        createdAt: serverTimestamp(),
+      });
+    }
+
     await batch.commit();
     return tokenCode;
   } catch (error) {
@@ -352,17 +1025,26 @@ export async function approveOrderAndIssueToken(params: {
   }
 }
 
-export async function rejectOrder(
-  orderId: string,
-  adminNote: string
-): Promise<void> {
-  const path = `orders/${orderId}`;
-  const cleanNote = (adminNote.trim() || 'Transaction ID could not be verified.')
-    .slice(0, SCHEMA_LIMITS.adminNote.max);
+export async function updateRemoteOrderStatus(params: {
+  orderId: string;
+  status: Extract<OrderStatus, 'in_progress' | 'completed' | 'rejected'>;
+  adminNote: string;
+}): Promise<void> {
+  const path = `orders/${params.orderId}`;
+  const defaultMsg =
+    params.status === 'in_progress'
+      ? 'Payment verified. Remote session started — please stay ready on AnyDesk / WhatsApp.'
+      : params.status === 'completed'
+      ? 'Remote Android/iPhone servicing completed successfully.'
+      : 'Transaction ID could not be verified. Please contact support on WhatsApp.';
+  const cleanNote = (params.adminNote.trim() || defaultMsg).slice(
+    0,
+    SCHEMA_LIMITS.adminNote.max
+  );
 
   try {
-    await updateDoc(doc(db, 'orders', orderId), {
-      status: 'rejected',
+    await updateDoc(doc(db, 'orders', params.orderId), {
+      status: params.status,
       adminNote: cleanNote,
       updatedAt: serverTimestamp(),
     });
@@ -371,11 +1053,42 @@ export async function rejectOrder(
   }
 }
 
+export async function rejectOrder(
+  orderId: string,
+  adminNote: string
+): Promise<void> {
+  return updateRemoteOrderStatus({
+    orderId,
+    status: 'rejected',
+    adminNote,
+  });
+}
+
+export async function deleteOrderAdmin(orderId: string): Promise<void> {
+  const path = `orders/${orderId}`;
+  try {
+    await deleteDoc(doc(db, 'orders', orderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteWalletAdmin(uid: string): Promise<void> {
+  const path = `wallets/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'wallets', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export async function mintManualToken(params: {
   label: string;
   maxViews: number;
   adminUid: string;
   buyerUid?: string;
+  accessScope?: AccessScope;
+  courseId?: string;
 }): Promise<string> {
   const tokenCode = generateAccessTokenCode();
   const path = `accessTokens/${tokenCode}`;
@@ -391,6 +1104,12 @@ export async function mintManualToken(params: {
     SCHEMA_LIMITS.maxViews.min,
     Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews || 100))
   );
+  const accessScope: AccessScope = params.accessScope ?? 'book';
+  const courseId = (params.courseId ?? '').trim().slice(0, 128);
+
+  if (accessScope === 'course' && !courseId) {
+    throw new Error('Please select a target video course for course tokens.');
+  }
 
   try {
     await setDoc(doc(db, 'accessTokens', tokenCode), {
@@ -398,6 +1117,8 @@ export async function mintManualToken(params: {
       label: cleanLabel,
       orderId: 'manual',
       buyerUid: (params.buyerUid ?? '').trim().slice(0, 128),
+      accessScope,
+      courseId,
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -423,60 +1144,13 @@ export function subscribeToAdminTokens(
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: AccessTokenRecord[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          tokenCode: String(data.tokenCode ?? d.id),
-          label: String(data.label ?? 'Licensed Reader'),
-          orderId: String(data.orderId ?? 'manual'),
-          buyerUid: String(data.buyerUid ?? ''),
-          status: (data.status ?? 'active') as TokenStatus,
-          viewCount: Number(data.viewCount ?? 0),
-          maxViews: Number(data.maxViews ?? 100),
-          createdByUid: String(data.createdByUid ?? ''),
-          createdAt: data.createdAt,
-          updatedAt: data.updatedAt,
-        };
-      });
+      const items = snapshot.docs.map((d) => mapAccessTokenDoc(d.id, d.data()));
       onData(items);
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, path);
     }
   );
-}
-
-export async function fetchMyAccessTokens(
-  buyerUid: string
-): Promise<AccessTokenRecord[]> {
-  const path = 'accessTokens';
-  try {
-    const q = query(
-      collection(db, path),
-      where('buyerUid', '==', buyerUid),
-      limit(20)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        tokenCode: String(data.tokenCode ?? d.id),
-        label: String(data.label ?? 'Licensed Reader'),
-        orderId: String(data.orderId ?? 'manual'),
-        buyerUid: String(data.buyerUid ?? ''),
-        status: (data.status ?? 'active') as TokenStatus,
-        viewCount: Number(data.viewCount ?? 0),
-        maxViews: Number(data.maxViews ?? 100),
-        createdByUid: String(data.createdByUid ?? ''),
-        createdAt: data.createdAt,
-        updatedAt: data.updatedAt,
-      };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
 }
 
 export async function toggleAccessTokenStatus(
@@ -491,6 +1165,15 @@ export async function toggleAccessTokenStatus(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAccessTokenAdmin(tokenCode: string): Promise<void> {
+  const path = `accessTokens/${tokenCode}`;
+  try {
+    await deleteDoc(doc(db, 'accessTokens', tokenCode));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -519,20 +1202,7 @@ export async function verifyAndConsumeToken(
       };
     }
 
-    const data = snap.data();
-    const record: AccessTokenRecord = {
-      id: snap.id,
-      tokenCode: String(data.tokenCode ?? snap.id),
-      label: String(data.label ?? 'Licensed Reader'),
-      orderId: String(data.orderId ?? 'manual'),
-      buyerUid: String(data.buyerUid ?? ''),
-      status: (data.status ?? 'revoked') as TokenStatus,
-      viewCount: Number(data.viewCount ?? 0),
-      maxViews: Number(data.maxViews ?? 100),
-      createdByUid: String(data.createdByUid ?? ''),
-      createdAt: data.createdAt,
-      updatedAt: data.updatedAt,
-    };
+    const record = mapAccessTokenDoc(snap.id, snap.data());
 
     if (record.status !== 'active') {
       return {
@@ -548,7 +1218,6 @@ export async function verifyAndConsumeToken(
       };
     }
 
-    // Increment session counter if signed-in verified user matches token scope
     const currentUser = auth.currentUser;
     if (
       currentUser &&
@@ -562,7 +1231,7 @@ export async function verifyAndConsumeToken(
         });
         record.viewCount += 1;
       } catch {
-        // Ignore view count increment failure if e.g. admin previews someone else's token
+        // Ignore view count increment failure
       }
     }
 
@@ -570,4 +1239,686 @@ export async function verifyAndConsumeToken(
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
+}
+
+// ======================= VIDEO COURSES & PLAYLISTS =======================
+
+export async function fetchPublishedCourses(): Promise<CourseRecord[]> {
+  const path = 'courses';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapCourseDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllCoursesAdmin(): Promise<CourseRecord[]> {
+  const path = 'courses';
+  try {
+    const q = query(collection(db, path), limit(50));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapCourseDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCourse(params: {
+  id?: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  priceBdt: number;
+  regularPriceBdt: number;
+  durationLabel: string;
+  previewVideoUrl: string;
+  lessonSummaries: string[];
+  isPublished: boolean;
+}): Promise<string> {
+  const courseId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `course-${Date.now().toString(36)}`;
+  const path = `courses/${courseId}`;
+
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.courseTitle.max);
+  const subtitle = params.subtitle
+    .trim()
+    .slice(0, SCHEMA_LIMITS.courseSubtitle.max);
+  const category = params.category
+    .trim()
+    .slice(0, SCHEMA_LIMITS.courseCategory.max);
+  const durationLabel = params.durationLabel
+    .trim()
+    .slice(0, SCHEMA_LIMITS.durationLabel.max);
+  const previewVideoUrl = params.previewVideoUrl
+    .trim()
+    .slice(0, SCHEMA_LIMITS.previewVideoUrl.max);
+  const lessonSummaries = params.lessonSummaries
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, SCHEMA_LIMITS.lessonSummariesMax);
+
+  if (title.length < SCHEMA_LIMITS.courseTitle.min) {
+    throw new Error('Course title must be at least 3 characters.');
+  }
+  if (subtitle.length < SCHEMA_LIMITS.courseSubtitle.min) {
+    throw new Error('Course subtitle must be at least 3 characters.');
+  }
+  if (category.length < SCHEMA_LIMITS.courseCategory.min) {
+    throw new Error('Course category must be at least 2 characters.');
+  }
+  if (durationLabel.length < SCHEMA_LIMITS.durationLabel.min) {
+    throw new Error('Course duration label is required.');
+  }
+
+  const priceBdt = Math.max(
+    SCHEMA_LIMITS.priceBdt.min,
+    Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(params.priceBdt) || 500))
+  );
+  const regularPriceBdt = Math.max(
+    SCHEMA_LIMITS.regularPriceBdt.min,
+    Math.min(
+      SCHEMA_LIMITS.regularPriceBdt.max,
+      Math.round(Number(params.regularPriceBdt) || priceBdt)
+    )
+  );
+
+  try {
+    const existingSnap = await getDoc(doc(db, 'courses', courseId));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'courses', courseId), {
+        title,
+        subtitle,
+        category,
+        priceBdt,
+        regularPriceBdt,
+        durationLabel,
+        previewVideoUrl,
+        lessonSummaries,
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'courses', courseId), {
+        title,
+        subtitle,
+        category,
+        priceBdt,
+        regularPriceBdt,
+        durationLabel,
+        previewVideoUrl,
+        lessonSummaries,
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return courseId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCourse(courseId: string): Promise<void> {
+  const path = `courses/${courseId}`;
+  try {
+    const lessonsSnap = await getDocs(
+      query(collection(db, 'courses', courseId, 'lessons'), limit(200))
+    );
+    const batch = writeBatch(db);
+    lessonsSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'courses', courseId));
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchCourseLessons(
+  courseId: string,
+  canAccessFullCurriculum: boolean
+): Promise<CourseLessonRecord[]> {
+  const path = `courses/${courseId}/lessons`;
+  try {
+    const q = canAccessFullCurriculum
+      ? query(collection(db, 'courses', courseId, 'lessons'), limit(100))
+      : query(
+          collection(db, 'courses', courseId, 'lessons'),
+          where('isFreePreview', '==', true),
+          limit(50)
+        );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapLessonDoc(d.id, d.data()));
+    list.sort((a, b) => a.orderIndex - b.orderIndex);
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCourseLesson(params: {
+  id?: string;
+  courseId: string;
+  orderIndex: number;
+  title: string;
+  duration: string;
+  videoUrl: string;
+  isFreePreview: boolean;
+}): Promise<string> {
+  const lessonId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `lesson-${Date.now().toString(36)}`;
+  const path = `courses/${params.courseId}/lessons/${lessonId}`;
+
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.lessonTitle.max);
+  const duration = params.duration
+    .trim()
+    .slice(0, SCHEMA_LIMITS.lessonDuration.max);
+  const videoUrl = params.videoUrl
+    .trim()
+    .slice(0, SCHEMA_LIMITS.lessonVideoUrl.max);
+  const orderIndex = Math.max(
+    1,
+    Math.min(200, Math.floor(params.orderIndex || 1))
+  );
+
+  if (title.length < SCHEMA_LIMITS.lessonTitle.min) {
+    throw new Error('Lesson title must be at least 2 characters.');
+  }
+  if (duration.length < SCHEMA_LIMITS.lessonDuration.min) {
+    throw new Error('Lesson duration is required.');
+  }
+  if (
+    !videoUrl.startsWith('https://') ||
+    videoUrl.length < SCHEMA_LIMITS.lessonVideoUrl.min
+  ) {
+    throw new Error(
+      'Video URL must start with https:// (YouTube, YouTube Playlist, Vimeo, or Google Drive).'
+    );
+  }
+
+  try {
+    const existingSnap = await getDoc(
+      doc(db, 'courses', params.courseId, 'lessons', lessonId)
+    );
+    if (existingSnap.exists()) {
+      await updateDoc(
+        doc(db, 'courses', params.courseId, 'lessons', lessonId),
+        {
+          courseId: params.courseId,
+          orderIndex,
+          title,
+          duration,
+          videoUrl,
+          isFreePreview: Boolean(params.isFreePreview),
+          updatedAt: serverTimestamp(),
+        }
+      );
+    } else {
+      await setDoc(doc(db, 'courses', params.courseId, 'lessons', lessonId), {
+        courseId: params.courseId,
+        orderIndex,
+        title,
+        duration,
+        videoUrl,
+        isFreePreview: Boolean(params.isFreePreview),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return lessonId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function batchImportCoursePlaylist(params: {
+  courseId: string;
+  rawLines: string;
+  startingIndex: number;
+}): Promise<number> {
+  const lines = params.rawLines
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    throw new Error('Please paste at least one playlist video line.');
+  }
+
+  const parsedItems: Array<{
+    orderIndex: number;
+    title: string;
+    duration: string;
+    videoUrl: string;
+  }> = [];
+
+  lines.forEach((line, idx) => {
+    const parts = line.split('|').map((p) => p.trim());
+    let title = '';
+    let duration = '15 min';
+    let videoUrl = '';
+
+    if (parts.length >= 3) {
+      title = parts[0];
+      duration = parts[1] || '15 min';
+      videoUrl = parts[2];
+    } else if (parts.length === 2) {
+      title = parts[0];
+      videoUrl = parts[1];
+    } else {
+      title = `Part ${params.startingIndex + idx}`;
+      videoUrl = parts[0];
+    }
+
+    if (videoUrl.startsWith('https://')) {
+      parsedItems.push({
+        orderIndex: Math.min(200, params.startingIndex + idx),
+        title: title.slice(0, SCHEMA_LIMITS.lessonTitle.max),
+        duration: duration.slice(0, SCHEMA_LIMITS.lessonDuration.max),
+        videoUrl: videoUrl.slice(0, SCHEMA_LIMITS.lessonVideoUrl.max),
+      });
+    }
+  });
+
+  if (parsedItems.length === 0) {
+    throw new Error(
+      'No valid https:// video links found. Use format: Title | 15 min | https://...'
+    );
+  }
+
+  try {
+    const batch = writeBatch(db);
+    parsedItems.forEach((item, idx) => {
+      const lessonId = `lesson-${Date.now().toString(36)}-${idx}`;
+      batch.set(doc(db, 'courses', params.courseId, 'lessons', lessonId), {
+        courseId: params.courseId,
+        orderIndex: item.orderIndex,
+        title: item.title,
+        duration: item.duration,
+        videoUrl: item.videoUrl,
+        isFreePreview: item.orderIndex === 1,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+    return parsedItems.length;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `courses/${params.courseId}/lessons`
+    );
+  }
+}
+
+export async function deleteCourseLesson(
+  courseId: string,
+  lessonId: string
+): Promise<void> {
+  const path = `courses/${courseId}/lessons/${lessonId}`;
+  try {
+    await deleteDoc(doc(db, 'courses', courseId, 'lessons', lessonId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchMyEnrollments(
+  buyerUid: string
+): Promise<EnrollmentRecord[]> {
+  const path = 'enrollments';
+  try {
+    const q = query(
+      collection(db, path),
+      where('buyerUid', '==', buyerUid),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        buyerUid: String(data.buyerUid ?? ''),
+        courseId: String(data.courseId ?? ''),
+        tokenCode: String(data.tokenCode ?? ''),
+        createdAt: data.createdAt,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function redeemCourseToken(params: {
+  rawToken: string;
+  courseId: string;
+  buyerUid: string;
+}): Promise<{ ok: boolean; reason?: string }> {
+  const code = normalizeTokenCode(params.rawToken);
+  if (!isValidTokenFormat(code)) {
+    return {
+      ok: false,
+      reason: 'Invalid token format (e.g. AMHS-XXXX-XXXX-XXXX).',
+    };
+  }
+
+  const enrollmentId = `${params.buyerUid}_${params.courseId}`;
+  try {
+    const tokenSnap = await getDoc(doc(db, 'accessTokens', code));
+    if (!tokenSnap.exists()) {
+      return { ok: false, reason: 'Access token not found.' };
+    }
+    const token = mapAccessTokenDoc(tokenSnap.id, tokenSnap.data());
+    if (token.status !== 'active') {
+      return { ok: false, reason: 'This token has been revoked.' };
+    }
+    if (token.accessScope !== 'bundle' && token.courseId !== params.courseId) {
+      return {
+        ok: false,
+        reason: 'This token is not issued for this specific video course.',
+      };
+    }
+    if (token.buyerUid && token.buyerUid !== params.buyerUid) {
+      return {
+        ok: false,
+        reason: 'This token belongs to another Google account.',
+      };
+    }
+
+    await setDoc(doc(db, 'enrollments', enrollmentId), {
+      buyerUid: params.buyerUid,
+      courseId: params.courseId,
+      tokenCode: code,
+      createdAt: serverTimestamp(),
+    });
+    return { ok: true };
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `enrollments/${enrollmentId}`
+    );
+  }
+}
+
+// ======================= REMOTE ANDROID & IPHONE SERVICES =======================
+
+export async function fetchAvailableRemoteServices(): Promise<
+  RemoteServiceRecord[]
+> {
+  const path = 'remoteServices';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isAvailable', '==', true),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapRemoteServiceDoc(d.id, d.data()));
+    list.sort((a, b) => a.platform.localeCompare(b.platform));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllRemoteServicesAdmin(): Promise<
+  RemoteServiceRecord[]
+> {
+  const path = 'remoteServices';
+  try {
+    const q = query(collection(db, path), limit(50));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapRemoteServiceDoc(d.id, d.data()));
+    list.sort((a, b) => a.platform.localeCompare(b.platform));
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveRemoteService(params: {
+  id?: string;
+  platform: RemotePlatform;
+  title: string;
+  description: string;
+  supportedModels: string;
+  priceBdt: number;
+  estimatedTime: string;
+  isAvailable: boolean;
+  imageUrl?: string;
+}): Promise<string> {
+  const serviceId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `remote-${params.platform}-${Date.now().toString(36)}`;
+  const path = `remoteServices/${serviceId}`;
+
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.serviceTitle.max);
+  const description = params.description
+    .trim()
+    .slice(0, SCHEMA_LIMITS.serviceDescription.max);
+  const supportedModels = params.supportedModels
+    .trim()
+    .slice(0, SCHEMA_LIMITS.supportedModels.max);
+  const estimatedTime = params.estimatedTime
+    .trim()
+    .slice(0, SCHEMA_LIMITS.estimatedTime.max);
+  const rawImg = (params.imageUrl ?? '').trim();
+  const imageUrl = sanitizeServiceImageUrl(rawImg);
+  if (rawImg && !imageUrl) {
+    throw new Error(
+      'Service image must be a valid https:// URL or uploaded JPG/PNG/WebP image under 150KB.'
+    );
+  }
+  const priceBdt = Math.max(
+    SCHEMA_LIMITS.priceBdt.min,
+    Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(params.priceBdt) || 500))
+  );
+
+  if (title.length < SCHEMA_LIMITS.serviceTitle.min) {
+    throw new Error('Service title must be at least 3 characters.');
+  }
+  if (description.length < SCHEMA_LIMITS.serviceDescription.min) {
+    throw new Error('Service description must be at least 3 characters.');
+  }
+  if (supportedModels.length < SCHEMA_LIMITS.supportedModels.min) {
+    throw new Error('Supported models summary is required.');
+  }
+
+  try {
+    const existingSnap = await getDoc(doc(db, 'remoteServices', serviceId));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'remoteServices', serviceId), {
+        platform: params.platform,
+        title,
+        description,
+        supportedModels,
+        priceBdt,
+        estimatedTime,
+        isAvailable: Boolean(params.isAvailable),
+        imageUrl,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'remoteServices', serviceId), {
+        platform: params.platform,
+        title,
+        description,
+        supportedModels,
+        priceBdt,
+        estimatedTime,
+        isAvailable: Boolean(params.isAvailable),
+        imageUrl,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return serviceId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteRemoteService(serviceId: string): Promise<void> {
+  const path = `remoteServices/${serviceId}`;
+  try {
+    await deleteDoc(doc(db, 'remoteServices', serviceId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function seedStarterCoursesAdmin(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const tpl of STARTER_COURSE_TEMPLATES) {
+      batch.set(doc(db, 'courses', tpl.id), {
+        title: tpl.title,
+        subtitle: tpl.subtitle,
+        category: tpl.category,
+        priceBdt: tpl.priceBdt,
+        regularPriceBdt: tpl.regularPriceBdt,
+        durationLabel: tpl.durationLabel,
+        previewVideoUrl: '',
+        lessonSummaries: tpl.lessonSummaries,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'courses (starter templates)'
+    );
+  }
+}
+
+export async function seedStarterRemoteServicesAdmin(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const svc of STARTER_REMOTE_SERVICES) {
+      batch.set(doc(db, 'remoteServices', svc.id), {
+        platform: svc.platform,
+        title: svc.title,
+        description: svc.description,
+        supportedModels: svc.supportedModels,
+        priceBdt: svc.priceBdt,
+        estimatedTime: svc.estimatedTime,
+        isAvailable: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'remoteServices (starter templates)'
+    );
+  }
+}
+
+async function clearTopCollectionChunks(collectionName: string): Promise<number> {
+  let deleted = 0;
+  try {
+    while (true) {
+      const snap = await getDocs(query(collection(db, collectionName), limit(200)));
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      deleted += snap.size;
+      if (snap.size < 200) break;
+    }
+    return deleted;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, collectionName);
+  }
+}
+
+export async function clearAdminDatabaseSections(options: {
+  orders?: boolean;
+  tokens?: boolean;
+  wallets?: boolean;
+  courses?: boolean;
+  remoteServices?: boolean;
+}): Promise<{
+  ordersDeleted: number;
+  tokensDeleted: number;
+  walletsDeleted: number;
+  coursesDeleted: number;
+  remoteServicesDeleted: number;
+}> {
+  let ordersDeleted = 0;
+  let tokensDeleted = 0;
+  let walletsDeleted = 0;
+  let coursesDeleted = 0;
+  let remoteServicesDeleted = 0;
+
+  if (options.orders) {
+    ordersDeleted = await clearTopCollectionChunks('orders');
+  }
+  if (options.tokens) {
+    tokensDeleted = await clearTopCollectionChunks('accessTokens');
+  }
+  if (options.wallets) {
+    walletsDeleted = await clearTopCollectionChunks('wallets');
+  }
+  if (options.courses) {
+    try {
+      while (true) {
+        const courseSnap = await getDocs(query(collection(db, 'courses'), limit(50)));
+        if (courseSnap.empty) break;
+        for (const courseDoc of courseSnap.docs) {
+          const lessonsSnap = await getDocs(
+            query(collection(db, 'courses', courseDoc.id, 'lessons'), limit(200))
+          );
+          const batch = writeBatch(db);
+          lessonsSnap.docs.forEach((ld) => batch.delete(ld.ref));
+          batch.delete(courseDoc.ref);
+          await batch.commit();
+          coursesDeleted += 1;
+        }
+        if (courseSnap.size < 50) break;
+      }
+      await clearTopCollectionChunks('enrollments');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'courses & enrollments');
+    }
+  }
+  if (options.remoteServices) {
+    remoteServicesDeleted = await clearTopCollectionChunks('remoteServices');
+  }
+
+  return {
+    ordersDeleted,
+    tokensDeleted,
+    walletsDeleted,
+    coursesDeleted,
+    remoteServicesDeleted,
+  };
 }

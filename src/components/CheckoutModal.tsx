@@ -7,51 +7,86 @@ import {
   CreditCard,
   Loader2,
   LogIn,
+  Wallet,
   X,
 } from 'lucide-react';
-import { createOrder } from '../services/storeService';
-import type { PaymentMethod, StoreSettings } from '../types/bookStore';
+import { createOrder, payOrderWithWallet } from '../services/storeService';
+import type {
+  CheckoutItem,
+  PaymentMethod,
+  StoreSettings,
+  WalletRecord,
+} from '../types/bookStore';
 
 interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
+  item: CheckoutItem;
   settings: StoreSettings;
   user: User | null;
+  wallet: WalletRecord | null;
   onSignIn: () => Promise<void>;
+  onOpenWallet: () => void;
   onOrderSubmitted: (orderId: string) => void;
 }
 
-const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; sub: string }> = [
-  { id: 'bkash', label: 'bKash', sub: 'Send Money' },
-  { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
-  { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
-  { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
-];
+const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; sub: string }> =
+  [
+    { id: 'wallet', label: 'Wallet', sub: 'Instant Pay' },
+    { id: 'bkash', label: 'bKash', sub: 'Send Money' },
+    { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
+    { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
+    { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
+  ];
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   isOpen,
   onClose,
+  item,
   settings,
   user,
+  wallet,
   onSignIn,
+  onOpenWallet,
   onOrderSubmitted,
 }) => {
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('bkash');
+  const walletBalance = wallet?.balanceBdt ?? 0;
+  const hasEnoughBalance = walletBalance >= item.priceBdt;
+
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    hasEnoughBalance ? 'wallet' : 'bkash'
+  );
   const [buyerName, setBuyerName] = useState('');
   const [buyerPhone, setBuyerPhone] = useState('');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
+  const [deviceModel, setDeviceModel] = useState('');
+  const [remoteId, setRemoteId] = useState('');
+
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
+  const [issuedTokenCode, setIssuedTokenCode] = useState<string>('');
+  const [paidViaWallet, setPaidViaWallet] = useState(false);
+
+  const isRemote = item.category === 'remote';
+  const isCourse = item.category === 'course';
+  const isWalletMethod = paymentMethod === 'wallet';
 
   useEffect(() => {
     if (user?.displayName && !buyerName) {
       setBuyerName(user.displayName);
     }
   }, [user, buyerName]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentMethod(walletBalance >= item.priceBdt ? 'wallet' : 'bkash');
+      setErrorMsg('');
+    }
+  }, [isOpen, walletBalance, item.priceBdt]);
 
   if (!isOpen) return null;
 
@@ -65,6 +100,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         return settings.rocketNumber || 'Not configured yet';
       case 'bank':
         return settings.bankDetails || 'Not configured yet';
+      case 'wallet':
+        return `৳${walletBalance.toLocaleString()}`;
     }
   };
 
@@ -95,27 +132,54 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      setErrorMsg('Please sign in with Google first so your token stays linked.');
+      setErrorMsg('Please sign in with Google first so your order stays linked.');
       return;
     }
+
+    const composedDeviceInfo = isRemote
+      ? `Model/Issue: ${deviceModel.trim()} | Remote ID: ${remoteId.trim() || 'WhatsApp'}`
+      : '';
 
     setErrorMsg('');
     setSubmitting(true);
     try {
-      const orderId = await createOrder({
-        buyerUid: user.uid,
-        buyerName,
-        buyerEmail: user.email || '',
-        buyerPhone,
-        paymentMethod,
-        senderNumber,
-        transactionId,
-        amountBdt: settings.priceBdt,
-      });
-      setCreatedOrderId(orderId);
+      if (isWalletMethod) {
+        const res = await payOrderWithWallet({
+          buyerUid: user.uid,
+          buyerName,
+          buyerEmail: user.email || '',
+          buyerPhone,
+          orderCategory: item.category,
+          itemId: item.itemId,
+          itemTitle: item.title,
+          deviceInfo: composedDeviceInfo,
+          amountBdt: item.priceBdt,
+        });
+        setPaidViaWallet(true);
+        setIssuedTokenCode(res.accessTokenCode);
+        setCreatedOrderId(res.orderId);
+      } else {
+        const orderId = await createOrder({
+          buyerUid: user.uid,
+          buyerName,
+          buyerEmail: user.email || '',
+          buyerPhone,
+          orderCategory: item.category,
+          itemId: item.itemId,
+          itemTitle: item.title,
+          deviceInfo: composedDeviceInfo,
+          paymentMethod,
+          senderNumber,
+          transactionId,
+          amountBdt: item.priceBdt,
+        });
+        setPaidViaWallet(false);
+        setIssuedTokenCode('');
+        setCreatedOrderId(orderId);
+      }
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Could not submit payment.'
+        err instanceof Error ? err.message : 'Could not submit order.'
       );
     } finally {
       setSubmitting(false);
@@ -125,8 +189,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const handleResetAndGoToOrders = () => {
     const id = createdOrderId || '';
     setCreatedOrderId(null);
+    setIssuedTokenCode('');
     setTransactionId('');
     setSenderNumber('');
+    setDeviceModel('');
+    setRemoteId('');
     onClose();
     onOrderSubmitted(id);
   };
@@ -136,21 +203,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       <div className="bg-white border border-slate-200 rounded-lg w-full max-w-xl my-8 overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <div className="flex items-center gap-2.5">
-            <CreditCard className="w-5 h-5 text-[#0B1F4D]" />
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Complete Book Purchase
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CreditCard className="w-5 h-5 text-[#0B1F4D] shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-slate-900 truncate">
+                {isRemote
+                  ? 'Book Remote Servicing Order'
+                  : isCourse
+                  ? 'Complete Video Course Enrollment'
+                  : 'Complete Book Purchase'}
               </h2>
-              <p className="text-xs text-slate-500">
-                Android Mobile Hardware & Schematic Repair · ৳{settings.priceBdt}
+              <p className="text-xs text-slate-500 truncate">
+                {item.title} · ৳{item.priceBdt}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-500 hover:text-slate-800 rounded hover:bg-slate-200 transition-colors cursor-pointer"
+            className="p-1.5 text-slate-500 hover:text-slate-800 rounded hover:bg-slate-200 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -162,39 +233,59 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 mb-2">
-              Payment Submitted Successfully
+              {paidViaWallet
+                ? isRemote
+                  ? 'Paid with Wallet — Remote Session Queued'
+                  : 'Paid with Wallet & Unlocked Instantly!'
+                : isRemote
+                ? 'Remote Service Order Submitted'
+                : 'Payment Submitted Successfully'}
             </h3>
             <p className="text-sm text-slate-600 mb-5">
-              আপনার পেমেন্ট তথ্য জমা হয়েছে। অ্যাডমিন (MD Al Amin Sarkar) যাচাই
-              করে অনুমোদন দিলে আপনার Access Token সরাসরি <strong>My Orders</strong>{' '}
-              পেজে চলে আসবে।
+              {paidViaWallet
+                ? isRemote
+                  ? 'আপনার ওয়ালেট ব্যালেন্স থেকে পেমেন্ট সম্পন্ন হয়েছে। অ্যাডমিন AnyDesk/WhatsApp-এ আপনার সাথে যোগাযোগ করে কাজ শুরু করবেন।'
+                  : 'আপনার ওয়ালেট ব্যালেন্স থেকে পেমেন্ট কেটে অ্যাক্সেস সাথে সাথেই আনলক করা হয়েছে! My Orders থেকে এখনই চালু করতে পারবেন।'
+                : 'আপনার পেমেন্ট তথ্য জমা হয়েছে। অ্যাডমিন যাচাই করে অনুমোদন দিলে আপনার অর্ডার ও অ্যাক্সেস My Orders পেজে চলে আসবে।'}
             </p>
             <div className="bg-slate-50 border border-slate-200 rounded-md p-4 text-left text-xs font-mono space-y-1.5 mb-6">
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Order Reference:</span>
                 <span className="text-slate-900 font-semibold">
                   #{createdOrderId.slice(0, 10).toUpperCase()}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500">Item:</span>
+                <span className="text-slate-900 font-semibold text-right truncate max-w-[260px]">
+                  {item.title}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Amount:</span>
                 <span className="text-slate-900 font-semibold tabular-nums">
-                  ৳{settings.priceBdt}
+                  ৳{item.priceBdt}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Transaction ID:</span>
-                <span className="text-slate-900 font-semibold">
-                  {transactionId.toUpperCase()}
-                </span>
-              </div>
+              {issuedTokenCode && (
+                <div className="flex justify-between gap-2 pt-1 border-t border-slate-200">
+                  <span className="text-emerald-700 font-semibold">
+                    Access Token:
+                  </span>
+                  <span className="text-emerald-800 font-bold">
+                    {issuedTokenCode}
+                  </span>
+                </div>
+              )}
             </div>
             <button
               type="button"
               onClick={handleResetAndGoToOrders}
               className="w-full py-3 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md transition-colors cursor-pointer"
             >
-              Track Order & Get Access Token
+              {paidViaWallet && !isRemote
+                ? 'Go to My Orders & Open Access'
+                : 'Track Order Status'}
             </button>
           </div>
         ) : (
@@ -207,7 +298,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     Step 1: Sign in with Google
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    আপনার অর্ডার ও অ্যাক্সেস টোকেন সুরক্ষিত রাখতে Google দিয়ে সাইন ইন করুন।
+                    ওয়ালেট ব্যালেন্স ব্যবহার করতে ও অর্ডার সংরক্ষণ করতে Google
+                    দিয়ে সাইন ইন করুন।
                   </p>
                 </div>
                 <button
@@ -225,13 +317,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="bg-slate-50 border border-slate-200 rounded-md px-4 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-slate-600">
+              <div className="bg-slate-50 border border-slate-200 rounded-md px-4 py-2.5 flex items-center justify-between text-xs gap-2">
+                <span className="text-slate-600 truncate">
                   Ordering as{' '}
                   <strong className="text-slate-900">{user.email}</strong>
                 </span>
-                <span className="font-mono text-emerald-700 font-semibold">
-                  Verified
+                <span className="font-mono text-blue-700 font-semibold shrink-0 tabular-nums">
+                  Wallet: ৳{walletBalance.toLocaleString()}
                 </span>
               </div>
             )}
@@ -241,7 +333,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
                 Select Payment Method
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {PAYMENT_OPTIONS.map((opt) => {
                   const active = paymentMethod === opt.id;
                   return (
@@ -249,15 +341,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setPaymentMethod(opt.id)}
-                      className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
+                      className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                           : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <span className="block text-sm font-bold">{opt.label}</span>
+                      <span className="block text-xs sm:text-sm font-bold">
+                        {opt.label}
+                      </span>
                       <span
-                        className={`block text-[11px] ${
+                        className={`block text-[10px] ${
                           active ? 'text-blue-200' : 'text-slate-500'
                         }`}
                       >
@@ -269,43 +363,130 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             </div>
 
-            {/* Merchant Account Box */}
-            <div className="bg-slate-50 border border-slate-200 rounded-md p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                    Send ৳{settings.priceBdt} via {paymentMethod.toUpperCase()} to:
-                  </span>
-                  <p className="font-mono text-base font-bold text-slate-900 break-words">
-                    {getAccountNumber()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyAccount}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
-                >
-                  {copiedAccount ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              {settings.paymentInstructions && (
-                <p className="mt-3 pt-3 border-t border-slate-200 text-xs text-slate-600 whitespace-pre-line leading-relaxed">
-                  {settings.paymentInstructions}
-                </p>
-              )}
-            </div>
+            {/* Wallet Box OR Merchant Account Box */}
+            {isWalletMethod ? (
+              <div
+                className={`rounded-md p-4 border ${
+                  hasEnoughBalance
+                    ? 'bg-emerald-50 border-emerald-200'
+                    : 'bg-amber-50 border-amber-200'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Wallet
+                      className={`w-5 h-5 ${
+                        hasEnoughBalance ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    />
+                    <div>
+                      <span className="block text-xs font-mono uppercase font-semibold text-slate-700">
+                        Available Wallet Balance
+                      </span>
+                      <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
+                        ৳{walletBalance.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
 
-            {/* Step 3: Payment Details Form */}
+                  {!hasEnoughBalance && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenWallet();
+                      }}
+                      className="px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                    >
+                      Deposit to Wallet
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-xs text-slate-700 mt-2">
+                  {hasEnoughBalance
+                    ? `আপনার ওয়ালেট থেকে ৳${item.priceBdt} কেটে নেওয়া হবে এবং ${
+                        isRemote
+                          ? 'রিমোট সার্ভিস রিকোয়েস্ট সরাসরি কিউ-তে যাবে।'
+                          : 'অ্যাক্সেস সাথে সাথেই আনলক হবে।'
+                      }`
+                    : `এই সার্ভিসটি নিতে ৳${item.priceBdt} প্রয়োজন। Account → Wallet-এ গিয়ে ডিপোজিট করুন (অ্যাডমিন অনুমোদন দিলে ব্যালেন্স অটো যোগ হবে), অথবা সরাসরি bKash/Nagad নির্বাচন করুন।`}
+                </p>
+              </div>
+            ) : (
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
+                      Send ৳{item.priceBdt} via {paymentMethod.toUpperCase()} to:
+                    </span>
+                    <p className="font-mono text-base font-bold text-slate-900 break-words">
+                      {getAccountNumber()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyAccount}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+                  >
+                    {copiedAccount ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                {settings.paymentInstructions && (
+                  <p className="mt-3 pt-3 border-t border-slate-200 text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+                    {settings.paymentInstructions}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Remote Servicing Device Details */}
+            {isRemote && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-blue-50/50 border border-blue-200 rounded-md p-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-800 mb-1">
+                    Device Brand, Model & Issue *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={180}
+                    value={deviceModel}
+                    onChange={(e) => setDeviceModel(e.target.value)}
+                    placeholder="e.g. Samsung A54 FRP / iPhone 11 Hello"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-800 mb-1">
+                    AnyDesk / TeamViewer ID *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={80}
+                    value={remoteId}
+                    onChange={(e) => setRemoteId(e.target.value)}
+                    placeholder="e.g. 982 410 552 or WhatsApp"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Buyer & Manual Payment Details */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -339,37 +520,41 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Sender {paymentMethod.toUpperCase()} Number / Account *
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={4}
-                  maxLength={40}
-                  value={senderNumber}
-                  onChange={(e) => setSenderNumber(e.target.value)}
-                  placeholder="Number used to send money"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono"
-                />
-              </div>
+              {!isWalletMethod && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Sender {paymentMethod.toUpperCase()} Number / Account *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={40}
+                      value={senderNumber}
+                      onChange={(e) => setSenderNumber(e.target.value)}
+                      placeholder="Number used to send money"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Transaction ID (TrxID) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={4}
-                  maxLength={64}
-                  value={transactionId}
-                  onChange={(e) => setTransactionId(e.target.value)}
-                  placeholder="e.g. BL94X72M8Q"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono uppercase"
-                />
-              </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Transaction ID (TrxID) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={64}
+                      value={transactionId}
+                      onChange={(e) => setTransactionId(e.target.value)}
+                      placeholder="e.g. BL94X72M8Q"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono uppercase"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
             {errorMsg && (
@@ -388,11 +573,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={submitting || !user}
+                disabled={
+                  submitting || !user || (isWalletMethod && !hasEnoughBalance)
+                }
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Submit Payment (৳{settings.priceBdt})</span>
+                <span>
+                  {isWalletMethod
+                    ? `Pay Instantly (৳${item.priceBdt})`
+                    : `Submit Order (৳${item.priceBdt})`}
+                </span>
               </button>
             </div>
           </form>

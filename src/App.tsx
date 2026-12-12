@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { BookOpen, KeyRound, ShieldCheck } from 'lucide-react';
-import { AdminDashboard } from './components/AdminDashboard';
+import { AccountPanel, type AccountTab } from './components/AccountPanel';
+import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { MyOrdersPanel } from './components/MyOrdersPanel';
 import { Navbar, type AppView } from './components/Navbar';
 import { PdfReader } from './components/PdfReader';
+import { RemoteServiceView } from './components/RemoteServiceView';
 import { StorefrontHero } from './components/StorefrontHero';
+import { VideoCoursesView } from './components/VideoCoursesView';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
   fetchStoreSettings,
   subscribeToMyOrders,
+  subscribeToMyWallet,
 } from './services/storeService';
 import {
   ADMIN_EMAIL,
+  BOOK_ITEM_ID,
   DEFAULT_STORE_SETTINGS,
+  type CheckoutItem,
   type OrderRecord,
   type StoreSettings,
+  type WalletRecord,
 } from './types/bookStore';
 
 function AppShell() {
@@ -26,9 +32,14 @@ function AppShell() {
   const [user, setUser] = useState<User | null>(null);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
+  const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('storefront');
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [accountTab, setAccountTab] = useState<AccountTab>('wallet');
+  const [adminTab, setAdminTab] = useState<AdminTab>('orders');
+  const [selectedCourseId, setSelectedCourseId] = useState<string>('');
+  const [checkoutItem, setCheckoutItem] = useState<CheckoutItem | null>(null);
+
   const [readerToken, setReaderToken] = useState('');
   const [readerSampleMode, setReaderSampleMode] = useState(false);
   const [readerInitialPage, setReaderInitialPage] = useState(1);
@@ -39,6 +50,13 @@ function AppShell() {
       user.emailVerified &&
       user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
+
+  const defaultBookCheckoutItem: CheckoutItem = {
+    category: 'book',
+    itemId: BOOK_ITEM_ID,
+    title: settings.bookTitle || 'Android Mobile Hardware & Schematic Repair',
+    priceBdt: settings.priceBdt,
+  };
 
   // Check ?token=... query parameter on initial load
   useEffect(() => {
@@ -65,14 +83,19 @@ function AppShell() {
     void fetchStoreSettings().then(setSettings);
   }, []);
 
-  // Subscribe to current buyer's own orders only when signed in
+  // Subscribe to current buyer's own orders & wallet only when signed in
   useEffect(() => {
     if (!authReady || !user) {
       setMyOrders([]);
+      setWallet(null);
       return;
     }
-    const unsubscribe = subscribeToMyOrders(user.uid, setMyOrders);
-    return unsubscribe;
+    const unsubOrders = subscribeToMyOrders(user.uid, setMyOrders);
+    const unsubWallet = subscribeToMyWallet(user.uid, setWallet);
+    return () => {
+      unsubOrders();
+      unsubWallet();
+    };
   }, [authReady, user]);
 
   const handleSignIn = async () => {
@@ -98,13 +121,6 @@ function AppShell() {
     }
   };
 
-  const handleScrollToSection = (sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
   const handleOpenSample = (page = 1) => {
     setReaderToken('');
     setReaderSampleMode(true);
@@ -119,6 +135,10 @@ function AppShell() {
     setActiveView('reader');
   };
 
+  const handleOpenBookCheckout = () => {
+    setCheckoutItem(defaultBookCheckoutItem);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Navbar
@@ -127,12 +147,18 @@ function AppShell() {
           if (view === 'reader' && !readerToken && !readerSampleMode) {
             setReaderSampleMode(false);
           }
+          if (view === 'courses') {
+            setSelectedCourseId('');
+          }
           setActiveView(view);
         }}
-        onScrollToSection={handleScrollToSection}
+        onOpenAccount={(tab = 'wallet') => {
+          setAccountTab(tab);
+          setActiveView('account');
+        }}
         user={user}
+        walletBalance={wallet ? wallet.balanceBdt : null}
         isAdmin={isAdmin}
-        onSignIn={handleSignIn}
         onSignOut={handleSignOut}
       />
 
@@ -154,7 +180,7 @@ function AppShell() {
           <>
             <StorefrontHero
               settings={settings}
-              onBuyClick={() => setCheckoutOpen(true)}
+              onBuyClick={handleOpenBookCheckout}
               onOpenSample={() => handleOpenSample(1)}
               onOpenTokenReader={() => handleOpenTokenReader('')}
             />
@@ -170,21 +196,23 @@ function AppShell() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-slate-200 rounded-lg p-6 sm:p-10 bg-slate-50">
                   <div className="lg:col-span-8">
                     <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
-                      About Author & Licensing
+                      About Author & Academy Services
                     </p>
                     <h2 className="text-2xl font-bold text-slate-900 mb-3">
                       Written by MD Al Amin Sarkar
                     </h2>
                     <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-4">
                       Diploma Engineer (Computer Technology), Mobile Engineer
-                      (Hardware & Software), and Lead Trainer. দীর্ঘ বছরের বাস্তব
-                      ওয়ার্কশপ ও প্রশিক্ষণ অভিজ্ঞতা থেকে নতুন ও অ্যাডভান্সড
-                      টেকনিশিয়ানদের জন্য বইটি সাজানো হয়েছে।
+                      (Hardware & Software), and Lead Trainer. আগে অ্যাকাউন্টের
+                      ওয়ালেটে ব্যালেন্স ডিপোজিট করুন—অ্যাডমিন অনুমোদন দিলেই
+                      অটোমেটিক যোগ হবে, তারপর ৩০০+ পৃষ্ঠার বই, অনলাইন ভিডিও
+                      কোর্স ও Android/iPhone রিমোট সার্ভিস এক জায়গা থেকেই নিতে
+                      পারবেন।
                     </p>
                     <div className="flex flex-wrap gap-6 text-xs text-slate-700 font-medium">
                       <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        Verified Payment Approval
+                        Wallet Deposit & Direct Pay
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <KeyRound className="w-4 h-4 text-blue-700" />
@@ -201,18 +229,37 @@ function AppShell() {
                     <button
                       type="button"
                       disabled={!settings.isAvailable}
-                      onClick={() => setCheckoutOpen(true)}
+                      onClick={handleOpenBookCheckout}
                       className="w-full py-3 px-5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
                     >
                       Buy Full Book — ৳{settings.priceBdt}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenTokenReader('')}
-                      className="w-full py-3 px-5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                    >
-                      Already Paid? Enter Access Token
-                    </button>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountTab('wallet');
+                          setActiveView('account');
+                        }}
+                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                      >
+                        My Account
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('courses')}
+                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                      >
+                        Courses
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('remote')}
+                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                      >
+                        Remote
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -220,13 +267,49 @@ function AppShell() {
           </>
         )}
 
-        {activeView === 'orders' && (
-          <MyOrdersPanel
+        {activeView === 'courses' && (
+          <VideoCoursesView
             user={user}
-            orders={myOrders}
+            isAdmin={isAdmin}
             onSignIn={handleSignIn}
-            onOpenCheckout={() => setCheckoutOpen(true)}
+            onBuyCourse={(item) => setCheckoutItem(item)}
+            onOpenAdminCourses={() => {
+              setAdminTab('courses');
+              setActiveView('admin');
+            }}
+            initialCourseId={selectedCourseId}
+          />
+        )}
+
+        {activeView === 'remote' && (
+          <RemoteServiceView
+            settings={settings}
+            isAdmin={isAdmin}
+            onOrderService={(item) => setCheckoutItem(item)}
+            onOpenAdminServices={() => {
+              setAdminTab('remote');
+              setActiveView('admin');
+            }}
+          />
+        )}
+
+        {activeView === 'account' && (
+          <AccountPanel
+            user={user}
+            activeTab={accountTab}
+            onChangeTab={setAccountTab}
+            wallet={wallet}
+            orders={myOrders}
+            settings={settings}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onOpenCheckout={handleOpenBookCheckout}
             onOpenReaderWithToken={(code) => handleOpenTokenReader(code)}
+            onOpenCourse={(courseId) => {
+              setSelectedCourseId(courseId);
+              setActiveView('courses');
+            }}
+            onNavigateServices={(target) => setActiveView(target)}
           />
         )}
 
@@ -235,7 +318,7 @@ function AppShell() {
             initialToken={readerToken}
             initialSampleMode={readerSampleMode}
             initialPage={readerInitialPage}
-            onBuyBook={() => setCheckoutOpen(true)}
+            onBuyBook={handleOpenBookCheckout}
             onBackToStore={() => setActiveView('storefront')}
           />
         )}
@@ -244,6 +327,7 @@ function AppShell() {
           <AdminDashboard
             user={user}
             settings={settings}
+            initialTab={adminTab}
             onSettingsSaved={setSettings}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
@@ -255,10 +339,10 @@ function AppShell() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
               <p className="font-semibold text-white text-sm">
-                MD Al Amin Sarkar · Mobile Hardware & Schematic Repair
+                MD Al Amin Sarkar · Al Amin Hardware Academy
               </p>
               <p className="text-blue-200/80 mt-0.5">
-                Complete 18-Chapter Training Edition · 2026
+                Repair Book · Video Courses · Wallet · Android & iPhone Remote Servicing
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-5 text-blue-200">
@@ -271,22 +355,45 @@ function AppShell() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveView('orders')}
+                onClick={() => setActiveView('courses')}
+                className="hover:text-white cursor-pointer"
+              >
+                Video Courses
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('remote')}
+                className="hover:text-white cursor-pointer"
+              >
+                Remote Service
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountTab('wallet');
+                  setActiveView('account');
+                }}
+                className="hover:text-white cursor-pointer"
+              >
+                Account & Wallet
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountTab('orders');
+                  setActiveView('account');
+                }}
                 className="hover:text-white cursor-pointer"
               >
                 My Orders
               </button>
-              <button
-                type="button"
-                onClick={() => handleOpenTokenReader('')}
-                className="hover:text-white cursor-pointer"
-              >
-                Token Reader
-              </button>
               {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setActiveView('admin')}
+                  onClick={() => {
+                    setAdminTab('orders');
+                    setActiveView('admin');
+                  }}
                   className="hover:text-white font-semibold cursor-pointer"
                 >
                   Seller Admin
@@ -297,14 +404,25 @@ function AppShell() {
         </footer>
       )}
 
-      <CheckoutModal
-        isOpen={checkoutOpen}
-        onClose={() => setCheckoutOpen(false)}
-        settings={settings}
-        user={user}
-        onSignIn={handleSignIn}
-        onOrderSubmitted={() => setActiveView('orders')}
-      />
+      {checkoutItem && (
+        <CheckoutModal
+          isOpen={Boolean(checkoutItem)}
+          onClose={() => setCheckoutItem(null)}
+          item={checkoutItem}
+          settings={settings}
+          user={user}
+          wallet={wallet}
+          onSignIn={handleSignIn}
+          onOpenWallet={() => {
+            setAccountTab('wallet');
+            setActiveView('account');
+          }}
+          onOrderSubmitted={() => {
+            setAccountTab('orders');
+            setActiveView('account');
+          }}
+        />
+      )}
     </div>
   );
 }
