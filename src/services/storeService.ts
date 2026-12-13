@@ -20,14 +20,17 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   BOOK_ITEM_ID,
+  DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   SCHEMA_LIMITS,
+  SOFTWARE_BOOK_ITEM_ID,
   STARTER_COURSE_TEMPLATES,
   STARTER_REMOTE_SERVICES,
   TRAINING_SEAT_BOOKING_FEE_BDT,
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
+  type BookId,
   type ChatSenderRole,
   type CourseLessonRecord,
   type CourseRecord,
@@ -41,6 +44,7 @@ import {
   type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
+  type StoreSettingId,
   type StoreSettings,
   type SupportMessageRecord,
   type SupportThreadRecord,
@@ -85,6 +89,30 @@ export function isValidTokenFormat(code: string): boolean {
     code.length <= SCHEMA_LIMITS.tokenCode.max &&
     SCHEMA_LIMITS.tokenPattern.test(code)
   );
+}
+
+export function resolveBookIdFromToken(
+  token: AccessTokenRecord | null | undefined
+): BookId {
+  if (token?.courseId === SOFTWARE_BOOK_ITEM_ID) {
+    return SOFTWARE_BOOK_ITEM_ID;
+  }
+  return BOOK_ITEM_ID;
+}
+
+export function canTokenAccessBook(
+  token: AccessTokenRecord | null | undefined,
+  bookId: BookId
+): boolean {
+  if (!token || token.status !== 'active') return false;
+  if (token.accessScope === 'bundle') return true;
+  if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
+    return bookId === SOFTWARE_BOOK_ITEM_ID;
+  }
+  if (token.accessScope === 'book') {
+    return bookId === BOOK_ITEM_ID;
+  }
+  return false;
 }
 
 export interface ParsedVideoSource {
@@ -408,59 +436,109 @@ export async function compressImageFileToDataUrl(file: File): Promise<string> {
   }
 }
 
-export async function fetchStoreSettings(): Promise<StoreSettings> {
-  const path = 'storeSettings/main';
-  try {
-    const snap = await getDoc(doc(db, 'storeSettings', 'main'));
-    if (!snap.exists()) {
-      return DEFAULT_STORE_SETTINGS;
+function mapStoreSettingsDoc(
+  data: Record<string, unknown>,
+  settingId: StoreSettingId = 'main'
+): StoreSettings {
+  const fallback =
+    settingId === 'software_book'
+      ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : DEFAULT_STORE_SETTINGS;
+  return {
+    bookTitle: String(data.bookTitle ?? fallback.bookTitle),
+    bookSubtitle: String(data.bookSubtitle ?? fallback.bookSubtitle),
+    priceBdt: Number(data.priceBdt ?? fallback.priceBdt),
+    regularPriceBdt: Number(data.regularPriceBdt ?? fallback.regularPriceBdt),
+    bkashNumber: String(data.bkashNumber ?? ''),
+    nagadNumber: String(data.nagadNumber ?? ''),
+    rocketNumber: String(data.rocketNumber ?? ''),
+    bankDetails: String(data.bankDetails ?? ''),
+    whatsappNumber: String(data.whatsappNumber ?? ''),
+    paymentInstructions: String(
+      data.paymentInstructions ?? fallback.paymentInstructions
+    ),
+    isAvailable: Boolean(data.isAvailable ?? true),
+    updatedAt: data.updatedAt as StoreSettings['updatedAt'],
+  };
+}
+
+export function subscribeToStoreSettings(
+  onData: (settings: StoreSettings) => void,
+  settingId: StoreSettingId = 'main'
+): Unsubscribe {
+  const path = `storeSettings/${settingId}`;
+  const fallback =
+    settingId === 'software_book'
+      ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : DEFAULT_STORE_SETTINGS;
+  return onSnapshot(
+    doc(db, 'storeSettings', settingId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(fallback);
+        return;
+      }
+      onData(mapStoreSettingsDoc(snap.data(), settingId));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
     }
-    const data = snap.data();
-    return {
-      bookTitle: String(data.bookTitle ?? DEFAULT_STORE_SETTINGS.bookTitle),
-      bookSubtitle: String(
-        data.bookSubtitle ?? DEFAULT_STORE_SETTINGS.bookSubtitle
-      ),
-      priceBdt: Number(data.priceBdt ?? DEFAULT_STORE_SETTINGS.priceBdt),
-      regularPriceBdt: Number(
-        data.regularPriceBdt ?? DEFAULT_STORE_SETTINGS.regularPriceBdt
-      ),
-      bkashNumber: String(data.bkashNumber ?? ''),
-      nagadNumber: String(data.nagadNumber ?? ''),
-      rocketNumber: String(data.rocketNumber ?? ''),
-      bankDetails: String(data.bankDetails ?? ''),
-      whatsappNumber: String(data.whatsappNumber ?? ''),
-      paymentInstructions: String(
-        data.paymentInstructions ?? DEFAULT_STORE_SETTINGS.paymentInstructions
-      ),
-      isAvailable: Boolean(data.isAvailable ?? true),
-      updatedAt: data.updatedAt,
-    };
+  );
+}
+
+export async function fetchStoreSettings(
+  settingId: StoreSettingId = 'main'
+): Promise<StoreSettings> {
+  const path = `storeSettings/${settingId}`;
+  const fallback =
+    settingId === 'software_book'
+      ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : DEFAULT_STORE_SETTINGS;
+  try {
+    const snap = await getDoc(doc(db, 'storeSettings', settingId));
+    if (!snap.exists()) {
+      return fallback;
+    }
+    return mapStoreSettingsDoc(snap.data(), settingId);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
 export async function saveStoreSettings(
-  settings: Omit<StoreSettings, 'updatedAt'>
-): Promise<void> {
-  const path = 'storeSettings/main';
-  const payload = {
+  settings: Omit<StoreSettings, 'updatedAt'>,
+  settingId: StoreSettingId = 'main'
+): Promise<Omit<StoreSettings, 'updatedAt'>> {
+  const path = `storeSettings/${settingId}`;
+  const rawPrice = Number(settings.priceBdt);
+  if (
+    !Number.isFinite(rawPrice) ||
+    rawPrice < SCHEMA_LIMITS.priceBdt.min ||
+    rawPrice > SCHEMA_LIMITS.priceBdt.max
+  ) {
+    throw new Error(
+      `Book selling price must be between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+    );
+  }
+
+  const rawRegular = Number(settings.regularPriceBdt);
+  if (
+    !Number.isFinite(rawRegular) ||
+    rawRegular < SCHEMA_LIMITS.regularPriceBdt.min ||
+    rawRegular > SCHEMA_LIMITS.regularPriceBdt.max
+  ) {
+    throw new Error(
+      `Book regular price must be between ৳${SCHEMA_LIMITS.regularPriceBdt.min} and ৳${SCHEMA_LIMITS.regularPriceBdt.max.toLocaleString()}.`
+    );
+  }
+
+  const cleanSettings: Omit<StoreSettings, 'updatedAt'> = {
     bookTitle: settings.bookTitle.trim().slice(0, SCHEMA_LIMITS.bookTitle.max),
     bookSubtitle: settings.bookSubtitle
       .trim()
       .slice(0, SCHEMA_LIMITS.bookSubtitle.max),
-    priceBdt: Math.max(
-      SCHEMA_LIMITS.priceBdt.min,
-      Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(settings.priceBdt) || 490))
-    ),
-    regularPriceBdt: Math.max(
-      SCHEMA_LIMITS.regularPriceBdt.min,
-      Math.min(
-        SCHEMA_LIMITS.regularPriceBdt.max,
-        Math.round(Number(settings.regularPriceBdt) || 950)
-      )
-    ),
+    priceBdt: Math.round(rawPrice),
+    regularPriceBdt: Math.round(rawRegular),
     bkashNumber: settings.bkashNumber
       .trim()
       .slice(0, SCHEMA_LIMITS.phoneNumber.max),
@@ -480,18 +558,21 @@ export async function saveStoreSettings(
       .trim()
       .slice(0, SCHEMA_LIMITS.paymentInstructions.max),
     isAvailable: Boolean(settings.isAvailable),
-    updatedAt: serverTimestamp(),
   };
 
-  if (payload.bookTitle.length < SCHEMA_LIMITS.bookTitle.min) {
+  if (cleanSettings.bookTitle.length < SCHEMA_LIMITS.bookTitle.min) {
     throw new Error('Book title must be at least 3 characters.');
   }
-  if (payload.bookSubtitle.length < SCHEMA_LIMITS.bookSubtitle.min) {
+  if (cleanSettings.bookSubtitle.length < SCHEMA_LIMITS.bookSubtitle.min) {
     throw new Error('Book subtitle must be at least 3 characters.');
   }
 
   try {
-    await setDoc(doc(db, 'storeSettings', 'main'), payload);
+    await setDoc(doc(db, 'storeSettings', settingId), {
+      ...cleanSettings,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanSettings;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -770,7 +851,12 @@ export async function payOrderWithWallet(
       );
       const accessScope: AccessScope =
         input.orderCategory === 'course' ? 'course' : 'book';
-      const courseId = input.orderCategory === 'course' ? itemId : '';
+      const courseId =
+        input.orderCategory === 'course'
+          ? itemId
+          : input.orderCategory === 'book' && itemId === SOFTWARE_BOOK_ITEM_ID
+          ? SOFTWARE_BOOK_ITEM_ID
+          : '';
 
       batch.set(doc(db, 'accessTokens', tokenCode), {
         tokenCode,
@@ -972,6 +1058,9 @@ export async function approveOrderAndIssueToken(params: {
   const courseId =
     order.orderCategory === 'course'
       ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
+      : order.orderCategory === 'book' &&
+        order.itemId === SOFTWARE_BOOK_ITEM_ID
+      ? SOFTWARE_BOOK_ITEM_ID
       : '';
 
   const defaultNote =

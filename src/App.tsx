@@ -16,7 +16,6 @@ import { SupportChatWidget } from './components/SupportChatWidget';
 import { VideoCoursesView } from './components/VideoCoursesView';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
-  fetchStoreSettings,
   subscribeToAdminOrders,
   subscribeToAdminRefundRequests,
   subscribeToAdminSupportThreads,
@@ -25,11 +24,15 @@ import {
   subscribeToMyRefundRequests,
   subscribeToMyTrainingApplications,
   subscribeToMyWallet,
+  subscribeToStoreSettings,
 } from './services/storeService';
 import {
   ADMIN_EMAIL,
   BOOK_ITEM_ID,
+  DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
+  SOFTWARE_BOOK_ITEM_ID,
+  type BookId,
   type CheckoutItem,
   type OrderRecord,
   type RefundRequestRecord,
@@ -43,6 +46,10 @@ function AppShell() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [softwareSettings, setSoftwareSettings] = useState<StoreSettings>(
+    DEFAULT_SOFTWARE_BOOK_SETTINGS
+  );
+  const [selectedBookId, setSelectedBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
   const [myRefundRequests, setMyRefundRequests] = useState<
     RefundRequestRecord[]
@@ -63,6 +70,7 @@ function AppShell() {
   const [readerToken, setReaderToken] = useState('');
   const [readerSampleMode, setReaderSampleMode] = useState(false);
   const [readerInitialPage, setReaderInitialPage] = useState(1);
+  const [readerBookId, setReaderBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -85,11 +93,23 @@ function AppShell() {
       user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()
   );
 
-  const defaultBookCheckoutItem: CheckoutItem = {
-    category: 'book',
-    itemId: BOOK_ITEM_ID,
-    title: settings.bookTitle || 'Android Mobile Hardware & Schematic Repair',
-    priceBdt: settings.priceBdt,
+  const getBookCheckoutItem = (bookId: BookId = selectedBookId): CheckoutItem => {
+    if (bookId === SOFTWARE_BOOK_ITEM_ID) {
+      return {
+        category: 'book',
+        itemId: SOFTWARE_BOOK_ITEM_ID,
+        title:
+          softwareSettings.bookTitle ||
+          DEFAULT_SOFTWARE_BOOK_SETTINGS.bookTitle,
+        priceBdt: softwareSettings.priceBdt,
+      };
+    }
+    return {
+      category: 'book',
+      itemId: BOOK_ITEM_ID,
+      title: settings.bookTitle || 'Android Mobile Hardware & Schematic Repair',
+      priceBdt: settings.priceBdt,
+    };
   };
 
   // Check ?token=... or ?refundOrder=... query parameter on initial load
@@ -116,9 +136,17 @@ function AppShell() {
     return unsubscribe;
   }, []);
 
-  // Fetch public store configuration
+  // Subscribe to public store configuration in real time
   useEffect(() => {
-    void fetchStoreSettings().then(setSettings);
+    const unsubMain = subscribeToStoreSettings(setSettings, 'main');
+    const unsubSoftware = subscribeToStoreSettings(
+      setSoftwareSettings,
+      'software_book'
+    );
+    return () => {
+      unsubMain();
+      unsubSoftware();
+    };
   }, []);
 
   // Subscribe to current buyer's own orders, wallet, refund & training applications when signed in
@@ -262,22 +290,24 @@ function AppShell() {
     }
   };
 
-  const handleOpenSample = (page = 1) => {
+  const handleOpenSample = (page = 1, bookId: BookId = selectedBookId) => {
+    setReaderBookId(bookId);
     setReaderToken('');
     setReaderSampleMode(true);
     setReaderInitialPage(page);
     setActiveView('reader');
   };
 
-  const handleOpenTokenReader = (token = '') => {
+  const handleOpenTokenReader = (token = '', bookId: BookId = selectedBookId) => {
+    setReaderBookId(bookId);
     setReaderSampleMode(false);
     setReaderToken(token);
     setReaderInitialPage(1);
     setActiveView('reader');
   };
 
-  const handleOpenBookCheckout = () => {
-    setCheckoutItem(defaultBookCheckoutItem);
+  const handleOpenBookCheckout = (bookId: BookId = selectedBookId) => {
+    setCheckoutItem(getBookCheckoutItem(bookId));
   };
 
   return (
@@ -390,15 +420,20 @@ function AppShell() {
         {activeView === 'storefront' && (
           <>
             <StorefrontHero
-              settings={settings}
-              onBuyClick={handleOpenBookCheckout}
-              onOpenSample={() => handleOpenSample(1)}
-              onOpenTokenReader={() => handleOpenTokenReader('')}
+              selectedBookId={selectedBookId}
+              onSelectBook={setSelectedBookId}
+              hardwareSettings={settings}
+              softwareSettings={softwareSettings}
+              onBuyClick={(bookId) => handleOpenBookCheckout(bookId)}
+              onOpenSample={(bookId) => handleOpenSample(1, bookId)}
+              onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
             />
 
             <ChapterSyllabus
-              onOpenSampleAtPage={(page) => handleOpenSample(page)}
-              onOpenTokenReader={() => handleOpenTokenReader('')}
+              selectedBookId={selectedBookId}
+              onSelectBook={setSelectedBookId}
+              onOpenSampleAtPage={(page, bookId) => handleOpenSample(page, bookId)}
+              onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
             />
 
             {/* Author, 15+ Years Live Shop Training & Academy Services Section */}
@@ -458,11 +493,17 @@ function AppShell() {
                       </button>
                       <button
                         type="button"
-                        disabled={!settings.isAvailable}
-                        onClick={handleOpenBookCheckout}
+                        disabled={
+                          selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                            ? !softwareSettings.isAvailable
+                            : !settings.isAvailable
+                        }
+                        onClick={() => handleOpenBookCheckout(selectedBookId)}
                         className="w-full min-h-[44px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
                       >
-                        Buy Book — ৳{settings.priceBdt}
+                        {selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                          ? `Buy Software PDF — ৳${softwareSettings.priceBdt}`
+                          : `Buy Hardware PDF — ৳${settings.priceBdt}`}
                       </button>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
@@ -596,7 +637,8 @@ function AppShell() {
             initialToken={readerToken}
             initialSampleMode={readerSampleMode}
             initialPage={readerInitialPage}
-            onBuyBook={handleOpenBookCheckout}
+            initialBookId={readerBookId}
+            onBuyBook={(bookId) => handleOpenBookCheckout(bookId)}
             onBackToStore={() => setActiveView('storefront')}
           />
         )}
@@ -605,12 +647,14 @@ function AppShell() {
           <AdminDashboard
             user={user}
             settings={settings}
+            softwareSettings={softwareSettings}
             initialTab={adminTab}
             liveOrders={adminOrders}
             liveRefundRequests={adminRefundRequests}
             liveTrainingApps={adminTrainingApps}
             liveChatThreads={adminChatThreads}
             onSettingsSaved={setSettings}
+            onSoftwareSettingsSaved={setSoftwareSettings}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
         )}
@@ -758,6 +802,7 @@ function AppShell() {
             setActiveView('admin');
           }}
           whatsappNumber={settings.whatsappNumber}
+          bookPriceBdt={settings.priceBdt}
         />
       )}
     </div>

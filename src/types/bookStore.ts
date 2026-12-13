@@ -8,9 +8,15 @@ export const PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Repair_Hardwa
 export const TOTAL_BOOK_PAGES = 308;
 export const FREE_SAMPLE_END_PAGE = 6;
 export const BOOK_ITEM_ID = 'main-hardware-book';
+export const SOFTWARE_PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Software_Repair_Solution_Book.pdf`;
+export const SOFTWARE_TOTAL_BOOK_PAGES = 26;
+export const SOFTWARE_BOOK_ITEM_ID = 'software-repair-book';
 export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
 export const TRAINING_TOTAL_FEE_BDT = 20000;
 export const TRAINING_SEAT_BOOKING_FEE_BDT = 2000;
+
+export type BookId = 'main-hardware-book' | 'software-repair-book';
+export type StoreSettingId = 'main' | 'software_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
 export type OrderCategory = 'book' | 'course' | 'remote' | 'wallet';
@@ -228,9 +234,9 @@ export const SCHEMA_LIMITS = {
   tokenPattern: /^[A-Z0-9-]+$/,
   bookTitle: { min: 3, max: 160 },
   bookSubtitle: { min: 3, max: 320 },
-  priceBdt: { min: 50, max: 50000 },
-  regularPriceBdt: { min: 50, max: 100000 },
-  orderAmountBdt: { min: 50, max: 100000 },
+  priceBdt: { min: 1, max: 50000 },
+  regularPriceBdt: { min: 0, max: 100000 },
+  orderAmountBdt: { min: 1, max: 100000 },
   walletBalanceBdt: { min: 0, max: 500000 },
   phoneNumber: { max: 30 },
   bankDetails: { max: 400 },
@@ -276,7 +282,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   bookTitle: 'Android Mobile Hardware & Schematic Repair',
   bookSubtitle:
     'Mobile Electronics Basic ও Component Identification থেকে Power/PMIC, Subsystems, Motherboard Track, Water Damage, BGA Reballing ও Schematic Net Name-এর সম্পূর্ণ প্রশিক্ষণ বই।',
-  priceBdt: 490,
+  priceBdt: 499,
   regularPriceBdt: 950,
   bkashNumber: '01700-000000',
   nagadNumber: '01700-000000',
@@ -286,6 +292,21 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsappNumber: '+8801700000000',
   paymentInstructions:
     '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank) or pay instantly with Wallet Balance.\n2. For bKash/Nagad/Rocket/Bank, Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the form below.\n4. Once verified by MD Al Amin Sarkar, your balance, book token, video course, or remote service updates automatically in My Orders.',
+  isAvailable: true,
+};
+
+export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
+  bookTitle: 'Mobile Software, Flashing & iPhone iOS Repair Solution',
+  bookSubtitle:
+    'Basic থেকে Professional—ADB, Fastboot, Firmware/Flashing (Scatter, XML, OFP, PAC), ১০+ ব্র্যান্ড, UnlockTool/UMT/Pandora/Chimera, EDL/Preloader ও iPhone DFU/3uTools রিপেয়ারের ৮টি অধ্যায়ের (৮০টি লেসন) সহজ ও পরিপূর্ণ গাইড।',
+  priceBdt: 499,
+  regularPriceBdt: 950,
+  bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,
+  nagadNumber: DEFAULT_STORE_SETTINGS.nagadNumber,
+  rocketNumber: DEFAULT_STORE_SETTINGS.rocketNumber,
+  bankDetails: DEFAULT_STORE_SETTINGS.bankDetails,
+  whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
+  paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
   isAvailable: true,
 };
 
@@ -461,6 +482,187 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
     topics:
       'স্কিম্যাটিক ডায়াগ্রামের গুরুত্বপূর্ণ নেট নেম ও লাইন রেফারেন্স—দ্রুত ফল্ট ফাইন্ডিং।',
     startPage: 305,
+  },
+];
+
+export interface SoftwareChapterItem {
+  number: string;
+  category: 'Basic' | 'Intermediate' | 'Advanced' | 'Professional';
+  titleBn: string;
+  titleEn: string;
+  topics: string;
+  lessonsList: string[];
+  startPage: number;
+}
+
+export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
+  {
+    number: '01',
+    category: 'Basic',
+    titleBn: 'অধ্যায় ০১: Software Fundamentals (বেসিক ফান্ডামেন্টাল)',
+    titleEn: 'Android OS, Security Patch, Bootloader, Recovery, Fastboot, EDL & ADB',
+    topics:
+      'Mobile Software কী, Hardware vs Software, Android OS/Version/Security Patch, Bootloader, Recovery, Fastboot, Download, EDL Mode ও ADB-এর সহজ পরিচয়।',
+    lessonsList: [
+      'Mobile Software কী?',
+      'Hardware vs Software',
+      'Android Operating System',
+      'Android Version ও Security Patch',
+      'Bootloader কী?',
+      'Recovery Mode',
+      'Fastboot Mode',
+      'Download Mode',
+      'EDL Mode',
+      'ADB কী?',
+    ],
+    startPage: 4,
+  },
+  {
+    number: '02',
+    category: 'Basic',
+    titleBn: 'অধ্যায় ০২: Mobile Diagnostic (ডায়াগনোসিস ও ফল্ট নির্ণয়)',
+    titleEn: 'Phone Info, Model/Build, IMEI/Baseband, Boot Process, Bootloop & Safe Mode',
+    topics:
+      'Phone Info Check, Model ও Build Number, IMEI/Baseband যাচাই, Boot Process, Bootloop, Stuck on Logo, System Crash, Safe Mode ও Recovery ডায়াগনোসিস।',
+    lessonsList: [
+      'Phone Information Check',
+      'Model Number ও Build Number',
+      'IMEI ও Baseband Information',
+      'Android Boot Process',
+      'Bootloop সমস্যা',
+      'Stuck on Logo',
+      'System Crash',
+      'Safe Mode',
+      'Recovery Diagnosis',
+    ],
+    startPage: 8,
+  },
+  {
+    number: '03',
+    category: 'Intermediate',
+    titleBn: 'অধ্যায় ০৩: ADB & Fastboot কমান্ড ও ড্রাইভার',
+    titleEn: 'USB Debugging, ADB Devices/Reboot/Shell, Bootloader Status & Drivers',
+    topics:
+      'ADB Installation, USB Debugging, ADB Devices/Reboot/Shell, Fastboot Devices, Bootloader Lock/Unlock স্ট্যাটাস, কমান্ড ও Driver ইনস্টলেশন।',
+    lessonsList: [
+      'ADB Installation',
+      'USB Debugging',
+      'ADB Devices',
+      'ADB Reboot',
+      'ADB Shell',
+      'Fastboot Devices',
+      'Bootloader Status',
+      'Fastboot Commands',
+      'Driver Installation',
+    ],
+    startPage: 11,
+  },
+  {
+    number: '04',
+    category: 'Intermediate',
+    titleBn: 'অধ্যায় ০৪: Firmware & Flashing ফাইল ও প্রসেস',
+    titleEn: 'Stock vs Custom ROM, Scatter, XML, OFP, PAC & Samsung AP/BL/CP/CSC',
+    topics:
+      'Firmware কী, Stock vs Custom ROM, ডাউনলোড ও Extraction, Scatter/XML/OFP/PAC ফাইল, Samsung AP/BL/CP/CSC, Flashing ধাপ ও Compatibility চেক।',
+    lessonsList: [
+      'Firmware কী?',
+      'Stock ROM ও Custom ROM',
+      'Firmware Download',
+      'Firmware Extraction',
+      'Scatter File',
+      'XML Firmware',
+      'OFP Firmware',
+      'PAC Firmware',
+      'AP, BL, CP, CSC',
+      'Flashing Procedure',
+      'Firmware Compatibility',
+    ],
+    startPage: 14,
+  },
+  {
+    number: '05',
+    category: 'Intermediate',
+    titleBn: 'অধ্যায় ০৫: Brand Wise Software (১০টি ব্র্যান্ডের টেকনিক)',
+    titleEn: 'Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo, Realme, Infinix, Tecno, Itel, OnePlus & Motorola',
+    topics:
+      'প্রতিটি প্রধান ব্র্যান্ডের ফ্ল্যাশিং মোড, Auth ও লক সিস্টেম—Samsung, Xiaomi/Redmi/POCO, OPPO, Vivo, Realme, Infinix, Tecno, Itel, OnePlus ও Motorola।',
+    lessonsList: [
+      'Samsung Software',
+      'Xiaomi / Redmi / POCO',
+      'OPPO',
+      'Vivo',
+      'Realme',
+      'Infinix',
+      'Tecno',
+      'Itel',
+      'OnePlus',
+      'Motorola',
+    ],
+    startPage: 17,
+  },
+  {
+    number: '06',
+    category: 'Advanced',
+    titleBn: 'অধ্যায় ০৬: Professional Tools (১১টি ফ্ল্যাশ ও আনলক টুল)',
+    titleEn: 'SP Flash Tool, Odin, Mi Flash, QFIL/QPST, MSM, Research Download, UnlockTool, UMT, Pandora & Chimera',
+    topics:
+      'ফ্রি অফিসিয়াল টুল (SP Flash, Odin, Mi Flash, QFIL, QPST, MSM, Research Download) এবং পেইড প্রো টুল (UnlockTool, UMT, Pandora, Chimera) ব্যবহারের গাইড।',
+    lessonsList: [
+      'SP Flash Tool',
+      'Odin',
+      'Mi Flash Tool',
+      'QFIL',
+      'QPST',
+      'MSM Download Tool',
+      'Research Download Tool',
+      'UnlockTool',
+      'UMT',
+      'Pandora',
+      'Chimera',
+    ],
+    startPage: 19,
+  },
+  {
+    number: '07',
+    category: 'Advanced',
+    titleBn: 'অধ্যায় ০৭: Advanced Software Repair (পার্টিশন ও ডেড বুট)',
+    titleEn: 'Boot/Recovery Repair, GPT Partition Table, Qualcomm EDL, MTK Preloader, FRP, OTA & Baseband',
+    topics:
+      'Boot ও Recovery রিপেয়ার, Partition & GPT Table, Qualcomm EDL, MediaTek Preloader, FRP Troubleshooting, OTA Failure, Baseband ও Software Dead Boot সমাধান।',
+    lessonsList: [
+      'Boot Repair',
+      'Recovery Repair',
+      'Partition Understanding',
+      'GPT ও Partition Table',
+      'Qualcomm EDL',
+      'MediaTek Preloader',
+      'FRP Troubleshooting',
+      'OTA Update Failure',
+      'Baseband Troubleshooting',
+      'Software Dead Boot Diagnosis',
+    ],
+    startPage: 21,
+  },
+  {
+    number: '08',
+    category: 'Professional',
+    titleBn: 'অধ্যায় ০৮: iPhone Software (iOS, DFU, 3uTools & Error Fix)',
+    titleEn: 'iOS Build, Recovery/DFU Mode, iTunes/Apple Devices, 3uTools, IPSW Restore, Errors & Activation',
+    topics:
+      'iOS পরিচিতি, Version ও Build, Recovery বনাম DFU Mode, iTunes/Apple Devices, 3uTools, IPSW Firmware, Update/Restore, Error Code এবং Activation/Apple Account সমাধান।',
+    lessonsList: [
+      'iOS Introduction',
+      'iOS Version & Build',
+      'Recovery Mode',
+      'DFU Mode',
+      'iTunes / Apple Devices',
+      '3uTools',
+      'IPSW Firmware',
+      'Update & Restore',
+      'Error Diagnosis',
+      'Activation & Apple Account Troubleshooting',
+    ],
+    startPage: 24,
   },
 ];
 

@@ -32,6 +32,7 @@ interface SupportChatWidgetProps {
   onSignIn: () => Promise<void>;
   onOpenAdminChat?: () => void;
   whatsappNumber: string;
+  bookPriceBdt?: number;
 }
 
 const CHAT_TOPICS = [
@@ -42,12 +43,14 @@ const CHAT_TOPICS = [
   'Wallet & Refund',
 ] as const;
 
-const STUDENT_QUICK_GREETINGS: ReadonlyArray<{
+const buildStudentQuickGreetings = (
+  bookPriceBdt: number
+): ReadonlyArray<{
   id: string;
   label: string;
   topic: (typeof CHAT_TOPICS)[number];
   text: string;
-}> = [
+}> => [
   {
     id: 'training',
     label: '১ মাসের লাইভ ট্রেনিং ও ২০,০০০৳ ফি',
@@ -62,9 +65,9 @@ const STUDENT_QUICK_GREETINGS: ReadonlyArray<{
   },
   {
     id: 'book',
-    label: '৩০৮ পৃষ্ঠার বই ও টোকেন হেল্প',
+    label: `৩০৮ পৃষ্ঠার বই (৳${bookPriceBdt}) ও টোকেন হেল্প`,
     topic: 'Book & Token',
-    text: 'আসসালামু আলাইকুম, হার্ডওয়্যার PDF বই (৳৪৯০) ও Access Token অ্যাক্টিভেশন নিয়ে সাহায্য প্রয়োজন।',
+    text: `আসসালামু আলাইকুম, হার্ডওয়্যার PDF বই (৳${bookPriceBdt}) ও Access Token অ্যাক্টিভেশন নিয়ে সাহায্য প্রয়োজন।`,
   },
   {
     id: 'remote',
@@ -117,7 +120,9 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   onSignIn,
   onOpenAdminChat,
   whatsappNumber,
+  bookPriceBdt = 499,
 }) => {
+  const quickGreetings = buildStudentQuickGreetings(bookPriceBdt);
   const [thread, setThread] = useState<SupportThreadRecord | null>(null);
   const [messages, setMessages] = useState<SupportMessageRecord[]>([]);
   const [topic, setTopic] = useState<string>(CHAT_TOPICS[0]);
@@ -226,7 +231,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   };
 
   const handleQuickGreetingClick = async (
-    preset: (typeof STUDENT_QUICK_GREETINGS)[number]
+    preset: ReturnType<typeof buildStudentQuickGreetings>[number]
   ) => {
     setTopic(preset.topic);
     await dispatchMessage(preset.text, preset.topic);
@@ -383,12 +388,13 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                   <p className="leading-relaxed text-slate-600">
                     <strong>Al Amin Hardware Academy</strong>-তে স্বাগতম। ১
                     মাসের লাইভ শপ ট্রেনিং (ফি ৳২০,০০০ · বুকিং ৳২,০০০), Admit
-                    Pass, ৩০৮ পৃষ্ঠার বইয়ের টোকেন অথবা রিমোট সার্ভিস নিয়ে
-                    নিচের যেকোনো বাটনে ট্যাপ করে অথবা সরাসরি লিখে মেসেজ পাঠান।
+                    Pass, ৩০৮ পৃষ্ঠার বই (বর্তমান সেল মূল্য ৳{bookPriceBdt})
+                    অথবা রিমোট সার্ভিস নিয়ে নিচের যেকোনো বাটনে ট্যাপ করে অথবা
+                    সরাসরি লিখে মেসেজ পাঠান।
                   </p>
                   {(messages.length === 0 || showQuickPrompts) && (
                     <div className="pt-1 flex flex-wrap gap-1.5">
-                      {STUDENT_QUICK_GREETINGS.map((preset) => (
+                      {quickGreetings.map((preset) => (
                         <button
                           key={preset.id}
                           type="button"

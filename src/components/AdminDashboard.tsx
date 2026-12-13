@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
+  Download,
   GraduationCap,
   ImagePlus,
   KeyRound,
@@ -71,9 +73,13 @@ import {
   updateTrainingApplicationStatus,
 } from '../services/storeService';
 import {
+  BOOK_ITEM_ID,
   SCHEMA_LIMITS,
+  SOFTWARE_BOOK_ITEM_ID,
+  SOFTWARE_PDF_ASSET_URL,
   type AccessScope,
   type AccessTokenRecord,
+  type BookId,
   type CourseLessonRecord,
   type CourseRecord,
   type OrderCategory,
@@ -105,12 +111,14 @@ export type AdminTab =
 interface AdminDashboardProps {
   user: User;
   settings: StoreSettings;
+  softwareSettings: StoreSettings;
   initialTab?: AdminTab;
   liveOrders?: OrderRecord[];
   liveRefundRequests?: RefundRequestRecord[];
   liveTrainingApps?: TrainingApplicationRecord[];
   liveChatThreads?: SupportThreadRecord[];
   onSettingsSaved: (next: StoreSettings) => void;
+  onSoftwareSettingsSaved: (next: StoreSettings) => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
 
@@ -168,12 +176,14 @@ const ChatUserAvatar: React.FC<{
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   settings,
+  softwareSettings,
   initialTab = 'orders',
   liveOrders,
   liveRefundRequests,
   liveTrainingApps,
   liveChatThreads,
   onSettingsSaved,
+  onSoftwareSettingsSaved,
   onPreviewReaderWithToken,
 }) => {
   const [tab, setTab] = useState<AdminTab>(initialTab);
@@ -299,12 +309,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [mintLabel, setMintLabel] = useState('');
   const [mintMaxViews, setMintMaxViews] = useState('100');
   const [mintScope, setMintScope] = useState<AccessScope>('book');
+  const [mintBookId, setMintBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [mintCourseId, setMintCourseId] = useState('');
   const [minting, setMinting] = useState(false);
   const [mintedCode, setMintedCode] = useState('');
   const [tokenActionCode, setTokenActionCode] = useState<string | null>(null);
 
-  // Settings Editor
+  // Hardware Book & Unified Merchant Settings Editor
   const [formSettings, setFormSettings] = useState<
     Omit<StoreSettings, 'updatedAt'>
   >({
@@ -320,8 +331,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     paymentInstructions: settings.paymentInstructions,
     isAvailable: settings.isAvailable,
   });
+  const [priceBdtInput, setPriceBdtInput] = useState(String(settings.priceBdt));
+  const [regularPriceBdtInput, setRegularPriceBdtInput] = useState(
+    String(settings.regularPriceBdt)
+  );
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('');
+
+  // Book 02: Software Repair PDF Settings Editor
+  const [swFormSettings, setSwFormSettings] = useState({
+    bookTitle: softwareSettings.bookTitle,
+    bookSubtitle: softwareSettings.bookSubtitle,
+    isAvailable: softwareSettings.isAvailable,
+  });
+  const [swPriceInput, setSwPriceInput] = useState(
+    String(softwareSettings.priceBdt)
+  );
+  const [swRegularPriceInput, setSwRegularPriceInput] = useState(
+    String(softwareSettings.regularPriceBdt)
+  );
+  const [savingSwSettings, setSavingSwSettings] = useState(false);
+  const [swSettingsSavedMsg, setSwSettingsSavedMsg] = useState('');
+
   const [actionError, setActionError] = useState('');
   const [seeding, setSeeding] = useState(false);
 
@@ -357,7 +388,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       paymentInstructions: settings.paymentInstructions,
       isAvailable: settings.isAvailable,
     });
+    setPriceBdtInput(String(settings.priceBdt));
+    setRegularPriceBdtInput(String(settings.regularPriceBdt));
   }, [settings]);
+
+  useEffect(() => {
+    setSwFormSettings({
+      bookTitle: softwareSettings.bookTitle,
+      bookSubtitle: softwareSettings.bookSubtitle,
+      isAvailable: softwareSettings.isAvailable,
+    });
+    setSwPriceInput(String(softwareSettings.priceBdt));
+    setSwRegularPriceInput(String(softwareSettings.regularPriceBdt));
+  }, [softwareSettings]);
 
   useEffect(() => {
     const unsubOrders =
@@ -1105,12 +1148,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setMinting(true);
     setMintedCode('');
     try {
+      const targetCourseId =
+        mintScope === 'course'
+          ? mintCourseId
+          : mintScope === 'book' && mintBookId === SOFTWARE_BOOK_ITEM_ID
+          ? SOFTWARE_BOOK_ITEM_ID
+          : '';
       const code = await mintManualToken({
         label: mintLabel,
         maxViews: parseInt(mintMaxViews, 10) || 100,
         adminUid: user.uid,
         accessScope: mintScope,
-        courseId: mintScope === 'course' ? mintCourseId : '',
+        courseId: targetCourseId,
       });
       setMintedCode(code);
       setMintLabel('');
@@ -1196,18 +1245,121 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     e.preventDefault();
     setActionError('');
     setSettingsSavedMsg('');
+
+    const parsedPrice = Number(priceBdtInput.trim());
+    if (
+      priceBdtInput.trim() === '' ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
+      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const trimmedReg = regularPriceBdtInput.trim();
+    const parsedRegular = trimmedReg === '' ? 0 : Number(trimmedReg);
+    if (
+      !Number.isFinite(parsedRegular) ||
+      parsedRegular < SCHEMA_LIMITS.regularPriceBdt.min ||
+      parsedRegular > SCHEMA_LIMITS.regularPriceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid Book Regular Price between ৳${SCHEMA_LIMITS.regularPriceBdt.min} and ৳${SCHEMA_LIMITS.regularPriceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const payload: Omit<StoreSettings, 'updatedAt'> = {
+      ...formSettings,
+      priceBdt: Math.round(parsedPrice),
+      regularPriceBdt: Math.round(parsedRegular),
+    };
+
     setSavingSettings(true);
     try {
-      await saveStoreSettings(formSettings);
-      onSettingsSaved({ ...formSettings });
-      setSettingsSavedMsg('Store settings saved and published.');
-      setTimeout(() => setSettingsSavedMsg(''), 3000);
+      const saved = await saveStoreSettings(payload);
+      onSettingsSaved(saved);
+      setPriceBdtInput(String(saved.priceBdt));
+      setRegularPriceBdtInput(String(saved.regularPriceBdt));
+      setSettingsSavedMsg(
+        `Settings saved! Live book price is now ৳${saved.priceBdt.toLocaleString()}.`
+      );
+      setTimeout(() => setSettingsSavedMsg(''), 4000);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Failed to save settings.'
       );
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSaveSoftwareSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setSwSettingsSavedMsg('');
+
+    const parsedPrice = Number(swPriceInput.trim());
+    if (
+      swPriceInput.trim() === '' ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
+      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid Software Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const trimmedReg = swRegularPriceInput.trim();
+    const parsedRegular = trimmedReg === '' ? 0 : Number(trimmedReg);
+    if (
+      !Number.isFinite(parsedRegular) ||
+      parsedRegular < SCHEMA_LIMITS.regularPriceBdt.min ||
+      parsedRegular > SCHEMA_LIMITS.regularPriceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid Software Book Regular Price between ৳${SCHEMA_LIMITS.regularPriceBdt.min} and ৳${SCHEMA_LIMITS.regularPriceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const payload: Omit<StoreSettings, 'updatedAt'> = {
+      bookTitle: swFormSettings.bookTitle,
+      bookSubtitle: swFormSettings.bookSubtitle,
+      priceBdt: Math.round(parsedPrice),
+      regularPriceBdt: Math.round(parsedRegular),
+      bkashNumber: formSettings.bkashNumber,
+      nagadNumber: formSettings.nagadNumber,
+      rocketNumber: formSettings.rocketNumber,
+      bankDetails: formSettings.bankDetails,
+      whatsappNumber: formSettings.whatsappNumber,
+      paymentInstructions: formSettings.paymentInstructions,
+      isAvailable: swFormSettings.isAvailable,
+    };
+
+    setSavingSwSettings(true);
+    try {
+      const saved = await saveStoreSettings(payload, 'software_book');
+      onSoftwareSettingsSaved(saved);
+      setSwPriceInput(String(saved.priceBdt));
+      setSwRegularPriceInput(String(saved.regularPriceBdt));
+      setSwSettingsSavedMsg(
+        `Software Book settings saved! Live price is now ৳${saved.priceBdt.toLocaleString()}.`
+      );
+      setTimeout(() => setSwSettingsSavedMsg(''), 4000);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save Software Book settings.'
+      );
+    } finally {
+      setSavingSwSettings(false);
     }
   };
 
@@ -2393,8 +2545,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         text: `ধন্যবাদ ${selectedChatThread.userName} ভাই! আপনার পেমেন্ট TrxID যাচাই করা হচ্ছে। ভেরিফিকেশন শেষ হলেই আপনার Seat Confirmation ID (SEAT-XXXX-XXXX) ও Admit Pass অ্যাক্টিভ হয়ে যাবে।`,
                       },
                       {
-                        label: 'বই ও টোকেন হেল্প',
-                        text: `আসসালামু আলাইকুম ${selectedChatThread.userName} ভাই, আপনার ৩০৮ পৃষ্ঠার বইয়ের অর্ডার নম্বর বা TrxID দিন—আমি এখনই টোকেন চেক করে দিচ্ছি।`,
+                        label: `বই (৳${settings.priceBdt}) ও টোকেন হেল্প`,
+                        text: `আসসালামু আলাইকুম ${selectedChatThread.userName} ভাই, আমাদের ৩০৮ পৃষ্ঠার হার্ডওয়্যার বইয়ের বর্তমান সেল মূল্য ৳${settings.priceBdt}। আপনার বইয়ের অর্ডার নম্বর বা TrxID দিন—আমি এখনই টোকেন চেক করে দিচ্ছি।`,
                       },
                       {
                         label: 'AnyDesk রিমোট রেডি',
@@ -3601,6 +3753,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </select>
               </div>
 
+              {mintScope === 'book' && (
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Target PDF Book *
+                  </label>
+                  <select
+                    value={mintBookId}
+                    onChange={(e) => setMintBookId(e.target.value as BookId)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                  >
+                    <option value={BOOK_ITEM_ID}>
+                      Book 01: Hardware Repair (308 P)
+                    </option>
+                    <option value={SOFTWARE_BOOK_ITEM_ID}>
+                      Book 02: Software & iOS (26 P)
+                    </option>
+                  </select>
+                </div>
+              )}
+
               {mintScope === 'course' && (
                 <div className="sm:col-span-3">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -3638,7 +3810,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div
                 className={
-                  mintScope === 'course' ? 'sm:col-span-12' : 'sm:col-span-3'
+                  mintScope === 'course' || mintScope === 'book'
+                    ? 'sm:col-span-12'
+                    : 'sm:col-span-3'
                 }
               >
                 <button
@@ -3714,7 +3888,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {token.label}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs uppercase text-blue-700">
-                          {token.accessScope}
+                          <span>{token.accessScope}</span>
+                          {token.accessScope === 'book' && (
+                            <span className="block text-[10px] text-slate-500 normal-case">
+                              {token.courseId === SOFTWARE_BOOK_ITEM_ID
+                                ? 'Software Book (26 P)'
+                                : 'Hardware Book (308 P)'}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700">
                           {token.viewCount} / {token.maxViews}
@@ -3840,40 +4021,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Book Selling Price (BDT ৳)
+                  Book Selling Price (BDT ৳) *
                 </label>
                 <input
                   type="number"
                   required
-                  min={50}
-                  max={50000}
-                  value={formSettings.priceBdt}
-                  onChange={(e) =>
-                    setFormSettings({
-                      ...formSettings,
-                      priceBdt: Number(e.target.value),
-                    })
-                  }
+                  min={SCHEMA_LIMITS.priceBdt.min}
+                  max={SCHEMA_LIMITS.priceBdt.max}
+                  value={priceBdtInput}
+                  onChange={(e) => setPriceBdtInput(e.target.value)}
+                  placeholder="e.g. 499"
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
                 />
+                <span className="block text-[11px] text-slate-500 mt-1">
+                  Published live price: ৳{settings.priceBdt.toLocaleString()} (৳1 – ৳50,000)
+                </span>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Book Regular Price (BDT ৳)
+                  Book Regular Price (BDT ৳ — 0 to hide)
                 </label>
                 <input
                   type="number"
-                  required
-                  min={50}
-                  max={100000}
-                  value={formSettings.regularPriceBdt}
-                  onChange={(e) =>
-                    setFormSettings({
-                      ...formSettings,
-                      regularPriceBdt: Number(e.target.value),
-                    })
-                  }
+                  min={SCHEMA_LIMITS.regularPriceBdt.min}
+                  max={SCHEMA_LIMITS.regularPriceBdt.max}
+                  value={regularPriceBdtInput}
+                  onChange={(e) => setRegularPriceBdtInput(e.target.value)}
+                  placeholder="e.g. 950 or 0"
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
                 />
               </div>
@@ -4027,6 +4202,156 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Save & Publish Settings</span>
+              </button>
+            </div>
+          </form>
+
+          {/* Book 02: Software Repair PDF Book Pricing & Catalog */}
+          <form
+            onSubmit={handleSaveSoftwareSettings}
+            className="bg-white border border-emerald-200 rounded-lg p-6 space-y-6"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-mono uppercase text-emerald-700 font-semibold mb-1">
+                  Book 02 · Mobile Software & iPhone iOS PDF
+                </p>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Software Repair PDF Book Price & Catalog (8 Levels · 80 Topics)
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  নতুন তৈরি হওয়া ৮ অধ্যায়ের মোবাইল সফটওয়্যার ও iPhone iOS PDF বইটির
+                  বিক্রয়মূল্য, শিরোনাম ও অনলাইন বিক্রয় এখান থেকে নিয়ন্ত্রণ করুন।
+                </p>
+              </div>
+              <a
+                href={SOFTWARE_PDF_ASSET_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold rounded-md shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download / Open Software PDF</span>
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Software Book Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={160}
+                  value={swFormSettings.bookTitle}
+                  onChange={(e) =>
+                    setSwFormSettings({
+                      ...swFormSettings,
+                      bookTitle: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Software Book Subtitle / Description
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={320}
+                  value={swFormSettings.bookSubtitle}
+                  onChange={(e) =>
+                    setSwFormSettings({
+                      ...swFormSettings,
+                      bookSubtitle: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Software Book Selling Price (BDT ৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={SCHEMA_LIMITS.priceBdt.min}
+                  max={SCHEMA_LIMITS.priceBdt.max}
+                  value={swPriceInput}
+                  onChange={(e) => setSwPriceInput(e.target.value)}
+                  placeholder="e.g. 499"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+                <span className="block text-[11px] text-slate-500 mt-1">
+                  Published live price: ৳{softwareSettings.priceBdt.toLocaleString()}
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Software Book Regular Price (BDT ৳ — 0 to hide)
+                </label>
+                <input
+                  type="number"
+                  min={SCHEMA_LIMITS.regularPriceBdt.min}
+                  max={SCHEMA_LIMITS.regularPriceBdt.max}
+                  value={swRegularPriceInput}
+                  onChange={(e) => setSwRegularPriceInput(e.target.value)}
+                  placeholder="e.g. 950 or 0"
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex items-center gap-2.5 pt-1">
+                <input
+                  id="sw-store-available"
+                  type="checkbox"
+                  checked={swFormSettings.isAvailable}
+                  onChange={(e) =>
+                    setSwFormSettings({
+                      ...swFormSettings,
+                      isAvailable: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 accent-[#062E2B]"
+                />
+                <label
+                  htmlFor="sw-store-available"
+                  className="text-sm font-medium text-slate-800"
+                >
+                  Accept online orders for Software Repair PDF Book
+                </label>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200">
+              {swSettingsSavedMsg ? (
+                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+                  <ShieldCheck className="w-4 h-4" />
+                  {swSettingsSavedMsg}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-500 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
+                  All 8 Levels (80 Topics) · 26 Pages PDF synced online
+                </span>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingSwSettings}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#062E2B] hover:bg-[#0A4742] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                {savingSwSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Save Software Book Settings</span>
               </button>
             </div>
           </form>

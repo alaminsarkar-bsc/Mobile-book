@@ -1,13 +1,24 @@
 import React, { useState } from 'react';
-import { BookOpen, Lock } from 'lucide-react';
-import { BOOK_CHAPTERS, type ChapterItem } from '../types/bookStore';
+import { BookOpen, Cpu, Lock, Smartphone } from 'lucide-react';
+import {
+  BOOK_CHAPTERS,
+  BOOK_ITEM_ID,
+  FREE_SAMPLE_END_PAGE,
+  SOFTWARE_BOOK_CHAPTERS,
+  SOFTWARE_BOOK_ITEM_ID,
+  type BookId,
+  type ChapterItem,
+  type SoftwareChapterItem,
+} from '../types/bookStore';
 
 interface ChapterSyllabusProps {
-  onOpenSampleAtPage: (page: number) => void;
-  onOpenTokenReader: () => void;
+  selectedBookId: BookId;
+  onSelectBook: (bookId: BookId) => void;
+  onOpenSampleAtPage: (page: number, bookId: BookId) => void;
+  onOpenTokenReader: (bookId: BookId) => void;
 }
 
-const CATEGORIES: Array<'All' | ChapterItem['category']> = [
+const HARDWARE_CATEGORIES: Array<'All' | ChapterItem['category']> = [
   'All',
   'Foundation',
   'Power & Diagnostics',
@@ -17,122 +28,288 @@ const CATEGORIES: Array<'All' | ChapterItem['category']> = [
   'Schematic Reference',
 ];
 
+const SOFTWARE_CATEGORIES: Array<'All' | SoftwareChapterItem['category']> = [
+  'All',
+  'Basic',
+  'Intermediate',
+  'Advanced',
+  'Professional',
+];
+
 export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
+  selectedBookId,
+  onSelectBook,
   onOpenSampleAtPage,
   onOpenTokenReader,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<
-    'All' | ChapterItem['category']
+  const [hwCategory, setHwCategory] = useState<'All' | ChapterItem['category']>(
+    'All'
+  );
+  const [swCategory, setSwCategory] = useState<
+    'All' | SoftwareChapterItem['category']
   >('All');
 
-  const filteredChapters =
-    selectedCategory === 'All'
+  const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
+
+  const filteredHardware =
+    hwCategory === 'All'
       ? BOOK_CHAPTERS
-      : BOOK_CHAPTERS.filter((ch) => ch.category === selectedCategory);
+      : BOOK_CHAPTERS.filter((ch) => ch.category === hwCategory);
+
+  const filteredSoftware =
+    swCategory === 'All'
+      ? SOFTWARE_BOOK_CHAPTERS
+      : SOFTWARE_BOOK_CHAPTERS.filter((ch) => ch.category === swCategory);
 
   return (
-    <section id="syllabus" className="bg-slate-50 py-14 lg:py-16 border-b border-slate-200">
+    <section
+      id="syllabus"
+      className="bg-slate-50 py-14 lg:py-16 border-b border-slate-200"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
+            <p
+              className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold mb-2 ${
+                isSoftware ? 'text-emerald-700' : 'text-blue-700'
+              }`}
+            >
               Complete Curriculum
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-              All 18 Chapters Included in the Book
+              {isSoftware
+                ? 'All 8 Levels (80 Lessons) Included in the Software Book'
+                : 'All 18 Chapters Included in the Hardware Book'}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5">
-              বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।
+              {isSoftware
+                ? 'Basic থেকে Professional—ADB, Fastboot, Flashing, Brand Wise Tools, EDL/Preloader ও iPhone iOS-এর পূর্ণাঙ্গ ৮ অধ্যায়।'
+                : 'বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।'}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onOpenSampleAtPage(3)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0 self-start md:self-auto"
-          >
-            <BookOpen className="w-4 h-4 text-blue-700" />
-            Preview Book Index (Page 3–6)
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            <div className="inline-flex rounded-md border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => onSelectBook(BOOK_ITEM_ID)}
+                className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                  !isSoftware
+                    ? 'bg-[#0B1F4D] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>Hardware (18 CH)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectBook(SOFTWARE_BOOK_ITEM_ID)}
+                className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                  isSoftware
+                    ? 'bg-[#062E2B] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span>Software (8 Levels)</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenSampleAtPage(3, selectedBookId)}
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <BookOpen
+                className={`w-4 h-4 ${
+                  isSoftware ? 'text-emerald-700' : 'text-blue-700'
+                }`}
+              />
+              <span>Preview Book Index (Page 3–{FREE_SAMPLE_END_PAGE})</span>
+            </button>
+          </div>
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
-          {CATEGORIES.map((category) => {
-            const active = selectedCategory === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setSelectedCategory(category)}
-                className={`min-h-[40px] whitespace-nowrap shrink-0 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
-                }`}
-              >
-                {category}
-              </button>
-            );
-          })}
-        </div>
+        {isSoftware ? (
+          <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
+            {SOFTWARE_CATEGORIES.map((category) => {
+              const active = swCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setSwCategory(category)}
+                  className={`min-h-[40px] whitespace-nowrap shrink-0 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#062E2B] text-white border-[#062E2B]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
+            {HARDWARE_CATEGORIES.map((category) => {
+              const active = hwCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setHwCategory(category)}
+                  className={`min-h-[40px] whitespace-nowrap shrink-0 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* Clean 3-Column Chapter Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredChapters.map((chapter) => {
-            const isFreePreview = chapter.startPage <= 6;
-            return (
-              <div
-                key={chapter.number}
-                className="bg-white border border-slate-200 rounded-md p-5 flex flex-col justify-between hover:border-slate-300 transition-colors"
-              >
-                <div>
-                  <div className="flex items-center justify-between text-xs font-mono text-slate-500 mb-2.5">
-                    <span className="font-semibold text-blue-700 uppercase">
-                      {chapter.category}
-                    </span>
-                    <span className="tabular-nums">Page {chapter.startPage}</span>
+        {/* Syllabus Cards Grid */}
+        {isSoftware ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {filteredSoftware.map((chapter) => {
+              const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;
+              return (
+                <div
+                  key={chapter.number}
+                  className="bg-white border border-slate-200 rounded-md p-5 sm:p-6 flex flex-col justify-between hover:border-slate-300 transition-colors"
+                >
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-mono text-slate-500 mb-2.5">
+                      <span className="font-semibold text-emerald-700 uppercase">
+                        {chapter.category} Level · {chapter.lessonsList.length}{' '}
+                        Lessons
+                      </span>
+                      <span className="tabular-nums">Page {chapter.startPage}</span>
+                    </div>
+
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug mb-1">
+                      {chapter.titleBn}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-500 mb-3">
+                      {chapter.titleEn}
+                    </p>
+                    <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                      {chapter.topics}
+                    </p>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded p-3">
+                      <span className="block text-[10px] font-mono uppercase text-slate-500 font-semibold mb-2">
+                        Covered Topics in Level {chapter.number}
+                      </span>
+                      <ol className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-700">
+                        {chapter.lessonsList.map((topic, idx) => (
+                          <li key={topic} className="truncate">
+                            <span className="font-mono text-slate-400 mr-1 tabular-nums">
+                              {String(idx + 1).padStart(2, '0')}.
+                            </span>
+                            {topic}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
                   </div>
 
-                  <h3 className="text-base font-bold text-slate-900 leading-snug mb-1">
-                    {chapter.titleBn}
-                  </h3>
-                  <p className="text-xs font-medium text-slate-500 mb-3">
-                    {chapter.titleEn}
-                  </p>
-                  <p className="text-sm text-slate-600 leading-relaxed">
-                    {chapter.topics}
-                  </p>
+                  <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      LEVEL {chapter.number}
+                    </span>
+                    {isFreePreview ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSampleAtPage(chapter.startPage, SOFTWARE_BOOK_ITEM_ID)
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Free Sample Start (Page {chapter.startPage}–
+                        {FREE_SAMPLE_END_PAGE})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTokenReader(SOFTWARE_BOOK_ITEM_ID)}
+                        className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-emerald-700 cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Unlock with Token
+                      </button>
+                    )}
+                  </div>
                 </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredHardware.map((chapter) => {
+              const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;
+              return (
+                <div
+                  key={chapter.number}
+                  className="bg-white border border-slate-200 rounded-md p-5 flex flex-col justify-between hover:border-slate-300 transition-colors"
+                >
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-mono text-slate-500 mb-2.5">
+                      <span className="font-semibold text-blue-700 uppercase">
+                        {chapter.category}
+                      </span>
+                      <span className="tabular-nums">Page {chapter.startPage}</span>
+                    </div>
 
-                <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="font-mono text-slate-500 tabular-nums">
-                    CH {chapter.number}
-                  </span>
-                  {isFreePreview ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenSampleAtPage(chapter.startPage)}
-                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      Free Sample Start
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onOpenTokenReader}
-                      className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-blue-700 cursor-pointer"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      Unlock with Token
-                    </button>
-                  )}
+                    <h3 className="text-base font-bold text-slate-900 leading-snug mb-1">
+                      {chapter.titleBn}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-500 mb-3">
+                      {chapter.titleEn}
+                    </p>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      {chapter.topics}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      CH {chapter.number}
+                    </span>
+                    {isFreePreview ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSampleAtPage(chapter.startPage, BOOK_ITEM_ID)
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Free Sample Start
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTokenReader(BOOK_ITEM_ID)}
+                        className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-blue-700 cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Unlock with Token
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </section>
   );

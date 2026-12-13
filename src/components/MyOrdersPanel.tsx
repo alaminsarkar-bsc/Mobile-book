@@ -16,7 +16,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { buildRefundApplicationUrl } from '../services/storeService';
-import type { OrderRecord, RefundRequestRecord } from '../types/bookStore';
+import {
+  SOFTWARE_BOOK_ITEM_ID,
+  SOFTWARE_TOTAL_BOOK_PAGES,
+  TOTAL_BOOK_PAGES,
+  type OrderRecord,
+  type RefundRequestRecord,
+} from '../types/bookStore';
 
 interface MyOrdersPanelProps {
   user: User | null;
@@ -334,10 +340,18 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                         onClick={() =>
                           onOpenReaderWithToken(order.accessTokenCode)
                         }
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                        className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0 ${
+                          order.itemId === SOFTWARE_BOOK_ITEM_ID
+                            ? 'bg-[#062E2B] hover:bg-[#0A4742]'
+                            : 'bg-[#0B1F4D] hover:bg-[#132F73]'
+                        }`}
                       >
                         <BookOpen className="w-4 h-4" />
-                        <span>Open Full Book (308 Pages)</span>
+                        <span>
+                          {order.itemId === SOFTWARE_BOOK_ITEM_ID
+                            ? `Open Software Book (${SOFTWARE_TOTAL_BOOK_PAGES} Pages)`
+                            : `Open Full Book (${TOTAL_BOOK_PAGES} Pages)`}
+                        </span>
                       </button>
                     )}
                   </div>

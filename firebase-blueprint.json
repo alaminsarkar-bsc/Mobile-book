@@ -370,7 +370,7 @@
   "firestore": {
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Publicly readable book pricing and payment configuration (singleton 'main')."
+      "description": "Publicly readable book pricing and payment configuration ('main' for Hardware Book & merchant accounts, 'software_book' for Mobile Software Repair Book)."
     },
     "/wallets/{uid}": {
       "schema": { "$ref": "#/entities/Wallet" },

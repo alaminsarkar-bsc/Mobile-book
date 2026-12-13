@@ -53,8 +53,8 @@ service cloud.firestore {
       ]) &&
       data.bookTitle is string && data.bookTitle.size() >= 3 && data.bookTitle.size() <= 160 &&
       data.bookSubtitle is string && data.bookSubtitle.size() >= 3 && data.bookSubtitle.size() <= 320 &&
-      data.priceBdt is number && data.priceBdt >= 50 && data.priceBdt <= 50000 &&
-      data.regularPriceBdt is number && data.regularPriceBdt >= 50 && data.regularPriceBdt <= 100000 &&
+      data.priceBdt is number && data.priceBdt >= 1 && data.priceBdt <= 50000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 100000 &&
       data.bkashNumber is string && data.bkashNumber.size() <= 30 &&
       data.nagadNumber is string && data.nagadNumber.size() <= 30 &&
       data.rocketNumber is string && data.rocketNumber.size() <= 30 &&
@@ -109,7 +109,7 @@ service cloud.firestore {
       data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank', 'wallet'] &&
       data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
       data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
-      data.amountBdt is number && data.amountBdt >= 50 && data.amountBdt <= 100000 &&
+      data.amountBdt is number && data.amountBdt >= 1 && data.amountBdt <= 100000 &&
       data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected', 'service_failed'] &&
       data.accessTokenCode is string && data.accessTokenCode.size() <= 40 &&
       data.adminNote is string && data.adminNote.size() <= 300 &&
@@ -119,8 +119,14 @@ service cloud.firestore {
 
     function matchesCatalogPrice(data) {
       return (data.orderCategory == 'book' && (
-          (!exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == 490) ||
-          (exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/main).data.priceBdt)
+          ('itemId' in data && data.itemId == 'software-repair-book' && (
+            (!exists(/databases/$(database)/documents/storeSettings/software_book) && data.amountBdt == 499) ||
+            (exists(/databases/$(database)/documents/storeSettings/software_book) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/software_book).data.priceBdt)
+          )) ||
+          ((!('itemId' in data) || data.itemId != 'software-repair-book') && (
+            (!exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == 499) ||
+            (exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/main).data.priceBdt)
+          ))
         )) ||
         (data.orderCategory == 'course' &&
           exists(/databases/$(database)/documents/courses/$(data.itemId)) &&
@@ -344,11 +350,11 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
-    // Store settings singleton ('main')
+    // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book)
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if false;
-      allow create, update: if isValidId(settingId) && settingId == 'main' &&
+      allow create, update: if isValidId(settingId) && settingId in ['main', 'software_book'] &&
         isValidStoreSettings(incoming()) &&
         incoming().updatedAt == request.time &&
         isAdmin();

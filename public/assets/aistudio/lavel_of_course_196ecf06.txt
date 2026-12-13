@@ -1,0 +1,104 @@
+LEVEL 01 — Software Fundamentals
+Basic
+
+- Mobile Software কী?
+- Hardware vs Software
+- Android Operating System
+- Android Version ও Security Patch
+- Bootloader কী?
+- Recovery Mode
+- Fastboot Mode
+- Download Mode
+- EDL Mode
+- ADB কী?
+  
+  LEVEL 02 — Mobile Diagnostic
+  Basic
+- Phone Information Check
+- Model Number ও Build Number
+- IMEI ও Baseband Information
+- Android Boot Process
+- Bootloop সমস্যা
+- Stuck on Logo
+- System Crash
+- Safe Mode
+- Recovery Diagnosis
+  
+  LEVEL 03 — ADB & Fastboot
+  Intermediate
+- ADB Installation
+- USB Debugging
+- ADB Devices
+- ADB Reboot
+- ADB Shell
+- Fastboot Devices
+- Bootloader Status
+- Fastboot Commands
+- Driver Installation
+  
+  LEVEL 04 — Firmware & Flashing
+  Intermediate
+- Firmware কী?
+- Stock ROM ও Custom ROM
+- Firmware Download
+- Firmware Extraction
+- Scatter File
+- XML Firmware
+- OFP Firmware
+- PAC Firmware
+- AP, BL, CP, CSC
+- Flashing Procedure
+- Firmware Compatibility
+  
+  LEVEL 05 — Brand Wise Software
+  Intermediate
+- Samsung Software
+- Xiaomi / Redmi / POCO
+- OPPO
+- Vivo
+- Realme
+- Infinix
+- Tecno
+- Itel
+- OnePlus
+- Motorola
+  
+  LEVEL 06 — Professional Tools
+  Advanced
+- SP Flash Tool
+- Odin
+- Mi Flash Tool
+- QFIL
+- QPST
+- MSM Download Tool
+- Research Download Tool
+- UnlockTool
+- UMT
+- Pandora
+- Chimera
+  
+  LEVEL 07 — Advanced Software Repair
+  Advanced
+- Boot Repair
+- Recovery Repair
+- Partition Understanding
+- GPT ও Partition Table
+- Qualcomm EDL
+- MediaTek Preloader
+- FRP Troubleshooting
+- OTA Update Failure
+- Baseband Troubleshooting
+- Software Dead Boot Diagnosis
+  
+  LEVEL 08 — iPhone Software
+  Professional
+- iOS Introduction
+- iOS Version & Build
+- Recovery Mode
+- DFU Mode
+- iTunes / Apple Devices
+- 3uTools
+- IPSW Firmware
+- Update & Restore
+- Error Diagnosis
+- Activation & Apple Account Troubleshooting

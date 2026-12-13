@@ -1,63 +1,208 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Check, KeyRound, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Cpu,
+  KeyRound,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react';
 import { BookCoverArt } from './BookCoverArt';
-import type { StoreSettings } from '../types/bookStore';
+import {
+  BOOK_ITEM_ID,
+  FREE_SAMPLE_END_PAGE,
+  SOFTWARE_BOOK_ITEM_ID,
+  SOFTWARE_TOTAL_BOOK_PAGES,
+  TOTAL_BOOK_PAGES,
+  type BookId,
+  type StoreSettings,
+} from '../types/bookStore';
 
 interface StorefrontHeroProps {
-  settings: StoreSettings;
-  onBuyClick: () => void;
-  onOpenSample: () => void;
-  onOpenTokenReader: () => void;
+  selectedBookId: BookId;
+  onSelectBook: (bookId: BookId) => void;
+  hardwareSettings: StoreSettings;
+  softwareSettings: StoreSettings;
+  onBuyClick: (bookId: BookId) => void;
+  onOpenSample: (bookId: BookId) => void;
+  onOpenTokenReader: (bookId: BookId) => void;
 }
 
 export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
-  settings,
+  selectedBookId,
+  onSelectBook,
+  hardwareSettings,
+  softwareSettings,
   onBuyClick,
   onOpenSample,
   onOpenTokenReader,
 }) => {
+  const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
+  const activeSettings = isSoftware ? softwareSettings : hardwareSettings;
+
   const discountPercent =
-    settings.regularPriceBdt > settings.priceBdt
+    activeSettings.regularPriceBdt > activeSettings.priceBdt
       ? Math.round(
-          ((settings.regularPriceBdt - settings.priceBdt) /
-            settings.regularPriceBdt) *
+          ((activeSettings.regularPriceBdt - activeSettings.priceBdt) /
+            activeSettings.regularPriceBdt) *
             100
         )
       : 0;
 
+  const totalPages = isSoftware ? SOFTWARE_TOTAL_BOOK_PAGES : TOTAL_BOOK_PAGES;
+
+  const features = isSoftware
+    ? [
+        'All 8 Levels · 80 Step-by-Step Bangla+English Lessons',
+        'ADB, Fastboot, EDL, Preloader & Partition Table Guide',
+        '10+ Brands & UnlockTool / UMT / Pandora / Chimera Tools',
+        'Complete iPhone iOS Recovery, DFU, 3uTools & Error Fix',
+      ]
+    : [
+        'DC Power Supply & 6-Port Ampere Charts',
+        'PMIC, Charging, Display, RF & CPU Repair',
+        'BGA Reballing & Water Damage Recovery',
+        'Interactive Chapter-Indexed PDF Reader',
+      ];
+
   return (
     <section id="hero" className="bg-white border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14">
+        {/* Clean Dual-Book Selector Bar */}
+        <div className="mb-8 lg:mb-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onSelectBook(BOOK_ITEM_ID)}
+            className={`text-left p-4 rounded-md border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+              !isSoftware
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <Cpu
+                className={`w-5 h-5 mt-0.5 shrink-0 ${
+                  !isSoftware ? 'text-blue-300' : 'text-blue-700'
+                }`}
+              />
+              <div className="min-w-0">
+                <span
+                  className={`block text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                    !isSoftware ? 'text-blue-200' : 'text-blue-700'
+                  }`}
+                >
+                  Book 01 · Hardware & Schematic
+                </span>
+                <span className="block text-sm font-bold truncate mt-0.5">
+                  {hardwareSettings.bookTitle}
+                </span>
+                <span
+                  className={`block text-xs mt-0.5 tabular-nums ${
+                    !isSoftware ? 'text-blue-100/80' : 'text-slate-500'
+                  }`}
+                >
+                  18 Chapters · {TOTAL_BOOK_PAGES} Pages
+                </span>
+              </div>
+            </div>
+            <span
+              className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
+                !isSoftware ? 'text-white' : 'text-slate-900'
+              }`}
+            >
+              ৳{hardwareSettings.priceBdt}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectBook(SOFTWARE_BOOK_ITEM_ID)}
+            className={`text-left p-4 rounded-md border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+              isSoftware
+                ? 'bg-[#062E2B] text-white border-[#062E2B]'
+                : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <Smartphone
+                className={`w-5 h-5 mt-0.5 shrink-0 ${
+                  isSoftware ? 'text-emerald-300' : 'text-emerald-700'
+                }`}
+              />
+              <div className="min-w-0">
+                <span
+                  className={`block text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                    isSoftware ? 'text-emerald-200' : 'text-emerald-700'
+                  }`}
+                >
+                  Book 02 · New · Software & iPhone iOS
+                </span>
+                <span className="block text-sm font-bold truncate mt-0.5">
+                  {softwareSettings.bookTitle}
+                </span>
+                <span
+                  className={`block text-xs mt-0.5 tabular-nums ${
+                    isSoftware ? 'text-emerald-100/80' : 'text-slate-500'
+                  }`}
+                >
+                  8 Levels (80 Lessons) · {SOFTWARE_TOTAL_BOOK_PAGES} Pages
+                </span>
+              </div>
+            </div>
+            <span
+              className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
+                isSoftware ? 'text-white' : 'text-slate-900'
+              }`}
+            >
+              ৳{softwareSettings.priceBdt}
+            </span>
+          </button>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Authentic Manual Cover & Sample Trigger */}
           <div className="lg:col-span-5 flex flex-col items-center">
-            <BookCoverArt title={settings.bookTitle} />
+            <BookCoverArt
+              title={activeSettings.bookTitle}
+              variant={isSoftware ? 'software' : 'hardware'}
+            />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs font-mono text-slate-600 text-center">
               <button
                 type="button"
-                onClick={onOpenSample}
-                className="min-h-[40px] inline-flex items-center gap-1.5 font-medium text-blue-700 hover:text-blue-800 underline underline-offset-4 cursor-pointer"
+                onClick={() => onOpenSample(selectedBookId)}
+                className={`min-h-[40px] inline-flex items-center gap-1.5 font-medium underline underline-offset-4 cursor-pointer ${
+                  isSoftware
+                    ? 'text-emerald-700 hover:text-emerald-800'
+                    : 'text-blue-700 hover:text-blue-800'
+                }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Read Free Sample (Pages 1–6)
+                Read Free Sample (Pages 1–{FREE_SAMPLE_END_PAGE})
               </button>
               <span className="hidden sm:inline text-slate-300">|</span>
-              <span>308 Pages · Instant Token</span>
+              <span className="tabular-nums">{totalPages} Pages · Instant Token</span>
             </div>
           </div>
 
           {/* Right Column: Contiguous Purchase Module */}
           <div className="lg:col-span-7">
-            <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-3">
-              Technical Training Edition · 2026 · বাংলা ও English
+            <p
+              className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold mb-3 ${
+                isSoftware ? 'text-emerald-700' : 'text-blue-700'
+              }`}
+            >
+              {isSoftware
+                ? 'Software & iOS Edition · 2026 · Basic to Professional'
+                : 'Technical Training Edition · 2026 · বাংলা ও English'}
             </p>
 
             <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-slate-900 tracking-tight leading-[1.14] mb-4">
-              {settings.bookTitle}
+              {activeSettings.bookTitle}
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed mb-6">
-              {settings.bookSubtitle}
+              {activeSettings.bookSubtitle}
             </p>
 
             {/* Author & Edition Specifications */}
@@ -69,7 +214,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 <span className="font-semibold text-slate-900 block">
                   MD Al Amin Sarkar
                 </span>
-                <span className="block text-[11px] text-blue-700 font-medium">
+                <span
+                  className={`block text-[11px] font-medium ${
+                    isSoftware ? 'text-emerald-700' : 'text-blue-700'
+                  }`}
+                >
                   Senior Trainer · 15+ Yrs Exp.
                 </span>
               </div>
@@ -78,7 +227,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   Curriculum
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  18 Chapters
+                  {isSoftware ? '8 Levels · 80 Topics' : '18 Chapters'}
                 </span>
               </div>
               <div>
@@ -86,7 +235,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   Length
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  308 Pages
+                  {totalPages} Pages
                 </span>
               </div>
               <div>
@@ -108,11 +257,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   </span>
                   <div className="flex items-baseline gap-3">
                     <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-mono tabular-nums">
-                      ৳{settings.priceBdt}
+                      ৳{activeSettings.priceBdt}
                     </span>
-                    {settings.regularPriceBdt > settings.priceBdt && (
+                    {activeSettings.regularPriceBdt > activeSettings.priceBdt && (
                       <span className="text-base text-slate-400 line-through font-mono tabular-nums">
-                        ৳{settings.regularPriceBdt}
+                        ৳{activeSettings.regularPriceBdt}
                       </span>
                     )}
                     {discountPercent > 0 && (
@@ -132,34 +281,28 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               </div>
 
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-slate-700 mb-6">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>DC Power Supply & 6-Port Ampere Charts</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>PMIC, Charging, Display, RF & CPU Repair</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>BGA Reballing & Water Damage Recovery</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Interactive Chapter-Indexed PDF Reader</span>
-                </li>
+                {features.map((feat) => (
+                  <li key={feat} className="flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
               </ul>
 
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
-                  disabled={!settings.isAvailable}
-                  onClick={onBuyClick}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer"
+                  disabled={!activeSettings.isAvailable}
+                  onClick={() => onBuyClick(selectedBookId)}
+                  className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer ${
+                    isSoftware
+                      ? 'bg-[#062E2B] hover:bg-[#0A4742]'
+                      : 'bg-[#0B1F4D] hover:bg-[#132F73]'
+                  }`}
                 >
                   <span>
-                    {settings.isAvailable
-                      ? `Buy Full Book — ৳${settings.priceBdt}`
+                    {activeSettings.isAvailable
+                      ? `Buy ${isSoftware ? 'Software Book' : 'Hardware Book'} — ৳${activeSettings.priceBdt}`
                       : 'Sales Temporarily Paused'}
                   </span>
                   <ArrowRight className="w-4 h-4" />
@@ -167,24 +310,42 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 
                 <button
                   type="button"
-                  onClick={onOpenTokenReader}
+                  onClick={() => onOpenTokenReader(selectedBookId)}
                   className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
                 >
-                  <KeyRound className="w-4 h-4 text-blue-700" />
+                  <KeyRound
+                    className={`w-4 h-4 ${
+                      isSoftware ? 'text-emerald-700' : 'text-blue-700'
+                    }`}
+                  />
                   <span>I Have a Token</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>
-                Token-protected online reader with 18-chapter instant jump
-                navigation. Need support? WhatsApp{' '}
-                <span className="font-mono font-medium text-slate-700">
-                  {settings.whatsappNumber || 'configured in store'}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Token-protected online reader with instant chapter jump navigation.
+                  WhatsApp{' '}
+                  <span className="font-mono font-medium text-slate-700">
+                    {hardwareSettings.whatsappNumber || 'configured in store'}
+                  </span>
                 </span>
-              </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectBook(isSoftware ? BOOK_ITEM_ID : SOFTWARE_BOOK_ITEM_ID)
+                }
+                className="font-semibold text-blue-700 hover:underline cursor-pointer"
+              >
+                {isSoftware
+                  ? `Switch to Book 01: Hardware (৳${hardwareSettings.priceBdt})`
+                  : `View Book 02: Software & iPhone PDF (৳${softwareSettings.priceBdt})`}
+              </button>
             </div>
           </div>
         </div>
