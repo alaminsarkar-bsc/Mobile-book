@@ -9,6 +9,8 @@ export const TOTAL_BOOK_PAGES = 308;
 export const FREE_SAMPLE_END_PAGE = 6;
 export const BOOK_ITEM_ID = 'main-hardware-book';
 export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
+export const TRAINING_TOTAL_FEE_BDT = 20000;
+export const TRAINING_SEAT_BOOKING_FEE_BDT = 2000;
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
 export type OrderCategory = 'book' | 'course' | 'remote' | 'wallet';
@@ -24,6 +26,17 @@ export type RefundStatus = 'pending' | 'approved' | 'rejected';
 export type TokenStatus = 'active' | 'revoked';
 export type AccessScope = 'book' | 'course' | 'bundle';
 export type RemotePlatform = 'android' | 'iphone';
+export type TrainingExperienceLevel =
+  | 'beginner'
+  | 'basic_software'
+  | 'working_technician';
+export type TrainingShift = 'morning' | 'afternoon' | 'full_day';
+export type TrainingStatus = 'pending' | 'approved' | 'completed' | 'rejected';
+export type TrainingPaymentStatus =
+  | 'pending_verification'
+  | 'verified'
+  | 'refunded';
+export type ChatSenderRole = 'student' | 'admin';
 
 export interface CheckoutItem {
   category: Exclude<OrderCategory, 'wallet'>;
@@ -162,6 +175,52 @@ export interface RefundRequestRecord {
   updatedAt?: Timestamp;
 }
 
+export interface TrainingApplicationRecord {
+  id: string;
+  applicantUid: string;
+  applicantName: string;
+  applicantEmail: string;
+  applicantPhone: string;
+  districtAddress: string;
+  experienceLevel: TrainingExperienceLevel;
+  preferredShift: TrainingShift;
+  motivationNote: string;
+  bookingFeeBdt: number;
+  paymentMethod: PaymentMethod;
+  senderNumber: string;
+  transactionId: string;
+  paymentStatus: TrainingPaymentStatus;
+  status: TrainingStatus;
+  seatConfirmationId: string;
+  adminNote: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SupportThreadRecord {
+  id: string;
+  userUid: string;
+  userName: string;
+  userEmail: string;
+  topic: string;
+  lastMessage: string;
+  lastSenderRole: ChatSenderRole;
+  unreadByAdmin: boolean;
+  unreadByUser: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface SupportMessageRecord {
+  id: string;
+  threadUid: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: ChatSenderRole;
+  text: string;
+  createdAt?: Timestamp;
+}
+
 // Synchronized verbatim with firebase-blueprint.json bounds & patterns
 export const SCHEMA_LIMITS = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
@@ -203,6 +262,12 @@ export const SCHEMA_LIMITS = {
   serviceImageUrl: { max: 150000 },
   refundAccountDetails: { min: 4, max: 160 },
   refundReason: { min: 5, max: 400 },
+  districtAddress: { min: 2, max: 160 },
+  trainingMotivation: { max: 350 },
+  seatConfirmationId: { max: 32 },
+  chatTopic: { max: 80 },
+  chatLastMessage: { max: 300 },
+  chatMessageText: { min: 1, max: 1000 },
 } as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {

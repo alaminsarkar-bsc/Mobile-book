@@ -267,6 +267,78 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: TrainingApplication
+    function isValidTrainingApplication(data) {
+      return data.keys().hasAll([
+        'applicantUid', 'applicantName', 'applicantEmail', 'applicantPhone',
+        'districtAddress', 'experienceLevel', 'preferredShift', 'motivationNote',
+        'bookingFeeBdt', 'paymentMethod', 'senderNumber', 'transactionId',
+        'paymentStatus', 'status', 'seatConfirmationId', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'applicantUid', 'applicantName', 'applicantEmail', 'applicantPhone',
+        'districtAddress', 'experienceLevel', 'preferredShift', 'motivationNote',
+        'bookingFeeBdt', 'paymentMethod', 'senderNumber', 'transactionId',
+        'paymentStatus', 'status', 'seatConfirmationId', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.applicantUid) &&
+      data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100 &&
+      data.applicantEmail is string && data.applicantEmail.size() >= 5 && data.applicantEmail.size() <= 150 &&
+      data.applicantPhone is string && data.applicantPhone.size() >= 6 && data.applicantPhone.size() <= 25 &&
+      data.districtAddress is string && data.districtAddress.size() >= 2 && data.districtAddress.size() <= 160 &&
+      data.experienceLevel in ['beginner', 'basic_software', 'working_technician'] &&
+      data.preferredShift in ['morning', 'afternoon', 'full_day'] &&
+      data.motivationNote is string && data.motivationNote.size() <= 350 &&
+      data.bookingFeeBdt is number && data.bookingFeeBdt == 2000 &&
+      data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank', 'wallet'] &&
+      data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
+      data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
+      data.paymentStatus in ['pending_verification', 'verified', 'refunded'] &&
+      data.status in ['pending', 'approved', 'completed', 'rejected'] &&
+      data.seatConfirmationId is string && data.seatConfirmationId.size() <= 32 &&
+      data.adminNote is string && data.adminNote.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: SupportThread
+    function isValidSupportThread(data) {
+      return data.keys().hasAll([
+        'userUid', 'userName', 'userEmail', 'topic', 'lastMessage',
+        'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userUid', 'userName', 'userEmail', 'topic', 'lastMessage',
+        'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userUid) &&
+      data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 100 &&
+      data.userEmail is string && data.userEmail.size() >= 5 && data.userEmail.size() <= 150 &&
+      data.topic is string && data.topic.size() <= 80 &&
+      data.lastMessage is string && data.lastMessage.size() <= 300 &&
+      data.lastSenderRole in ['student', 'admin'] &&
+      data.unreadByAdmin is bool &&
+      data.unreadByUser is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: SupportMessage
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll([
+        'threadUid', 'senderUid', 'senderName', 'senderRole', 'text', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'threadUid', 'senderUid', 'senderName', 'senderRole', 'text', 'createdAt'
+      ]) &&
+      isValidId(data.threadUid) &&
+      isValidId(data.senderUid) &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+      data.senderRole in ['student', 'admin'] &&
+      data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+      data.createdAt is timestamp;
+    }
+
     // Store settings singleton ('main')
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -543,6 +615,103 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
       allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // 1-Month Live Practical Shop Training Applications (Requires 2000 BDT Seat Booking Fee)
+    match /trainingApplications/{applicationId} {
+      allow get: if isValidId(applicationId) && isVerifiedUser() && (
+        existing().applicantUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().applicantUid == request.auth.uid
+      );
+      allow create: if isValidId(applicationId) &&
+        isVerifiedUser() &&
+        isValidTrainingApplication(incoming()) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().bookingFeeBdt == 2000 &&
+        incoming().status == 'pending' &&
+        incoming().seatConfirmationId == '' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          // Manual bKash/Nagad/Rocket/Bank payment (Admin verifies TrxID)
+          (
+            incoming().paymentMethod != 'wallet' &&
+            incoming().paymentStatus == 'pending_verification'
+          ) ||
+          // Instant Wallet Balance 2000 BDT atomic deduction
+          (
+            incoming().paymentMethod == 'wallet' &&
+            incoming().paymentStatus == 'verified' &&
+            exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
+              getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == 2000
+          )
+        );
+      allow update: if isValidId(applicationId) &&
+        isAdmin() &&
+        isValidTrainingApplication(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().bookingFeeBdt == existing().bookingFeeBdt &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'seatConfirmationId', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    // Real-Time Support & Admission Chat Threads (Keyed by verified User UID)
+    match /supportThreads/{threadId} {
+      allow get: if isValidId(threadId) && isVerifiedUser() && (
+        request.auth.uid == threadId || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(threadId) &&
+        isVerifiedUser() &&
+        isValidSupportThread(incoming()) &&
+        threadId == request.auth.uid &&
+        incoming().userUid == request.auth.uid &&
+        incoming().lastSenderRole == 'student' &&
+        incoming().unreadByAdmin == true &&
+        incoming().unreadByUser == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId) &&
+        isVerifiedUser() &&
+        isValidSupportThread(incoming()) &&
+        incoming().userUid == existing().userUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == threadId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userName', 'topic', 'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(threadId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && isVerifiedUser() && (
+          request.auth.uid == threadId || isAdmin()
+        );
+        allow list: if isVerifiedUser() && (
+          request.auth.uid == threadId || isAdmin()
+        );
+        allow create: if isValidId(threadId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidSupportMessage(incoming()) &&
+          incoming().threadUid == threadId &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/supportThreads/$(threadId)) && (
+            (request.auth.uid == threadId && incoming().senderRole == 'student') ||
+            (isAdmin() && incoming().senderRole == 'admin')
+          );
+        allow update: if false;
+        allow delete: if isValidId(threadId) && isValidId(messageId) && isAdmin();
+      }
     }
   }
 }

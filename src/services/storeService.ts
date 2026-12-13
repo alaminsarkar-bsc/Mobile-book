@@ -24,9 +24,11 @@ import {
   SCHEMA_LIMITS,
   STARTER_COURSE_TEMPLATES,
   STARTER_REMOTE_SERVICES,
+  TRAINING_SEAT_BOOKING_FEE_BDT,
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
+  type ChatSenderRole,
   type CourseLessonRecord,
   type CourseRecord,
   type EnrollmentRecord,
@@ -40,7 +42,14 @@ import {
   type RemotePlatform,
   type RemoteServiceRecord,
   type StoreSettings,
+  type SupportMessageRecord,
+  type SupportThreadRecord,
   type TokenStatus,
+  type TrainingApplicationRecord,
+  type TrainingExperienceLevel,
+  type TrainingPaymentStatus,
+  type TrainingShift,
+  type TrainingStatus,
   type WalletRecord,
 } from '../types/bookStore';
 
@@ -54,6 +63,16 @@ export function generateAccessTokenCode(): string {
     (byte) => TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]
   );
   return `AMHS-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}`;
+}
+
+export function generateSeatConfirmationId(): string {
+  const randomBytes = new Uint8Array(8);
+  crypto.getRandomValues(randomBytes);
+  const chars = Array.from(
+    randomBytes,
+    (byte) => TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]
+  );
+  return `SEAT-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}`;
 }
 
 export function normalizeTokenCode(raw: string): string {
@@ -1886,6 +1905,7 @@ export async function clearAdminDatabaseSections(options: {
   courses?: boolean;
   remoteServices?: boolean;
   refundRequests?: boolean;
+  trainingApplications?: boolean;
 }): Promise<{
   ordersDeleted: number;
   tokensDeleted: number;
@@ -1893,6 +1913,7 @@ export async function clearAdminDatabaseSections(options: {
   coursesDeleted: number;
   remoteServicesDeleted: number;
   refundRequestsDeleted: number;
+  trainingApplicationsDeleted: number;
 }> {
   let ordersDeleted = 0;
   let tokensDeleted = 0;
@@ -1900,6 +1921,7 @@ export async function clearAdminDatabaseSections(options: {
   let coursesDeleted = 0;
   let remoteServicesDeleted = 0;
   let refundRequestsDeleted = 0;
+  let trainingApplicationsDeleted = 0;
 
   if (options.orders) {
     ordersDeleted = await clearTopCollectionChunks('orders');
@@ -1938,6 +1960,11 @@ export async function clearAdminDatabaseSections(options: {
   if (options.refundRequests) {
     refundRequestsDeleted = await clearTopCollectionChunks('refundRequests');
   }
+  if (options.trainingApplications) {
+    trainingApplicationsDeleted = await clearTopCollectionChunks(
+      'trainingApplications'
+    );
+  }
 
   return {
     ordersDeleted,
@@ -1946,6 +1973,7 @@ export async function clearAdminDatabaseSections(options: {
     coursesDeleted,
     remoteServicesDeleted,
     refundRequestsDeleted,
+    trainingApplicationsDeleted,
   };
 }
 
@@ -2160,6 +2188,636 @@ export async function deleteRefundRequestAdmin(orderId: string): Promise<void> {
   const path = `refundRequests/${orderId}`;
   try {
     await deleteDoc(doc(db, 'refundRequests', orderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= 1-MONTH LIVE SHOP TRAINING APPLICATIONS =======================
+
+function mapTrainingApplicationDoc(
+  id: string,
+  data: Record<string, unknown>
+): TrainingApplicationRecord {
+  const exp = String(data.experienceLevel ?? 'beginner');
+  const shift = String(data.preferredShift ?? 'full_day');
+  const status = String(data.status ?? 'pending');
+  const rawPaymentStatus = String(data.paymentStatus ?? 'pending_verification');
+  const rawMethod = String(data.paymentMethod ?? 'bkash');
+  const paymentMethod: PaymentMethod =
+    rawMethod === 'nagad' ||
+    rawMethod === 'rocket' ||
+    rawMethod === 'bank' ||
+    rawMethod === 'wallet'
+      ? rawMethod
+      : 'bkash';
+  const paymentStatus: TrainingPaymentStatus =
+    rawPaymentStatus === 'verified' || rawPaymentStatus === 'refunded'
+      ? rawPaymentStatus
+      : 'pending_verification';
+
+  return {
+    id,
+    applicantUid: String(data.applicantUid ?? ''),
+    applicantName: String(data.applicantName ?? ''),
+    applicantEmail: String(data.applicantEmail ?? ''),
+    applicantPhone: String(data.applicantPhone ?? ''),
+    districtAddress: String(data.districtAddress ?? ''),
+    experienceLevel: (exp === 'basic_software' || exp === 'working_technician'
+      ? exp
+      : 'beginner') as TrainingExperienceLevel,
+    preferredShift: (shift === 'morning' || shift === 'afternoon'
+      ? shift
+      : 'full_day') as TrainingShift,
+    motivationNote: String(data.motivationNote ?? ''),
+    bookingFeeBdt: Number(data.bookingFeeBdt ?? TRAINING_SEAT_BOOKING_FEE_BDT),
+    paymentMethod,
+    senderNumber: String(data.senderNumber ?? ''),
+    transactionId: String(data.transactionId ?? ''),
+    paymentStatus,
+    status: (status === 'approved' ||
+    status === 'completed' ||
+    status === 'rejected'
+      ? status
+      : 'pending') as TrainingStatus,
+    seatConfirmationId: String(data.seatConfirmationId ?? ''),
+    adminNote: String(data.adminNote ?? ''),
+    createdAt: data.createdAt as TrainingApplicationRecord['createdAt'],
+    updatedAt: data.updatedAt as TrainingApplicationRecord['updatedAt'],
+  };
+}
+
+export interface SubmitTrainingApplicationBase {
+  applicantUid: string;
+  applicantName: string;
+  applicantEmail: string;
+  applicantPhone: string;
+  districtAddress: string;
+  experienceLevel: TrainingExperienceLevel;
+  preferredShift: TrainingShift;
+  motivationNote?: string;
+}
+
+function validateTrainingApplicantFields(input: SubmitTrainingApplicationBase) {
+  const applicantName = input.applicantName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerName.max);
+  const applicantEmail = input.applicantEmail
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerEmail.max);
+  const applicantPhone = input.applicantPhone
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerPhone.max);
+  const districtAddress = input.districtAddress
+    .trim()
+    .slice(0, SCHEMA_LIMITS.districtAddress.max);
+  const motivationNote = (input.motivationNote ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.trainingMotivation.max);
+
+  if (!SCHEMA_LIMITS.idPattern.test(input.applicantUid)) {
+    throw new Error('Please sign in with Google before submitting.');
+  }
+  if (applicantName.length < SCHEMA_LIMITS.buyerName.min) {
+    throw new Error('Please enter your full name (at least 2 characters).');
+  }
+  if (applicantEmail.length < SCHEMA_LIMITS.buyerEmail.min) {
+    throw new Error('A verified Google email address is required.');
+  }
+  if (applicantPhone.length < SCHEMA_LIMITS.buyerPhone.min) {
+    throw new Error('Please enter a valid mobile / WhatsApp number.');
+  }
+  if (districtAddress.length < SCHEMA_LIMITS.districtAddress.min) {
+    throw new Error('Please enter your district and full address.');
+  }
+
+  return {
+    applicantName,
+    applicantEmail,
+    applicantPhone,
+    districtAddress,
+    motivationNote,
+  };
+}
+
+export async function submitTrainingApplication(
+  params: SubmitTrainingApplicationBase & {
+    paymentMethod: Exclude<PaymentMethod, 'wallet'>;
+    senderNumber: string;
+    transactionId: string;
+  }
+): Promise<string> {
+  const clean = validateTrainingApplicantFields(params);
+  const senderNumber = params.senderNumber
+    .trim()
+    .slice(0, SCHEMA_LIMITS.senderNumber.max);
+  const transactionId = params.transactionId
+    .trim()
+    .toUpperCase()
+    .slice(0, SCHEMA_LIMITS.transactionId.max);
+
+  if (senderNumber.length < SCHEMA_LIMITS.senderNumber.min) {
+    throw new Error(
+      `Please enter the sender ${params.paymentMethod.toUpperCase()} number or account.`
+    );
+  }
+  if (transactionId.length < SCHEMA_LIMITS.transactionId.min) {
+    throw new Error(
+      'Please enter the valid Transaction ID (TrxID) for your ৳2,000 seat booking fee.'
+    );
+  }
+
+  const path = 'trainingApplications';
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      applicantUid: params.applicantUid,
+      applicantName: clean.applicantName,
+      applicantEmail: clean.applicantEmail,
+      applicantPhone: clean.applicantPhone,
+      districtAddress: clean.districtAddress,
+      experienceLevel: params.experienceLevel,
+      preferredShift: params.preferredShift,
+      motivationNote: clean.motivationNote,
+      bookingFeeBdt: TRAINING_SEAT_BOOKING_FEE_BDT,
+      paymentMethod: params.paymentMethod,
+      senderNumber,
+      transactionId,
+      paymentStatus: 'pending_verification',
+      status: 'pending',
+      seatConfirmationId: '',
+      adminNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function submitTrainingApplicationWithWallet(
+  params: SubmitTrainingApplicationBase
+): Promise<string> {
+  const clean = validateTrainingApplicantFields(params);
+  const walletRef = doc(db, 'wallets', params.applicantUid);
+  const appRef = doc(collection(db, 'trainingApplications'));
+
+  try {
+    const walletSnap = await getDoc(walletRef);
+    if (!walletSnap.exists()) {
+      throw new Error(
+        `Your Wallet Balance is ৳0. Seat booking requires ৳${TRAINING_SEAT_BOOKING_FEE_BDT}. Please deposit to Wallet first or pay via bKash / Nagad / Rocket / Bank.`
+      );
+    }
+
+    const wallet = mapWalletDoc(walletSnap.id, walletSnap.data());
+    if (wallet.balanceBdt < TRAINING_SEAT_BOOKING_FEE_BDT) {
+      throw new Error(
+        `Insufficient wallet balance (৳${wallet.balanceBdt}). Seat booking requires ৳${TRAINING_SEAT_BOOKING_FEE_BDT} — please deposit funds or pay via bKash / Nagad.`
+      );
+    }
+
+    const nextBalance = Math.round(
+      wallet.balanceBdt - TRAINING_SEAT_BOOKING_FEE_BDT
+    );
+    const nextSpent = Math.round(
+      wallet.totalSpentBdt + TRAINING_SEAT_BOOKING_FEE_BDT
+    );
+    const txRef = `WALLET-${appRef.id.slice(0, 8).toUpperCase()}`;
+
+    const batch = writeBatch(db);
+    batch.update(walletRef, {
+      balanceBdt: nextBalance,
+      totalSpentBdt: nextSpent,
+      updatedAt: serverTimestamp(),
+    });
+
+    batch.set(appRef, {
+      applicantUid: params.applicantUid,
+      applicantName: clean.applicantName,
+      applicantEmail: clean.applicantEmail,
+      applicantPhone: clean.applicantPhone,
+      districtAddress: clean.districtAddress,
+      experienceLevel: params.experienceLevel,
+      preferredShift: params.preferredShift,
+      motivationNote: clean.motivationNote,
+      bookingFeeBdt: TRAINING_SEAT_BOOKING_FEE_BDT,
+      paymentMethod: 'wallet',
+      senderNumber: 'Wallet Balance',
+      transactionId: txRef,
+      paymentStatus: 'verified',
+      status: 'pending',
+      seatConfirmationId: '',
+      adminNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+    return appRef.id;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `wallets/${params.applicantUid} & trainingApplications/${appRef.id}`
+    );
+  }
+}
+
+export function subscribeToMyTrainingApplications(
+  applicantUid: string,
+  onData: (applications: TrainingApplicationRecord[]) => void
+): Unsubscribe {
+  const path = 'trainingApplications';
+  const q = query(
+    collection(db, path),
+    where('applicantUid', '==', applicantUid),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) =>
+        mapTrainingApplicationDoc(d.id, d.data())
+      );
+      items.sort((a, b) => {
+        const ta = a.createdAt?.toMillis?.() ?? 0;
+        const tb = b.createdAt?.toMillis?.() ?? 0;
+        return tb - ta;
+      });
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToAdminTrainingApplications(
+  onData: (applications: TrainingApplicationRecord[]) => void
+): Unsubscribe {
+  const path = 'trainingApplications';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(
+        snapshot.docs.map((d) => mapTrainingApplicationDoc(d.id, d.data()))
+      );
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function updateTrainingApplicationStatus(params: {
+  applicationId: string;
+  status: TrainingStatus;
+  paymentStatus: TrainingPaymentStatus;
+  existingSeatConfirmationId?: string;
+  adminNote?: string;
+}): Promise<string> {
+  const path = `trainingApplications/${params.applicationId}`;
+  const shouldHaveSeatId =
+    params.status === 'approved' || params.status === 'completed';
+  const seatConfirmationId = shouldHaveSeatId
+    ? (params.existingSeatConfirmationId?.trim() || generateSeatConfirmationId()).slice(
+        0,
+        SCHEMA_LIMITS.seatConfirmationId.max
+      )
+    : '';
+
+  const defaultNote =
+    params.status === 'approved'
+      ? `৳2,000 payment verified & Seat Confirmed (ID: ${seatConfirmationId}). Bring your Admit Pass ID when joining the 1-Month Live Practical Batch.`
+      : params.status === 'completed'
+      ? '1-Month Live Practical Shop Training completed successfully.'
+      : params.status === 'rejected'
+      ? 'Transaction ID could not be verified or batch application closed. Please contact WhatsApp or Live Chat support.'
+      : 'Application pending review.';
+
+  const cleanNote = (params.adminNote?.trim() || defaultNote).slice(
+    0,
+    SCHEMA_LIMITS.adminNote.max
+  );
+
+  try {
+    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
+      status: params.status,
+      paymentStatus: params.paymentStatus,
+      seatConfirmationId,
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+    return seatConfirmationId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function rejectAndRefundTrainingAppAdmin(params: {
+  app: TrainingApplicationRecord;
+  adminNote?: string;
+}): Promise<void> {
+  const { app } = params;
+  if (app.paymentStatus === 'refunded') {
+    throw new Error('Booking fee has already been refunded to Wallet.');
+  }
+
+  const refundAmount = Math.max(
+    0,
+    Math.round(Number(app.bookingFeeBdt) || TRAINING_SEAT_BOOKING_FEE_BDT)
+  );
+  const walletRef = doc(db, 'wallets', app.applicantUid);
+  const appRef = doc(db, 'trainingApplications', app.id);
+  const cleanNote = (
+    params.adminNote?.trim() ||
+    `Batch full / seat unavailable — ৳${refundAmount} booking fee refunded to your Academy Wallet Balance.`
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    const walletSnap = await getDoc(walletRef);
+    const batch = writeBatch(db);
+
+    if (!walletSnap.exists()) {
+      batch.set(walletRef, {
+        uid: app.applicantUid,
+        email: app.applicantEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
+        displayName: app.applicantName.slice(0, SCHEMA_LIMITS.buyerName.max),
+        balanceBdt: refundAmount,
+        totalSpentBdt: 0,
+        demoClaimed: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+      const nextBalance = Math.min(
+        SCHEMA_LIMITS.walletBalanceBdt.max,
+        Math.round(current.balanceBdt + refundAmount)
+      );
+      batch.update(walletRef, {
+        balanceBdt: nextBalance,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(appRef, {
+      status: 'rejected',
+      paymentStatus: 'refunded',
+      seatConfirmationId: '',
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `trainingApplications/${app.id} & wallets/${app.applicantUid}`
+    );
+  }
+}
+
+export async function deleteTrainingApplicationAdmin(
+  applicationId: string
+): Promise<void> {
+  const path = `trainingApplications/${applicationId}`;
+  try {
+    await deleteDoc(doc(db, 'trainingApplications', applicationId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= REAL-TIME LIVE SUPPORT CHAT =======================
+
+function mapSupportThreadDoc(
+  id: string,
+  data: Record<string, unknown>
+): SupportThreadRecord {
+  const role: ChatSenderRole =
+    data.lastSenderRole === 'admin' ? 'admin' : 'student';
+  return {
+    id,
+    userUid: String(data.userUid ?? id),
+    userName: String(data.userName ?? 'Student'),
+    userEmail: String(data.userEmail ?? ''),
+    topic: String(data.topic ?? 'General Support'),
+    lastMessage: String(data.lastMessage ?? ''),
+    lastSenderRole: role,
+    unreadByAdmin: Boolean(data.unreadByAdmin ?? false),
+    unreadByUser: Boolean(data.unreadByUser ?? false),
+    createdAt: data.createdAt as SupportThreadRecord['createdAt'],
+    updatedAt: data.updatedAt as SupportThreadRecord['updatedAt'],
+  };
+}
+
+function mapSupportMessageDoc(
+  id: string,
+  data: Record<string, unknown>
+): SupportMessageRecord {
+  const role: ChatSenderRole =
+    data.senderRole === 'admin' ? 'admin' : 'student';
+  return {
+    id,
+    threadUid: String(data.threadUid ?? ''),
+    senderUid: String(data.senderUid ?? ''),
+    senderName: String(data.senderName ?? ''),
+    senderRole: role,
+    text: String(data.text ?? ''),
+    createdAt: data.createdAt as SupportMessageRecord['createdAt'],
+  };
+}
+
+export function subscribeToMySupportThread(
+  userUid: string,
+  onData: (thread: SupportThreadRecord | null) => void
+): Unsubscribe {
+  const path = `supportThreads/${userUid}`;
+  return onSnapshot(
+    doc(db, 'supportThreads', userUid),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapSupportThreadDoc(snap.id, snap.data()));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export function subscribeToAdminSupportThreads(
+  onData: (threads: SupportThreadRecord[]) => void
+): Unsubscribe {
+  const path = 'supportThreads';
+  const q = query(
+    collection(db, path),
+    orderBy('updatedAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapSupportThreadDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToThreadMessages(
+  threadUid: string,
+  onData: (messages: SupportMessageRecord[]) => void
+): Unsubscribe {
+  const path = `supportThreads/${threadUid}/messages`;
+  const q = query(
+    collection(db, 'supportThreads', threadUid, 'messages'),
+    orderBy('createdAt', 'asc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapSupportMessageDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function sendSupportMessage(params: {
+  threadUid: string;
+  senderUid: string;
+  senderName: string;
+  senderEmail: string;
+  senderRole: ChatSenderRole;
+  topic?: string;
+  text: string;
+}): Promise<void> {
+  if (
+    !SCHEMA_LIMITS.idPattern.test(params.threadUid) ||
+    !SCHEMA_LIMITS.idPattern.test(params.senderUid)
+  ) {
+    throw new Error('Please sign in with Google before sending messages.');
+  }
+
+  const cleanText = params.text
+    .trim()
+    .slice(0, SCHEMA_LIMITS.chatMessageText.max);
+  if (cleanText.length < SCHEMA_LIMITS.chatMessageText.min) {
+    throw new Error('Please enter a message before sending.');
+  }
+
+  const rawName = (params.senderName || 'Student').trim();
+  const cleanName = (rawName.length >= 2 ? rawName : 'Student').slice(
+    0,
+    SCHEMA_LIMITS.buyerName.max
+  );
+  const cleanEmail = (params.senderEmail || 'student@academy.local')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerEmail.max);
+  const cleanTopic = (params.topic ?? 'Live Training & General Support')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.chatTopic.max);
+  const preview = cleanText.slice(0, SCHEMA_LIMITS.chatLastMessage.max);
+
+  const threadRef = doc(db, 'supportThreads', params.threadUid);
+  const msgRef = doc(collection(db, 'supportThreads', params.threadUid, 'messages'));
+
+  try {
+    const threadSnap = await getDoc(threadRef);
+    const batch = writeBatch(db);
+
+    if (!threadSnap.exists()) {
+      batch.set(threadRef, {
+        userUid: params.threadUid,
+        userName: cleanName,
+        userEmail: cleanEmail,
+        topic: cleanTopic,
+        lastMessage: preview,
+        lastSenderRole: params.senderRole,
+        unreadByAdmin: params.senderRole === 'student',
+        unreadByUser: params.senderRole === 'admin',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const updatePayload: Record<string, unknown> = {
+        lastMessage: preview,
+        lastSenderRole: params.senderRole,
+        unreadByAdmin: params.senderRole === 'student',
+        unreadByUser: params.senderRole === 'admin',
+        updatedAt: serverTimestamp(),
+      };
+      if (params.senderRole === 'student') {
+        updatePayload.userName = cleanName;
+        if (cleanTopic) {
+          updatePayload.topic = cleanTopic;
+        }
+      }
+      batch.update(threadRef, updatePayload);
+    }
+
+    batch.set(msgRef, {
+      threadUid: params.threadUid,
+      senderUid: params.senderUid,
+      senderName: cleanName,
+      senderRole: params.senderRole,
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `supportThreads/${params.threadUid}/messages`
+    );
+  }
+}
+
+export async function markSupportThreadRead(params: {
+  threadUid: string;
+  readerRole: ChatSenderRole;
+}): Promise<void> {
+  const path = `supportThreads/${params.threadUid}`;
+  try {
+    await updateDoc(doc(db, 'supportThreads', params.threadUid), {
+      ...(params.readerRole === 'admin'
+        ? { unreadByAdmin: false }
+        : { unreadByUser: false }),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteSupportThreadAdmin(
+  threadUid: string
+): Promise<void> {
+  const path = `supportThreads/${threadUid}`;
+  try {
+    const msgsSnap = await getDocs(
+      query(collection(db, 'supportThreads', threadUid, 'messages'), limit(200))
+    );
+    const batch = writeBatch(db);
+    msgsSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'supportThreads', threadUid));
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

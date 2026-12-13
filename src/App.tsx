@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BookOpen, KeyRound, ShieldCheck } from 'lucide-react';
+import { BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
 import { PdfReader } from './components/PdfReader';
 import { PolicyPages } from './components/PolicyPages';
 import { RemoteServiceView } from './components/RemoteServiceView';
 import { StorefrontHero } from './components/StorefrontHero';
+import { SupportChatWidget } from './components/SupportChatWidget';
 import { VideoCoursesView } from './components/VideoCoursesView';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
   fetchStoreSettings,
   subscribeToMyOrders,
   subscribeToMyRefundRequests,
+  subscribeToMyTrainingApplications,
   subscribeToMyWallet,
 } from './services/storeService';
 import {
@@ -27,6 +30,7 @@ import {
   type OrderRecord,
   type RefundRequestRecord,
   type StoreSettings,
+  type TrainingApplicationRecord,
   type WalletRecord,
 } from './types/bookStore';
 
@@ -37,6 +41,9 @@ function AppShell() {
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
   const [myRefundRequests, setMyRefundRequests] = useState<
     RefundRequestRecord[]
+  >([]);
+  const [myTrainingApps, setMyTrainingApps] = useState<
+    TrainingApplicationRecord[]
   >([]);
   const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
@@ -51,6 +58,7 @@ function AppShell() {
   const [readerToken, setReaderToken] = useState('');
   const [readerSampleMode, setReaderSampleMode] = useState(false);
   const [readerInitialPage, setReaderInitialPage] = useState(1);
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [authError, setAuthError] = useState('');
 
   const isAdmin = Boolean(
@@ -95,11 +103,12 @@ function AppShell() {
     void fetchStoreSettings().then(setSettings);
   }, []);
 
-  // Subscribe to current buyer's own orders, wallet & refund applications when signed in
+  // Subscribe to current buyer's own orders, wallet, refund & training applications when signed in
   useEffect(() => {
     if (!authReady || !user) {
       setMyOrders([]);
       setMyRefundRequests([]);
+      setMyTrainingApps([]);
       setWallet(null);
       return;
     }
@@ -109,10 +118,15 @@ function AppShell() {
       user.uid,
       setMyRefundRequests
     );
+    const unsubTraining = subscribeToMyTrainingApplications(
+      user.uid,
+      setMyTrainingApps
+    );
     return () => {
       unsubOrders();
       unsubWallet();
       unsubRefunds();
+      unsubTraining();
     };
   }, [authReady, user]);
 
@@ -208,26 +222,36 @@ function AppShell() {
               onOpenTokenReader={() => handleOpenTokenReader('')}
             />
 
-            {/* Author & Token Delivery Section */}
+            {/* Author, 15+ Years Live Shop Training & Academy Services Section */}
             <section className="bg-white py-14 lg:py-16">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-slate-200 rounded-lg p-6 sm:p-10 bg-slate-50">
-                  <div className="lg:col-span-8">
+                  <div className="lg:col-span-7">
                     <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
-                      About Author & Academy Services
+                      Senior Trainer (Renowned Institute) · 15+ Years Experience
                     </p>
                     <h2 className="text-2xl font-bold text-slate-900 mb-3">
-                      Written by MD Al Amin Sarkar
+                      MD Al Amin Sarkar · দোকানে ১ মাসের লাইভ প্র্যাকটিক্যাল প্রশিক্ষণ
                     </h2>
                     <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-4">
-                      Diploma Engineer (Computer Technology), Mobile Engineer
-                      (Hardware & Software), and Lead Trainer. আগে অ্যাকাউন্টের
-                      ওয়ালেটে ব্যালেন্স ডিপোজিট করুন—অ্যাডমিন অনুমোদন দিলেই
-                      অটোমেটিক যোগ হবে, তারপর ৩০০+ পৃষ্ঠার বই, অনলাইন ভিডিও
-                      কোর্স ও Android/iPhone রিমোট সার্ভিস এক জায়গা থেকেই নিতে
-                      পারবেন।
+                      Diploma Engineer (Computer Technology),{' '}
+                      <strong className="text-slate-900">
+                        দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে কর্মরত সিনিয়র
+                        ট্রেইনার
+                      </strong>{' '}
+                      এবং ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন MD Al Amin
+                      Sarkar-এর তত্ত্বাবধানে পূর্ণাঙ্গ থিওরি ক্লাস ও দোকানে
+                      প্রতিদিন আসা কাস্টমারের লাইভ ফোন দিয়ে ১ মাসের প্র্যাকটিক্যাল
+                      কাজ শিখুন (প্রতি ব্যাচে আসন সংখ্যা মাত্র ৬ জন, মোট ফি
+                      ৳২০,০০০ — সিট বুকিং ৳২,০০০ ও PDF বই ফ্রি)। পাশাপাশি
+                      ওয়ালেটে ব্যালেন্স ডিপোজিট করে ৩০৮ পৃষ্ঠার বই, অনলাইন ভিডিও
+                      কোর্স ও রিমোট সার্ভিসও নিতে পারবেন।
                     </p>
-                    <div className="flex flex-wrap gap-6 text-xs text-slate-700 font-medium">
+                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-700 font-medium">
+                      <span className="inline-flex items-center gap-1.5">
+                        <GraduationCap className="w-4 h-4 text-[#0B1F4D]" />
+                        Full Theory + Live Shop Practical (6 Seats/Batch)
+                      </span>
                       <span className="inline-flex items-center gap-1.5">
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
                         Wallet Deposit & Direct Pay
@@ -243,15 +267,25 @@ function AppShell() {
                     </div>
                   </div>
 
-                  <div className="lg:col-span-4 flex flex-col gap-3">
-                    <button
-                      type="button"
-                      disabled={!settings.isAvailable}
-                      onClick={handleOpenBookCheckout}
-                      className="w-full py-3 px-5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                    >
-                      Buy Full Book — ৳{settings.priceBdt}
-                    </button>
+                  <div className="lg:col-span-5 flex flex-col gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('training')}
+                        className="w-full min-h-[44px] py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                      >
+                        <GraduationCap className="w-4 h-4" />
+                        <span>Apply Live Training</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!settings.isAvailable}
+                        onClick={handleOpenBookCheckout}
+                        className="w-full min-h-[44px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                      >
+                        Buy Book — ৳{settings.priceBdt}
+                      </button>
+                    </div>
                     <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
@@ -259,21 +293,21 @@ function AppShell() {
                           setAccountTab('wallet');
                           setActiveView('account');
                         }}
-                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                       >
                         My Account
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveView('courses')}
-                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                       >
                         Courses
                       </button>
                       <button
                         type="button"
                         onClick={() => setActiveView('remote')}
-                        className="py-2.5 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                       >
                         Remote
                       </button>
@@ -283,6 +317,26 @@ function AppShell() {
               </div>
             </section>
           </>
+        )}
+
+        {activeView === 'training' && (
+          <LiveTrainingView
+            user={user}
+            isAdmin={isAdmin}
+            settings={settings}
+            wallet={wallet}
+            myApplications={myTrainingApps}
+            onSignIn={handleSignIn}
+            onOpenWallet={() => {
+              setAccountTab('wallet');
+              setActiveView('account');
+            }}
+            onOpenAdminTraining={() => {
+              setAdminTab('training');
+              setActiveView('admin');
+            }}
+            onOpenChat={() => setIsChatOpen(true)}
+          />
         )}
 
         {activeView === 'courses' && (
@@ -381,13 +435,13 @@ function AppShell() {
 
       {activeView !== 'reader' && (
         <footer className="bg-[#0B1F4D] text-blue-100 border-t border-blue-900 pb-20 md:pb-0">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
               <p className="font-semibold text-white text-sm">
                 MD Al Amin Sarkar · Al Amin Hardware Academy
               </p>
               <p className="text-blue-200/80 mt-0.5">
-                Repair Book · Video Courses · Wallet · Android & iPhone Remote Servicing
+                Repair Book · Live Training · Video Courses · Wallet · Remote Servicing
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-5 text-blue-200">
@@ -397,6 +451,13 @@ function AppShell() {
                 className="hover:text-white cursor-pointer"
               >
                 Free Sample
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('training')}
+                className="hover:text-white cursor-pointer"
+              >
+                Live Training
               </button>
               <button
                 type="button"
@@ -463,6 +524,17 @@ function AppShell() {
               )}
             </div>
           </div>
+          <div className="border-t border-blue-900/70">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-blue-200/80">
+              <p>
+                © {new Date().getFullYear()} Al Amin Hardware Academy · MD Al Amin
+                Sarkar. All Rights Reserved.
+              </p>
+              <p>
+                বই, ভিডিও কোর্স ও ওয়েবসাইটের সকল কনটেন্ট কপিরাইট আইনে সংরক্ষিত — অনুমতি ছাড়া কপি বা শেয়ার করা দণ্ডনীয়।
+              </p>
+            </div>
+          </div>
         </footer>
       )}
 
@@ -487,6 +559,22 @@ function AppShell() {
             setSelectedRefundOrderId('');
             setActiveView(mode);
           }}
+        />
+      )}
+
+      {activeView !== 'reader' && (
+        <SupportChatWidget
+          user={user}
+          isAdmin={isAdmin}
+          isAdminView={activeView === 'admin'}
+          isOpen={isChatOpen}
+          onToggleOpen={setIsChatOpen}
+          onSignIn={handleSignIn}
+          onOpenAdminChat={() => {
+            setAdminTab('chat');
+            setActiveView('admin');
+          }}
+          whatsappNumber={settings.whatsappNumber}
         />
       )}
     </div>

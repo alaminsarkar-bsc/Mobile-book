@@ -4,6 +4,7 @@ import {
   BookOpen,
   ChevronDown,
   Cpu,
+  GraduationCap,
   KeyRound,
   LogOut,
   MonitorSmartphone,
@@ -17,6 +18,7 @@ import type { AccountTab } from './AccountPanel';
 
 export type AppView =
   | 'storefront'
+  | 'training'
   | 'courses'
   | 'remote'
   | 'account'
@@ -87,6 +89,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               Repair Book
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('training')}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'training'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Live Training
             </button>
             <button
               type="button"
@@ -189,6 +202,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                       <span>My Orders & Tokens</span>
                     </button>
 
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          onNavigate('admin');
+                        }}
+                        className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-semibold text-[#0B1F4D] hover:bg-blue-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
+                        <span>Seller Admin Panel</span>
+                      </button>
+                    )}
+
                     <div className="my-1 border-t border-slate-100" />
 
                     <button
@@ -238,11 +265,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
         >
-          <div
-            className={`grid h-14 items-center ${
-              isAdmin ? 'grid-cols-5' : 'grid-cols-4'
-            }`}
-          >
+          <div className="grid h-14 items-center grid-cols-5">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
@@ -254,6 +277,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <BookOpen className="w-4 h-4" />
               <span>Book</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('training')}
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+                activeView === 'training'
+                  ? 'text-[#0B1F4D] font-bold'
+                  : 'text-slate-500'
+              }`}
+            >
+              <GraduationCap className="w-4 h-4" />
+              <span>Training</span>
             </button>
 
             <button
@@ -294,21 +330,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <UserCircle2 className="w-4 h-4" />
               <span>Account</span>
             </button>
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
-                  activeView === 'admin'
-                    ? 'text-[#0B1F4D] font-bold'
-                    : 'text-slate-500'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Admin</span>
-              </button>
-            )}
           </div>
         </nav>
       )}

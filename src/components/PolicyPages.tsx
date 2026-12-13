@@ -198,18 +198,26 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
         <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
           <div className="p-5 sm:p-8 space-y-2">
             <p className="text-xs font-mono uppercase text-blue-700 font-semibold">
-              01 · Wallet Deposit & Mandatory Service Spend Policy
+              01 · Wallet Deposit, Seat Booking Fee & Mandatory Service Spend Policy
             </p>
             <h2 className="text-lg font-bold text-slate-900">
               ওয়ালেট ডিপোজিট টাকা অবশ্যই সার্ভিসের মাধ্যমে খরচ করতে হবে
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
               Al Amin Hardware Academy ওয়ালেটে জমাকৃত যেকোনো টাকা শুধুমাত্র
-              আমাদের ডিজিটাল ও রিমোট সার্ভিসের (যেমন <strong>PDF Hardware Book</strong>,{' '}
-              <strong>Online Video Courses</strong>, এবং{' '}
-              <strong>Android / iPhone Remote Servicing</strong>) পেমেন্ট করার
-              জন্যই ব্যবহার করা যাবে। ওয়ালেটে ডিপোজিট করা অব্যবহৃত ব্যালেন্স
-              ক্যাশ আউট, ট্রান্সফার বা সাধারণভাবে ফেরত (Refund) নেওয়া যাবে না।
+              আমাদের ডিজিটাল, লাইভ ট্রেনিং ও রিমোট সার্ভিসের (যেমন{' '}
+              <strong>PDF Hardware Book</strong>,{' '}
+              <strong>Online Video Courses</strong>,{' '}
+              <strong>
+                1-Month Live Shop Training Seat Booking (৳2,000 advance of
+                ৳20,000 total fee)
+              </strong>
+              , এবং <strong>Android / iPhone Remote Servicing</strong>) পেমেন্ট
+              করার জন্যই ব্যবহার করা যাবে। ১ মাসের লাইভ প্র্যাকটিক্যাল
+              ট্রেনিংয়ের মোট কোর্স ফি ৳২০,০০০—এর মধ্যে ৳২,০০০ সিট বুকিং ফি
+              হিসেবে বাদ দিয়ে বাকি ৳১৮,০০০ দোকানে পরিশোধ করতে হবে। ওয়ালেটে
+              ডিপোজিট করা অব্যবহৃত ব্যালেন্স ক্যাশ আউট, ট্রান্সফার বা
+              সাধারণভাবে ফেরত (Refund) নেওয়া যাবে না।
             </p>
           </div>
 
@@ -256,6 +264,29 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
               (TrxID) সাবমিট করতে হবে। ভুয়া বা অসঙ্গত TrxID দিয়ে একাধিকবার
               রিকোয়েস্ট পাঠালে অর্ডার বাতিল (Rejected) হবে এবং অ্যাকাউন্ট সীমিত করা
               হতে পারে।
+            </p>
+          </div>
+
+          <div className="p-5 sm:p-8 space-y-2">
+            <p className="text-xs font-mono uppercase text-blue-700 font-semibold">
+              05 · Verified Seat Confirmation ID, Admit Pass & Support Chat
+            </p>
+            <h2 className="text-lg font-bold text-slate-900">
+              সিট কনফার্মেশন আইডি (Admit Pass) ও লাইভ চ্যাট নীতিমালা
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              ১ মাসের লাইভ শপ প্র্যাকটিক্যাল ট্রেনিংয়ের (মোট ফি ৳২০,০০০)
+              অগ্রিম ৳২,০০০ বুকিং ফি যাচাই ও অনুমোদিত হলে শিক্ষার্থীকে একটি
+              ইউনিক <strong>Seat Confirmation ID (SEAT-XXXX-XXXX)</strong> ও
+              ডাউনলোডযোগ্য অফিশিয়াল Admit Pass প্রদান করা হবে এবং বাকি
+              ৳১৮,০০০ দোকানে পরিশোধযোগ্য থাকবে। এই Seat ID একান্তই নির্ধারিত
+              শিক্ষার্থীর জন্য প্রযোজ্য (Non-transferable); ক্লাস শুরুর দিন
+              দোকানে প্রবেশের সময় এই Seat Confirmation ID এবং মূল NID/ফটো আইডি
+              সাথে আনতে হবে। এছাড়া ওয়েবসাইটের রিয়েল-টাইম{' '}
+              <strong>Live Chat</strong> সাপোর্ট শুধুমাত্র একাডেমির কোর্স,
+              সিট বুকিং, বই ও সার্ভিস সংক্রান্ত বৈধ প্রশ্ন ও সহায়তার জন্য
+              ব্যবহার করতে হবে; স্প্যাম বা অশালীন বার্তা পাঠালে চ্যাট ও
+              অ্যাকাউন্ট সুবিধা সীমিত করা হবে।
             </p>
           </div>
 
@@ -321,6 +352,10 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                     রিমোট সার্ভিসিং সফলভাবে সম্পন্ন (Completed) হয়ে গেলে।
                   </li>
                   <li>
+                    লাইভ ট্রেনিংয়ের সিট কনফার্ম হওয়ার পর শিক্ষার্থী নিজে ক্লাসে
+                    যোগ না দিলে ৳২,০০০ সিট বুকিং ফি সাধারণ রিফান্ডযোগ্য নয়।
+                  </li>
+                  <li>
                     ভুল বা অসম্পূর্ণ Transaction ID-এর কারণে পেমেন্ট Rejected হলে।
                   </li>
                 </ul>
@@ -339,8 +374,8 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                   (যেমন রিমোট আনলক/বাইপাস সম্ভব না হলে বা টেকনিক্যাল কারণে অর্ডার{' '}
                   <strong>Service Failed</strong> হিসেবে চিহ্নিত হলে), তখন আপনাকে
                   সরাসরি <strong>Refund Application Link</strong> দেওয়া হবে।
-                  সেই লিংকের মাধ্যমে আপনি Wallet Credit অথবা bKash / Nagad /
-                  Rocket / Bank-এ রিফান্ডের আবেদন করতে পারবেন।
+                  এছাড়া লাইভ ট্রেনিংয়ের ব্যাচের ৬টি সিট পূর্ণ হয়ে গেলে বুকিং ফি
+                  ৳২,০০০ আপনার Academy Wallet-এ ফেরত দেওয়া হবে।
                 </p>
               </div>
             </div>

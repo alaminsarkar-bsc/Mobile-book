@@ -66,8 +66,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
                   Author
                 </span>
-                <span className="font-semibold text-slate-900">
+                <span className="font-semibold text-slate-900 block">
                   MD Al Amin Sarkar
+                </span>
+                <span className="block text-[11px] text-blue-700 font-medium">
+                  Senior Trainer · 15+ Yrs Exp.
                 </span>
               </div>
               <div>

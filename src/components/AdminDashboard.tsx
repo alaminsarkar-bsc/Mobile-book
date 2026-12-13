@@ -4,16 +4,19 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  GraduationCap,
   ImagePlus,
   KeyRound,
   Link2,
   ListVideo,
   Loader2,
+  MessageSquare,
   MonitorSmartphone,
   Pencil,
   Plus,
   RefreshCcw,
   Search,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -37,12 +40,16 @@ import {
   deleteOrderAdmin,
   deleteRefundRequestAdmin,
   deleteRemoteService,
+  deleteSupportThreadAdmin,
+  deleteTrainingApplicationAdmin,
   deleteWalletAdmin,
   fetchAllCoursesAdmin,
   fetchAllRemoteServicesAdmin,
   fetchCourseLessons,
   markOrderServiceFailed,
+  markSupportThreadRead,
   mintManualToken,
+  rejectAndRefundTrainingAppAdmin,
   rejectOrder,
   resolveRefundRequestAdmin,
   saveCourse,
@@ -51,30 +58,43 @@ import {
   saveStoreSettings,
   seedStarterCoursesAdmin,
   seedStarterRemoteServicesAdmin,
+  sendSupportMessage,
   subscribeToAdminOrders,
   subscribeToAdminRefundRequests,
+  subscribeToAdminSupportThreads,
   subscribeToAdminTokens,
+  subscribeToAdminTrainingApplications,
   subscribeToAdminWallets,
+  subscribeToThreadMessages,
   toggleAccessTokenStatus,
   updateRemoteOrderStatus,
+  updateTrainingApplicationStatus,
 } from '../services/storeService';
-import type {
-  AccessScope,
-  AccessTokenRecord,
-  CourseLessonRecord,
-  CourseRecord,
-  OrderCategory,
-  OrderRecord,
-  OrderStatus,
-  RefundRequestRecord,
-  RemotePlatform,
-  RemoteServiceRecord,
-  StoreSettings,
-  WalletRecord,
+import {
+  SCHEMA_LIMITS,
+  type AccessScope,
+  type AccessTokenRecord,
+  type CourseLessonRecord,
+  type CourseRecord,
+  type OrderCategory,
+  type OrderRecord,
+  type OrderStatus,
+  type RefundRequestRecord,
+  type RemotePlatform,
+  type RemoteServiceRecord,
+  type StoreSettings,
+  type SupportMessageRecord,
+  type SupportThreadRecord,
+  type TrainingApplicationRecord,
+  type TrainingPaymentStatus,
+  type TrainingStatus,
+  type WalletRecord,
 } from '../types/bookStore';
 
 export type AdminTab =
   | 'orders'
+  | 'training'
+  | 'chat'
   | 'refunds'
   | 'courses'
   | 'remote'
@@ -108,10 +128,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [remoteServices, setRemoteServices] = useState<RemoteServiceRecord[]>(
     []
   );
+  const [trainingApps, setTrainingApps] = useState<
+    TrainingApplicationRecord[]
+  >([]);
+  const [chatThreads, setChatThreads] = useState<SupportThreadRecord[]>([]);
+  const [selectedChatUid, setSelectedChatUid] = useState<string>('');
+  const [chatMessages, setChatMessages] = useState<SupportMessageRecord[]>([]);
+  const [chatReplyDraft, setChatReplyDraft] = useState('');
+  const [sendingChatReply, setSendingChatReply] = useState(false);
 
-  // Orders filter & actions
+  // Orders & Training filter & actions
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | OrderCategory>(
+    'all'
+  );
+  const [trainingFilter, setTrainingFilter] = useState<'all' | TrainingStatus>(
     'all'
   );
   const [searchTerm, setSearchTerm] = useState('');
@@ -123,6 +154,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [processingRefundId, setProcessingRefundId] = useState<string | null>(
     null
   );
+  const [trainingNotes, setTrainingNotes] = useState<Record<string, string>>(
+    {}
+  );
+  const [processingTrainingId, setProcessingTrainingId] = useState<
+    string | null
+  >(null);
+  const [lastIssuedSeatBanner, setLastIssuedSeatBanner] = useState<string>('');
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // Course management state
@@ -214,6 +252,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     tokens: true,
     wallets: true,
     refundRequests: true,
+    trainingApplications: false,
     courses: false,
     remoteServices: false,
   });
@@ -246,6 +285,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const unsubRefunds = subscribeToAdminRefundRequests(setRefundRequests);
     const unsubTokens = subscribeToAdminTokens(setTokens);
     const unsubWallets = subscribeToAdminWallets(setWallets);
+    const unsubTraining = subscribeToAdminTrainingApplications(setTrainingApps);
+    const unsubChat = subscribeToAdminSupportThreads(setChatThreads);
     void fetchAllCoursesAdmin().then(setCourses);
     void fetchAllRemoteServicesAdmin().then(setRemoteServices);
     return () => {
@@ -253,8 +294,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       unsubRefunds();
       unsubTokens();
       unsubWallets();
+      unsubTraining();
+      unsubChat();
     };
   }, []);
+
+  const selectedChatThread = useMemo(
+    () =>
+      chatThreads.find((t) => t.userUid === selectedChatUid) ??
+      chatThreads[0] ??
+      null,
+    [chatThreads, selectedChatUid]
+  );
+
+  useEffect(() => {
+    if (chatThreads.length > 0 && !selectedChatUid) {
+      setSelectedChatUid(chatThreads[0].userUid);
+    }
+  }, [chatThreads, selectedChatUid]);
+
+  useEffect(() => {
+    if (tab !== 'chat' || !selectedChatThread) {
+      setChatMessages([]);
+      return;
+    }
+    const unsub = subscribeToThreadMessages(
+      selectedChatThread.userUid,
+      setChatMessages
+    );
+    return unsub;
+  }, [tab, selectedChatThread]);
+
+  useEffect(() => {
+    if (
+      tab !== 'chat' ||
+      !selectedChatThread ||
+      !selectedChatThread.unreadByAdmin
+    ) {
+      return;
+    }
+    void markSupportThreadRead({
+      threadUid: selectedChatThread.userUid,
+      readerRole: 'admin',
+    });
+  }, [tab, selectedChatThread]);
 
   const kpis = useMemo(() => {
     const paidOrders = orders.filter(
@@ -273,6 +356,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const pendingRefundCount = refundRequests.filter(
       (r) => r.status === 'pending'
     ).length;
+    const pendingTrainingCount = trainingApps.filter(
+      (a) => a.status === 'pending'
+    ).length;
+    const unreadChatCount = chatThreads.filter((t) => t.unreadByAdmin).length;
     return {
       totalRevenue,
       pendingCount: pendingOrders.length,
@@ -281,8 +368,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ).length,
       activeTokens,
       pendingRefundCount,
+      pendingTrainingCount,
+      unreadChatCount,
     };
-  }, [orders, tokens, refundRequests]);
+  }, [orders, tokens, refundRequests, trainingApps, chatThreads]);
+
+  const filteredTrainingApps = useMemo(() => {
+    if (trainingFilter === 'all') return trainingApps;
+    return trainingApps.filter((a) => a.status === trainingFilter);
+  }, [trainingApps, trainingFilter]);
 
   const filteredOrders = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -441,6 +535,116 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
     } finally {
       setProcessingRefundId(null);
+    }
+  };
+
+  const handleUpdateTrainingStatus = async (
+    app: TrainingApplicationRecord,
+    nextStatus: TrainingStatus,
+    nextPaymentStatus: TrainingPaymentStatus
+  ) => {
+    setActionError('');
+    setLastIssuedSeatBanner('');
+    setProcessingTrainingId(app.id);
+    try {
+      const issuedSeatId = await updateTrainingApplicationStatus({
+        applicationId: app.id,
+        status: nextStatus,
+        paymentStatus: nextPaymentStatus,
+        existingSeatConfirmationId: app.seatConfirmationId,
+        adminNote: trainingNotes[app.id],
+      });
+      if (nextStatus === 'approved' && issuedSeatId) {
+        setLastIssuedSeatBanner(
+          `Seat Confirmed for ${app.applicantName}! Issued Seat Confirmation ID: ${issuedSeatId}`
+        );
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to update training application.'
+      );
+    } finally {
+      setProcessingTrainingId(null);
+    }
+  };
+
+  const handleSendAdminChatReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedChatThread) return;
+    const text = chatReplyDraft.trim();
+    if (!text) return;
+
+    setActionError('');
+    setSendingChatReply(true);
+    try {
+      await sendSupportMessage({
+        threadUid: selectedChatThread.userUid,
+        senderUid: user.uid,
+        senderName: user.displayName || 'MD Al Amin Sarkar',
+        senderEmail: user.email || '',
+        senderRole: 'admin',
+        text,
+      });
+      setChatReplyDraft('');
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to send chat reply.'
+      );
+    } finally {
+      setSendingChatReply(false);
+    }
+  };
+
+  const handleDeleteChatThread = async (threadUid: string) => {
+    setActionError('');
+    try {
+      await deleteSupportThreadAdmin(threadUid);
+      if (selectedChatUid === threadUid) {
+        setSelectedChatUid('');
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete conversation.'
+      );
+    }
+  };
+
+  const handleRejectAndRefundTraining = async (
+    app: TrainingApplicationRecord
+  ) => {
+    setActionError('');
+    setProcessingTrainingId(app.id);
+    try {
+      await rejectAndRefundTrainingAppAdmin({
+        app,
+        adminNote: trainingNotes[app.id],
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to reject and refund booking fee to wallet.'
+      );
+    } finally {
+      setProcessingTrainingId(null);
+    }
+  };
+
+  const handleDeleteTrainingApp = async (applicationId: string) => {
+    setActionError('');
+    setProcessingTrainingId(applicationId);
+    try {
+      await deleteTrainingApplicationAdmin(applicationId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to delete training application.'
+      );
+    } finally {
+      setProcessingTrainingId(null);
     }
   };
 
@@ -844,7 +1048,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       setClearConfirmText('');
       setClearResultMsg(
-        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.refundRequestsDeleted} refunds, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
+        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.refundRequestsDeleted} refunds, ${res.trainingApplicationsDeleted} training apps, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
       );
     } catch (err) {
       setActionError(
@@ -905,6 +1109,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             Orders ({kpis.pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('training')}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'training'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4" />
+            <span>Training ({kpis.pendingTrainingCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('chat')}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'chat'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+            <span>Live Chat ({kpis.unreadChatCount})</span>
           </button>
           <button
             type="button"
@@ -1401,6 +1629,473 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB: 1-MONTH LIVE PRACTICAL TRAINING ADMISSIONS */}
+      {tab === 'training' && (
+        <div className="space-y-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                1-Month Live Practical Shop Training Applications (Max 6 Seats /
+                Batch)
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                কাস্টমারের লাইভ ফোন দিয়ে ১ মাসের প্রশিক্ষণের জন্য{' '}
+                <strong>৳২,০০০ সিট বুকিং ফি</strong> পেমেন্টসহ আবেদনকৃত
+                ছাত্রদের তালিকা। TrxID যাচাই করে{' '}
+                <strong>Verify Payment & Approve Seat</strong> দিন; ব্যাচ পূর্ণ
+                হলে <strong>Reject & Refund ৳2,000 to Wallet</strong> চাপলে
+                স্বয়ংক্রিয়ভাবে ছাত্রের ওয়ালেটে টাকা ফেরত যাবে।
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 shrink-0">
+              {(
+                ['all', 'pending', 'approved', 'completed', 'rejected'] as const
+              ).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setTrainingFilter(status)}
+                  className={`px-2.5 py-1 text-[11px] font-mono uppercase font-semibold rounded border cursor-pointer ${
+                    trainingFilter === status
+                      ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {status}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            {filteredTrainingApps.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">
+                No training applications in this view yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {filteredTrainingApps.map((app) => {
+                  const busy = processingTrainingId === app.id;
+                  return (
+                    <div
+                      key={app.id}
+                      className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-5"
+                    >
+                      <div className="space-y-2.5 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span className="font-mono font-bold text-slate-900">
+                            #{app.id.slice(0, 8).toUpperCase()}
+                          </span>
+                          <span className="font-mono uppercase text-blue-700 font-semibold">
+                            Shift: {app.preferredShift.replace('_', ' ')}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span
+                            className={`font-mono uppercase font-semibold ${
+                              app.status === 'approved' ||
+                              app.status === 'completed'
+                                ? 'text-emerald-700'
+                                : app.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {app.status}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span
+                            className={`font-mono uppercase font-semibold ${
+                              app.paymentStatus === 'verified'
+                                ? 'text-emerald-700'
+                                : app.paymentStatus === 'refunded'
+                                ? 'text-blue-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {app.paymentStatus === 'verified'
+                              ? 'Payment Verified'
+                              : app.paymentStatus === 'refunded'
+                              ? 'Refunded to Wallet'
+                              : 'Verify TrxID'}
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300">
+                            ·
+                          </span>
+                          <span className="text-slate-500">
+                            {app.createdAt?.toDate
+                              ? app.createdAt.toDate().toLocaleString()
+                              : 'Just now'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            {app.applicantName} · {app.applicantPhone}
+                          </p>
+                          <p className="text-xs text-slate-600 break-words">
+                            <span className="break-all">
+                              {app.applicantEmail}
+                            </span>{' '}
+                            · <strong>Address:</strong> {app.districtAddress}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-700 bg-blue-50/60 border border-blue-200 rounded px-3 py-2">
+                          <span className="tabular-nums">
+                            FEE: <strong>৳{app.bookingFeeBdt.toLocaleString()}</strong>
+                          </span>
+                          <span>
+                            METHOD:{' '}
+                            <strong className="uppercase">
+                              {app.paymentMethod}
+                            </strong>
+                          </span>
+                          <span>
+                            SENDER: <strong>{app.senderNumber || 'N/A'}</strong>
+                          </span>
+                          <span>
+                            TRXID:{' '}
+                            <strong className="text-blue-800">
+                              {app.transactionId || 'N/A'}
+                            </strong>
+                          </span>
+                        </div>
+
+                        {app.seatConfirmationId && (
+                          <div className="flex flex-wrap items-center gap-2 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 text-xs">
+                            <span className="font-mono text-emerald-800 font-semibold uppercase">
+                              Seat ID:
+                            </span>
+                            <code className="font-mono font-extrabold text-[#0B1F4D]">
+                              {app.seatConfirmationId}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleCopy(app.seatConfirmationId)
+                              }
+                              className="inline-flex items-center gap-1 text-emerald-800 hover:text-emerald-950 font-semibold cursor-pointer"
+                            >
+                              {copiedText === app.seatConfirmationId ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="bg-slate-50 border border-slate-200 rounded px-3 py-2 text-xs space-y-1">
+                          <p>
+                            <strong>Experience Level:</strong>{' '}
+                            <span className="font-mono uppercase text-slate-800">
+                              {app.experienceLevel.replace('_', ' ')}
+                            </span>
+                          </p>
+                          {app.motivationNote && (
+                            <p className="text-slate-700">
+                              <strong>Goal / Question:</strong>{' '}
+                              {app.motivationNote}
+                            </p>
+                          )}
+                          {app.adminNote && (
+                            <p className="text-blue-800">
+                              <strong>Admin Note:</strong> {app.adminNote}
+                            </p>
+                          )}
+                        </div>
+
+                        <input
+                          type="text"
+                          maxLength={280}
+                          value={trainingNotes[app.id] ?? ''}
+                          onChange={(e) =>
+                            setTrainingNotes({
+                              ...trainingNotes,
+                              [app.id]: e.target.value,
+                            })
+                          }
+                          placeholder="Batch start date, shop address & seat confirmation note..."
+                          className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {app.status !== 'approved' &&
+                          app.status !== 'completed' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleUpdateTrainingStatus(
+                                  app,
+                                  'approved',
+                                  'verified'
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Verify Payment & Approve Seat</span>
+                            </button>
+                          )}
+
+                        {app.status !== 'completed' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateTrainingStatus(
+                                app,
+                                'completed',
+                                'verified'
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <span>Mark Completed</span>
+                          </button>
+                        )}
+
+                        {app.paymentStatus !== 'refunded' &&
+                          app.status !== 'completed' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleRejectAndRefundTraining(app)
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              <Wallet className="w-3.5 h-3.5" />
+                              <span>Reject & Refund ৳2,000 to Wallet</span>
+                            </button>
+                          )}
+
+                        {app.status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleUpdateTrainingStatus(
+                                app,
+                                'rejected',
+                                app.paymentStatus
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Reject (Fake TrxID)</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleDeleteTrainingApp(app.id)}
+                          className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {lastIssuedSeatBanner && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md px-4 py-3 text-xs sm:text-sm font-medium flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{lastIssuedSeatBanner}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLastIssuedSeatBanner('')}
+                className="text-xs underline cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: REAL-TIME LIVE CHAT INBOX */}
+      {tab === 'chat' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Conversations List */}
+          <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Student Live Chats ({chatThreads.length})
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Unread threads: {kpis.unreadChatCount}
+                </p>
+              </div>
+            </div>
+
+            {chatThreads.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                No student chat messages yet. When a student sends a message via
+                Live Chat, it appears here in real time.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200 max-h-[540px] overflow-y-auto">
+                {chatThreads.map((t) => {
+                  const active = selectedChatThread?.userUid === t.userUid;
+                  return (
+                    <button
+                      key={t.userUid}
+                      type="button"
+                      onClick={() => setSelectedChatUid(t.userUid)}
+                      className={`w-full text-left p-4 transition-colors cursor-pointer space-y-1 ${
+                        active ? 'bg-blue-50/80' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 truncate">
+                          {t.userName}
+                        </span>
+                        {t.unreadByAdmin && (
+                          <span className="font-mono text-[10px] uppercase bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">
+                            New
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-mono text-blue-700 truncate">
+                        {t.topic}
+                      </p>
+                      <p className="text-xs text-slate-600 truncate">
+                        {t.lastSenderRole === 'admin' ? 'You: ' : ''}
+                        {t.lastMessage}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Right: Active Thread & Reply Box */}
+          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col min-h-[460px] max-h-[600px]">
+            {!selectedChatThread ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-sm text-slate-500">
+                <MessageSquare className="w-8 h-8 text-slate-300 mb-2" />
+                <span>Select a student conversation on the left to reply.</span>
+              </div>
+            ) : (
+              <>
+                <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900 truncate">
+                      {selectedChatThread.userName}{' '}
+                      <span className="text-xs font-normal text-slate-500 break-all">
+                        ({selectedChatThread.userEmail})
+                      </span>
+                    </h3>
+                    <p className="text-[11px] font-mono text-blue-700">
+                      Topic: {selectedChatThread.topic}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleDeleteChatThread(selectedChatThread.userUid)
+                    }
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Chat</span>
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60">
+                  {chatMessages.map((msg) => {
+                    const isMine = msg.senderRole === 'admin';
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${
+                          isMine ? 'items-end' : 'items-start'
+                        }`}
+                      >
+                        <span className="text-[10px] font-mono text-slate-500 mb-0.5 px-1">
+                          {isMine ? 'You (Instructor)' : msg.senderName}
+                        </span>
+                        <div
+                          className={`max-w-[80%] rounded-md px-3.5 py-2 text-xs sm:text-sm leading-relaxed break-words whitespace-pre-wrap ${
+                            isMine
+                              ? 'bg-[#0B1F4D] text-white'
+                              : 'bg-white border border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                        {msg.createdAt?.toDate && (
+                          <span className="text-[10px] text-slate-400 mt-0.5 px-1 tabular-nums">
+                            {msg.createdAt.toDate().toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <form
+                  onSubmit={handleSendAdminChatReply}
+                  className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    minLength={SCHEMA_LIMITS.chatMessageText.min}
+                    maxLength={SCHEMA_LIMITS.chatMessageText.max}
+                    value={chatReplyDraft}
+                    onChange={(e) => setChatReplyDraft(e.target.value)}
+                    placeholder={`Reply to ${selectedChatThread.userName}...`}
+                    className="flex-1 min-w-0 min-h-[42px] px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingChatReply || !chatReplyDraft.trim()}
+                    className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer shrink-0"
+                  >
+                    {sendingChatReply ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    <span>Send Reply</span>
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -3017,6 +3712,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     tokens: true,
                     wallets: true,
                     refundRequests: true,
+                    trainingApplications: true,
                     courses: true,
                     remoteServices: true,
                   })
@@ -3045,6 +3741,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {
                     key: 'refundRequests',
                     label: `Refund Applications (${refundRequests.length})`,
+                  },
+                  {
+                    key: 'trainingApplications',
+                    label: `Live Training Applications (${trainingApps.length})`,
                   },
                   {
                     key: 'courses',
