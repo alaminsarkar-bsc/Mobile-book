@@ -202,6 +202,7 @@ export interface SupportThreadRecord {
   userUid: string;
   userName: string;
   userEmail: string;
+  userPhotoUrl: string;
   topic: string;
   lastMessage: string;
   lastSenderRole: ChatSenderRole;
@@ -265,6 +266,7 @@ export const SCHEMA_LIMITS = {
   districtAddress: { min: 2, max: 160 },
   trainingMotivation: { max: 350 },
   seatConfirmationId: { max: 32 },
+  chatUserPhotoUrl: { max: 500 },
   chatTopic: { max: 80 },
   chatLastMessage: { max: 300 },
   chatMessageText: { min: 1, max: 1000 },

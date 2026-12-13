@@ -2598,6 +2598,17 @@ export async function deleteTrainingApplicationAdmin(
 
 // ======================= REAL-TIME LIVE SUPPORT CHAT =======================
 
+function sanitizeChatPhotoUrl(raw?: string): string {
+  const clean = (raw || '').trim();
+  if (
+    clean.startsWith('https://') &&
+    clean.length <= SCHEMA_LIMITS.chatUserPhotoUrl.max
+  ) {
+    return clean;
+  }
+  return '';
+}
+
 function mapSupportThreadDoc(
   id: string,
   data: Record<string, unknown>
@@ -2609,6 +2620,9 @@ function mapSupportThreadDoc(
     userUid: String(data.userUid ?? id),
     userName: String(data.userName ?? 'Student'),
     userEmail: String(data.userEmail ?? ''),
+    userPhotoUrl: sanitizeChatPhotoUrl(
+      typeof data.userPhotoUrl === 'string' ? data.userPhotoUrl : ''
+    ),
     topic: String(data.topic ?? 'General Support'),
     lastMessage: String(data.lastMessage ?? ''),
     lastSenderRole: role,
@@ -2702,6 +2716,7 @@ export async function sendSupportMessage(params: {
   senderUid: string;
   senderName: string;
   senderEmail: string;
+  senderPhotoUrl?: string;
   senderRole: ChatSenderRole;
   topic?: string;
   text: string;
@@ -2728,6 +2743,7 @@ export async function sendSupportMessage(params: {
   const cleanEmail = (params.senderEmail || 'student@academy.local')
     .trim()
     .slice(0, SCHEMA_LIMITS.buyerEmail.max);
+  const cleanPhotoUrl = sanitizeChatPhotoUrl(params.senderPhotoUrl);
   const cleanTopic = (params.topic ?? 'Live Training & General Support')
     .trim()
     .slice(0, SCHEMA_LIMITS.chatTopic.max);
@@ -2745,6 +2761,7 @@ export async function sendSupportMessage(params: {
         userUid: params.threadUid,
         userName: cleanName,
         userEmail: cleanEmail,
+        userPhotoUrl: params.senderRole === 'student' ? cleanPhotoUrl : '',
         topic: cleanTopic,
         lastMessage: preview,
         lastSenderRole: params.senderRole,
@@ -2763,6 +2780,9 @@ export async function sendSupportMessage(params: {
       };
       if (params.senderRole === 'student') {
         updatePayload.userName = cleanName;
+        if (cleanPhotoUrl) {
+          updatePayload.userPhotoUrl = cleanPhotoUrl;
+        }
         if (cleanTopic) {
           updatePayload.topic = cleanTopic;
         }
@@ -2786,6 +2806,23 @@ export async function sendSupportMessage(params: {
       OperationType.WRITE,
       `supportThreads/${params.threadUid}/messages`
     );
+  }
+}
+
+export async function syncSupportThreadPhoto(
+  threadUid: string,
+  photoUrl: string
+): Promise<void> {
+  const cleanPhotoUrl = sanitizeChatPhotoUrl(photoUrl);
+  if (!cleanPhotoUrl || !SCHEMA_LIMITS.idPattern.test(threadUid)) return;
+  const path = `supportThreads/${threadUid}`;
+  try {
+    await updateDoc(doc(db, 'supportThreads', threadUid), {
+      userPhotoUrl: cleanPhotoUrl,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

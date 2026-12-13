@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
+import { BellRing, BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
@@ -17,6 +17,10 @@ import { VideoCoursesView } from './components/VideoCoursesView';
 import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
   fetchStoreSettings,
+  subscribeToAdminOrders,
+  subscribeToAdminRefundRequests,
+  subscribeToAdminSupportThreads,
+  subscribeToAdminTrainingApplications,
   subscribeToMyOrders,
   subscribeToMyRefundRequests,
   subscribeToMyTrainingApplications,
@@ -30,6 +34,7 @@ import {
   type OrderRecord,
   type RefundRequestRecord,
   type StoreSettings,
+  type SupportThreadRecord,
   type TrainingApplicationRecord,
   type WalletRecord,
 } from './types/bookStore';
@@ -60,6 +65,19 @@ function AppShell() {
   const [readerInitialPage, setReaderInitialPage] = useState(1);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [authError, setAuthError] = useState('');
+
+  // Live Admin action feeds (only active when signed in as verified Admin)
+  const [adminOrders, setAdminOrders] = useState<OrderRecord[]>([]);
+  const [adminRefundRequests, setAdminRefundRequests] = useState<
+    RefundRequestRecord[]
+  >([]);
+  const [adminTrainingApps, setAdminTrainingApps] = useState<
+    TrainingApplicationRecord[]
+  >([]);
+  const [adminChatThreads, setAdminChatThreads] = useState<
+    SupportThreadRecord[]
+  >([]);
+  const prevAdminTotalRef = useRef<number | null>(null);
 
   const isAdmin = Boolean(
     user &&
@@ -130,6 +148,97 @@ function AppShell() {
     };
   }, [authReady, user]);
 
+  // Real-time Admin queues & pending action counter across the entire site
+  useEffect(() => {
+    if (!authReady || !isAdmin) {
+      setAdminOrders([]);
+      setAdminRefundRequests([]);
+      setAdminTrainingApps([]);
+      setAdminChatThreads([]);
+      prevAdminTotalRef.current = null;
+      return;
+    }
+    const unsubOrders = subscribeToAdminOrders(setAdminOrders);
+    const unsubRefunds = subscribeToAdminRefundRequests(setAdminRefundRequests);
+    const unsubTraining = subscribeToAdminTrainingApplications(
+      setAdminTrainingApps
+    );
+    const unsubChats = subscribeToAdminSupportThreads(setAdminChatThreads);
+    return () => {
+      unsubOrders();
+      unsubRefunds();
+      unsubTraining();
+      unsubChats();
+    };
+  }, [authReady, isAdmin]);
+
+  const adminActionCounts = useMemo(() => {
+    const pendingOrders = adminOrders.filter(
+      (o) => o.status === 'pending'
+    ).length;
+    const pendingTraining = adminTrainingApps.filter(
+      (a) => a.status === 'pending'
+    ).length;
+    const pendingRefunds = adminRefundRequests.filter(
+      (r) => r.status === 'pending'
+    ).length;
+    const unreadChats = adminChatThreads.filter(
+      (t) => t.unreadByAdmin
+    ).length;
+    const total =
+      pendingOrders + pendingTraining + pendingRefunds + unreadChats;
+    return {
+      pendingOrders,
+      pendingTraining,
+      pendingRefunds,
+      unreadChats,
+      total,
+    };
+  }, [adminOrders, adminTrainingApps, adminRefundRequests, adminChatThreads]);
+
+  useEffect(() => {
+    const baseTitle = 'Al Amin Hardware Academy — Mobile Repair Book';
+    if (isAdmin && adminActionCounts.total > 0) {
+      document.title = `(+${adminActionCounts.total}) ${baseTitle}`;
+    } else {
+      document.title = baseTitle;
+    }
+
+    if (!isAdmin) {
+      prevAdminTotalRef.current = null;
+      return;
+    }
+
+    if (
+      prevAdminTotalRef.current !== null &&
+      adminActionCounts.total > prevAdminTotalRef.current
+    ) {
+      // Subtle short notification chime when a new order/request arrives while Admin is online
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          gain.gain.setValueAtTime(0.06, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.18);
+        }
+      } catch {
+        // Ignore browser audio autoplay restrictions
+      }
+    }
+    prevAdminTotalRef.current = adminActionCounts.total;
+  }, [isAdmin, adminActionCounts.total]);
+
   const handleSignIn = async () => {
     setAuthError('');
     try {
@@ -191,8 +300,78 @@ function AppShell() {
         user={user}
         walletBalance={wallet ? wallet.balanceBdt : null}
         isAdmin={isAdmin}
+        adminActionCount={isAdmin ? adminActionCounts.total : 0}
         onSignOut={handleSignOut}
       />
+
+      {isAdmin && adminActionCounts.total > 0 && activeView !== 'admin' && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 font-medium">
+              <BellRing className="w-4 h-4 text-rose-600 shrink-0" />
+              <span className="font-mono font-bold text-rose-700 tabular-nums">
+                +{adminActionCounts.total} New Admin Action
+                {adminActionCounts.total > 1 ? 's' : ''}:
+              </span>
+              {adminActionCounts.pendingOrders > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTab('orders');
+                    setActiveView('admin');
+                  }}
+                  className="underline font-semibold text-[#0B1F4D] hover:text-blue-700 cursor-pointer tabular-nums"
+                >
+                  Orders (+{adminActionCounts.pendingOrders})
+                </button>
+              )}
+              {adminActionCounts.pendingTraining > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTab('training');
+                    setActiveView('admin');
+                  }}
+                  className="underline font-semibold text-[#0B1F4D] hover:text-blue-700 cursor-pointer tabular-nums"
+                >
+                  Training (+{adminActionCounts.pendingTraining})
+                </button>
+              )}
+              {adminActionCounts.unreadChats > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTab('chat');
+                    setActiveView('admin');
+                  }}
+                  className="underline font-semibold text-[#0B1F4D] hover:text-blue-700 cursor-pointer tabular-nums"
+                >
+                  Live Chat (+{adminActionCounts.unreadChats})
+                </button>
+              )}
+              {adminActionCounts.pendingRefunds > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTab('refunds');
+                    setActiveView('admin');
+                  }}
+                  className="underline font-semibold text-[#0B1F4D] hover:text-blue-700 cursor-pointer tabular-nums"
+                >
+                  Refunds (+{adminActionCounts.pendingRefunds})
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveView('admin')}
+              className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-[11px] font-semibold rounded cursor-pointer shrink-0"
+            >
+              Open Admin Panel
+            </button>
+          </div>
+        </div>
+      )}
 
       {authError && (
         <div className="bg-rose-50 border-b border-rose-200 px-4 py-2.5 text-xs text-rose-800 flex items-center justify-between gap-4">
@@ -427,6 +606,10 @@ function AppShell() {
             user={user}
             settings={settings}
             initialTab={adminTab}
+            liveOrders={adminOrders}
+            liveRefundRequests={adminRefundRequests}
+            liveTrainingApps={adminTrainingApps}
+            liveChatThreads={adminChatThreads}
             onSettingsSaved={setSettings}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />

@@ -7,6 +7,7 @@ import {
   Phone,
   Send,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -14,6 +15,7 @@ import {
   sendSupportMessage,
   subscribeToMySupportThread,
   subscribeToThreadMessages,
+  syncSupportThreadPhoto,
 } from '../services/storeService';
 import {
   SCHEMA_LIMITS,
@@ -40,6 +42,72 @@ const CHAT_TOPICS = [
   'Wallet & Refund',
 ] as const;
 
+const STUDENT_QUICK_GREETINGS: ReadonlyArray<{
+  id: string;
+  label: string;
+  topic: (typeof CHAT_TOPICS)[number];
+  text: string;
+}> = [
+  {
+    id: 'training',
+    label: '১ মাসের লাইভ ট্রেনিং ও ২০,০০০৳ ফি',
+    topic: 'Live Training Admission',
+    text: 'আসসালামু আলাইকুম স্যার, আমি ১ মাসের লাইভ শপ প্র্যাকটিক্যাল ট্রেনিং (মোট ফি ৳২০,০০০, সিট বুকিং ৳২,০০০) সম্পর্কে জানতে চাই।',
+  },
+  {
+    id: 'seat',
+    label: '২,০০০৳ সিট বুকিং ও Admit Pass',
+    topic: 'Live Training Admission',
+    text: 'আসসালামু আলাইকুম, আমি ৳২,০০০ সিট বুকিং পেমেন্ট ও Seat Confirmation ID / Admit Pass সম্পর্কে সাহায্য চাচ্ছি।',
+  },
+  {
+    id: 'book',
+    label: '৩০৮ পৃষ্ঠার বই ও টোকেন হেল্প',
+    topic: 'Book & Token',
+    text: 'আসসালামু আলাইকুম, হার্ডওয়্যার PDF বই (৳৪৯০) ও Access Token অ্যাক্টিভেশন নিয়ে সাহায্য প্রয়োজন।',
+  },
+  {
+    id: 'remote',
+    label: 'রিমোট Android / iPhone সার্ভিস',
+    topic: 'Remote Servicing',
+    text: 'আসসালামু আলাইকুম, আমার ডিভাইসের রিমোট (AnyDesk) সার্ভিসিং সম্পর্কে কথা বলতে চাই।',
+  },
+];
+
+const StudentAvatarBadge: React.FC<{
+  photoUrl?: string | null;
+  name: string;
+}> = ({ photoUrl, name }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
+
+  const initial = (name || 'S').trim().charAt(0).toUpperCase() || 'S';
+
+  if (photoUrl && !imgFailed) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        className="w-7 h-7 rounded-full object-cover border border-white/30 shrink-0"
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className="w-7 h-7 rounded-full bg-blue-800 border border-white/25 text-white text-xs font-bold inline-flex items-center justify-center shrink-0"
+    >
+      {initial}
+    </span>
+  );
+};
+
 export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   user,
   isAdmin,
@@ -55,8 +123,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   const [topic, setTopic] = useState<string>(CHAT_TOPICS[0]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [showQuickPrompts, setShowQuickPrompts] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const syncedPhotoForUidRef = useRef<string>('');
 
   useEffect(() => {
     if (!user || isAdmin) {
@@ -80,6 +150,23 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
     return unsub;
   }, [user, isAdmin, isOpen]);
 
+  // Backfill student's Google profile image onto existing support threads seamlessly
+  useEffect(() => {
+    if (
+      !user ||
+      isAdmin ||
+      !thread ||
+      thread.userPhotoUrl ||
+      !user.photoURL ||
+      !user.photoURL.startsWith('https://') ||
+      syncedPhotoForUidRef.current === user.uid
+    ) {
+      return;
+    }
+    syncedPhotoForUidRef.current = user.uid;
+    void syncSupportThreadPhoto(user.uid, user.photoURL);
+  }, [user, isAdmin, thread]);
+
   useEffect(() => {
     if (!user || isAdmin || !isOpen || !thread?.unreadByUser) {
       return;
@@ -102,11 +189,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
 
   const hasUnread = Boolean(!isAdmin && thread?.unreadByUser);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const dispatchMessage = async (textToSend: string, targetTopic?: string) => {
     if (!user || isAdmin) return;
-    const text = draft.trim();
-    if (!text) return;
+    const clean = textToSend.trim();
+    if (!clean) return;
 
     setErrorMsg('');
     setSending(true);
@@ -116,11 +202,13 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
         senderUid: user.uid,
         senderName: user.displayName || 'Student',
         senderEmail: user.email || '',
+        senderPhotoUrl: user.photoURL || '',
         senderRole: 'student',
-        topic,
-        text,
+        topic: targetTopic || topic,
+        text: clean,
       });
       setDraft('');
+      setShowQuickPrompts(false);
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -130,6 +218,18 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchMessage(draft);
+  };
+
+  const handleQuickGreetingClick = async (
+    preset: (typeof STUDENT_QUICK_GREETINGS)[number]
+  ) => {
+    setTopic(preset.topic);
+    await dispatchMessage(preset.text, preset.topic);
   };
 
   return (
@@ -154,23 +254,31 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
       {isOpen && (
         <aside
           aria-label="Live Support Chat"
-          className="fixed bottom-16 right-3 left-3 sm:left-auto sm:w-96 md:bottom-5 md:right-5 z-50 bg-white border border-slate-300 rounded-lg shadow-2xl flex flex-col max-h-[75vh] overflow-hidden"
+          className="fixed bottom-16 right-3 left-3 sm:left-auto sm:w-96 md:bottom-5 md:right-5 z-50 bg-white border border-slate-300 rounded-lg shadow-2xl flex flex-col max-h-[78vh] overflow-hidden"
         >
           {/* Header */}
           <div className="bg-[#0B1F4D] text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0">
-            <div className="min-w-0">
-              <p className="text-[10px] font-mono uppercase tracking-wider text-blue-200">
-                Direct Instructor Support
-              </p>
-              <h2 className="text-sm font-bold truncate">
-                MD Al Amin Sarkar · Live Chat
-              </h2>
+            <div className="flex items-center gap-2.5 min-w-0">
+              {user && !isAdmin && (
+                <StudentAvatarBadge
+                  photoUrl={user.photoURL}
+                  name={user.displayName || 'Student'}
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-[10px] font-mono uppercase tracking-wider text-blue-200">
+                  Direct Instructor Support
+                </p>
+                <h2 className="text-sm font-bold truncate">
+                  MD Al Amin Sarkar · Live Chat
+                </h2>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => onToggleOpen(false)}
               aria-label="Close Live Chat"
-              className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -257,57 +365,102 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                 </select>
               </div>
 
-              {/* Message list */}
+              {/* Message list & Welcome Auto-Greeting Card */}
               <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70 min-h-[220px] max-h-[340px]">
-                {messages.length === 0 ? (
-                  <div className="bg-white border border-slate-200 rounded-md p-4 text-xs text-slate-600 space-y-1.5">
-                    <p className="font-semibold text-slate-900">
-                      আসসালামু আলাইকুম, {user.displayName || 'Student'}!
-                    </p>
-                    <p className="leading-relaxed">
-                      ১ মাসের লাইভ শপ ট্রেনিং, Seat Confirmation ID, বই বা
-                      রিমোট সার্ভিস নিয়ে আপনার প্রশ্ন এখানে লিখুন—MD Al Amin
-                      Sarkar সরাসরি উত্তর দেবেন।
-                    </p>
+                {/* Personalized Academy Auto-Greeting Card */}
+                <div className="bg-white border border-blue-200 rounded-md p-3.5 text-xs text-slate-700 space-y-2 shadow-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#0B1F4D]">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <span>
+                        আসসালামু আলাইকুম, {user.displayName || 'Student'}!
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-mono uppercase text-blue-700 font-semibold">
+                      Welcome
+                    </span>
                   </div>
-                ) : (
-                  messages.map((msg) => {
-                    const isMine = msg.senderRole === 'student';
-                    return (
+                  <p className="leading-relaxed text-slate-600">
+                    <strong>Al Amin Hardware Academy</strong>-তে স্বাগতম। ১
+                    মাসের লাইভ শপ ট্রেনিং (ফি ৳২০,০০০ · বুকিং ৳২,০০০), Admit
+                    Pass, ৩০৮ পৃষ্ঠার বইয়ের টোকেন অথবা রিমোট সার্ভিস নিয়ে
+                    নিচের যেকোনো বাটনে ট্যাপ করে অথবা সরাসরি লিখে মেসেজ পাঠান।
+                  </p>
+                  {(messages.length === 0 || showQuickPrompts) && (
+                    <div className="pt-1 flex flex-wrap gap-1.5">
+                      {STUDENT_QUICK_GREETINGS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          disabled={sending}
+                          onClick={() => void handleQuickGreetingClick(preset)}
+                          className="text-left px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 border border-blue-200 text-[#0B1F4D] text-[11px] font-semibold rounded transition-colors cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {messages.map((msg) => {
+                  const isMine = msg.senderRole === 'student';
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${
+                        isMine ? 'items-end' : 'items-start'
+                      }`}
+                    >
+                      <span className="text-[10px] font-mono text-slate-500 mb-0.5 px-1">
+                        {isMine
+                          ? 'You'
+                          : `${msg.senderName || 'MD Al Amin Sarkar'} · Admin`}
+                      </span>
                       <div
-                        key={msg.id}
-                        className={`flex flex-col ${
-                          isMine ? 'items-end' : 'items-start'
+                        className={`max-w-[85%] rounded-md px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap ${
+                          isMine
+                            ? 'bg-[#0B1F4D] text-white'
+                            : 'bg-white border border-slate-200 text-slate-800'
                         }`}
                       >
-                        <span className="text-[10px] font-mono text-slate-500 mb-0.5 px-1">
-                          {isMine
-                            ? 'You'
-                            : `${msg.senderName || 'MD Al Amin Sarkar'} · Admin`}
-                        </span>
-                        <div
-                          className={`max-w-[85%] rounded-md px-3 py-2 text-xs leading-relaxed break-words whitespace-pre-wrap ${
-                            isMine
-                              ? 'bg-[#0B1F4D] text-white'
-                              : 'bg-white border border-slate-200 text-slate-800'
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
-                        {msg.createdAt?.toDate && (
-                          <span className="text-[10px] text-slate-400 mt-0.5 px-1 tabular-nums">
-                            {msg.createdAt.toDate().toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        )}
+                        {msg.text}
                       </div>
-                    );
-                  })
-                )}
+                      {msg.createdAt?.toDate && (
+                        <span className="text-[10px] text-slate-400 mt-0.5 px-1 tabular-nums">
+                          {msg.createdAt.toDate().toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
                 <div ref={messagesEndRef} />
               </div>
+
+              {messages.length > 0 && (
+                <div className="px-3.5 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickPrompts((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>
+                      {showQuickPrompts
+                        ? 'Hide Quick Greetings'
+                        : 'Quick Greetings / Questions'}
+                    </span>
+                  </button>
+                  {whatsappNumber && (
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {whatsappNumber}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {errorMsg && (
                 <div className="px-3.5 py-2 bg-rose-50 border-t border-rose-200 text-[11px] text-rose-800">

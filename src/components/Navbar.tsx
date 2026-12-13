@@ -34,6 +34,7 @@ interface NavbarProps {
   user: User | null;
   walletBalance: number | null;
   isAdmin: boolean;
+  adminActionCount?: number;
   onSignOut: () => void;
 }
 
@@ -44,6 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   user,
   walletBalance,
   isAdmin,
+  adminActionCount = 0,
   onSignOut,
 }) => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -135,12 +137,36 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Admin</span>
+                {adminActionCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                    +{adminActionCount}
+                  </span>
+                )}
               </button>
             )}
           </nav>
 
           {/* Zone 3: Account Dropdown + Access PDF CTA */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                aria-label="Open Seller Admin Panel"
+                className={`md:hidden min-h-[38px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeView === 'admin'
+                    ? 'border-[#0B1F4D] bg-blue-50 text-[#0B1F4D]'
+                    : 'border-slate-300 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
+                {adminActionCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                    +{adminActionCount}
+                  </span>
+                )}
+              </button>
+            )}
             {user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -209,10 +235,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setAccountMenuOpen(false);
                           onNavigate('admin');
                         }}
-                        className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-semibold text-[#0B1F4D] hover:bg-blue-50 flex items-center gap-2 cursor-pointer"
+                        className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-semibold text-[#0B1F4D] hover:bg-blue-50 flex items-center justify-between gap-2 cursor-pointer"
                       >
-                        <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
-                        <span>Seller Admin Panel</span>
+                        <span className="inline-flex items-center gap-2">
+                          <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
+                          <span>Seller Admin Panel</span>
+                        </span>
+                        {adminActionCount > 0 && (
+                          <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                            +{adminActionCount}
+                          </span>
+                        )}
                       </button>
                     )}
 

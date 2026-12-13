@@ -106,36 +106,115 @@ interface AdminDashboardProps {
   user: User;
   settings: StoreSettings;
   initialTab?: AdminTab;
+  liveOrders?: OrderRecord[];
+  liveRefundRequests?: RefundRequestRecord[];
+  liveTrainingApps?: TrainingApplicationRecord[];
+  liveChatThreads?: SupportThreadRecord[];
   onSettingsSaved: (next: StoreSettings) => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
+
+const ADMIN_CUSTOM_GREETING_KEY = 'alamin_admin_custom_greeting';
+const DEFAULT_ADMIN_AUTO_GREETING =
+  'আসসালামু আলাইকুম {name} ভাই! Al Amin Hardware Academy-তে আপনাকে স্বাগতম। ১ মাসের লাইভ শপ ট্রেনিং, বই বা রিমোট সার্ভিস—কীভাবে সাহায্য করতে পারি বলুন?';
+
+const ChatUserAvatar: React.FC<{
+  photoUrl?: string | null;
+  name: string;
+  size?: 'sm' | 'md' | 'lg';
+  tone?: 'student' | 'admin';
+}> = ({ photoUrl, name, size = 'md', tone = 'student' }) => {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [photoUrl]);
+
+  const sizeClass =
+    size === 'sm'
+      ? 'w-6 h-6 text-[10px]'
+      : size === 'lg'
+      ? 'w-10 h-10 text-sm'
+      : 'w-9 h-9 text-xs';
+
+  const initial = (name || 'S').trim().charAt(0).toUpperCase() || 'S';
+
+  if (photoUrl && !imgError) {
+    return (
+      <img
+        src={photoUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        onError={() => setImgError(true)}
+        className={`${sizeClass} rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`${sizeClass} rounded-full font-bold inline-flex items-center justify-center shrink-0 border ${
+        tone === 'admin'
+          ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+          : 'bg-blue-100 text-[#0B1F4D] border-blue-200'
+      }`}
+    >
+      {initial}
+    </span>
+  );
+};
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   settings,
   initialTab = 'orders',
+  liveOrders,
+  liveRefundRequests,
+  liveTrainingApps,
+  liveChatThreads,
   onSettingsSaved,
   onPreviewReaderWithToken,
 }) => {
   const [tab, setTab] = useState<AdminTab>(initialTab);
-  const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [refundRequests, setRefundRequests] = useState<RefundRequestRecord[]>(
-    []
-  );
+  const [localOrders, setLocalOrders] = useState<OrderRecord[]>([]);
+  const [localRefundRequests, setLocalRefundRequests] = useState<
+    RefundRequestRecord[]
+  >([]);
   const [tokens, setTokens] = useState<AccessTokenRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [courses, setCourses] = useState<CourseRecord[]>([]);
   const [remoteServices, setRemoteServices] = useState<RemoteServiceRecord[]>(
     []
   );
-  const [trainingApps, setTrainingApps] = useState<
+  const [localTrainingApps, setLocalTrainingApps] = useState<
     TrainingApplicationRecord[]
   >([]);
-  const [chatThreads, setChatThreads] = useState<SupportThreadRecord[]>([]);
+  const [localChatThreads, setLocalChatThreads] = useState<
+    SupportThreadRecord[]
+  >([]);
+
+  const orders = liveOrders ?? localOrders;
+  const refundRequests = liveRefundRequests ?? localRefundRequests;
+  const trainingApps = liveTrainingApps ?? localTrainingApps;
+  const chatThreads = liveChatThreads ?? localChatThreads;
   const [selectedChatUid, setSelectedChatUid] = useState<string>('');
   const [chatMessages, setChatMessages] = useState<SupportMessageRecord[]>([]);
   const [chatReplyDraft, setChatReplyDraft] = useState('');
   const [sendingChatReply, setSendingChatReply] = useState(false);
+  const [autoGreetingTemplate, setAutoGreetingTemplate] = useState<string>(
+    () => {
+      try {
+        return (
+          localStorage.getItem(ADMIN_CUSTOM_GREETING_KEY) ||
+          DEFAULT_ADMIN_AUTO_GREETING
+        );
+      } catch {
+        return DEFAULT_ADMIN_AUTO_GREETING;
+      }
+    }
+  );
+  const [editingAutoGreeting, setEditingAutoGreeting] = useState(false);
 
   // Orders & Training filter & actions
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
@@ -281,23 +360,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [settings]);
 
   useEffect(() => {
-    const unsubOrders = subscribeToAdminOrders(setOrders);
-    const unsubRefunds = subscribeToAdminRefundRequests(setRefundRequests);
+    const unsubOrders =
+      liveOrders === undefined
+        ? subscribeToAdminOrders(setLocalOrders)
+        : undefined;
+    const unsubRefunds =
+      liveRefundRequests === undefined
+        ? subscribeToAdminRefundRequests(setLocalRefundRequests)
+        : undefined;
+    const unsubTraining =
+      liveTrainingApps === undefined
+        ? subscribeToAdminTrainingApplications(setLocalTrainingApps)
+        : undefined;
+    const unsubChat =
+      liveChatThreads === undefined
+        ? subscribeToAdminSupportThreads(setLocalChatThreads)
+        : undefined;
     const unsubTokens = subscribeToAdminTokens(setTokens);
     const unsubWallets = subscribeToAdminWallets(setWallets);
-    const unsubTraining = subscribeToAdminTrainingApplications(setTrainingApps);
-    const unsubChat = subscribeToAdminSupportThreads(setChatThreads);
     void fetchAllCoursesAdmin().then(setCourses);
     void fetchAllRemoteServicesAdmin().then(setRemoteServices);
     return () => {
-      unsubOrders();
-      unsubRefunds();
+      unsubOrders?.();
+      unsubRefunds?.();
+      unsubTraining?.();
+      unsubChat?.();
       unsubTokens();
       unsubWallets();
-      unsubTraining();
-      unsubChat();
     };
-  }, []);
+  }, [
+    liveOrders === undefined,
+    liveRefundRequests === undefined,
+    liveTrainingApps === undefined,
+    liveChatThreads === undefined,
+  ]);
 
   const selectedChatThread = useMemo(
     () =>
@@ -345,9 +441,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         (o.status === 'approved' || o.status === 'completed') &&
         o.paymentMethod !== 'wallet'
     );
-    const pendingOrders = orders.filter(
-      (o) => o.status === 'pending' || o.status === 'in_progress'
-    );
+    const pendingOrders = orders.filter((o) => o.status === 'pending');
+    const inProgressRemoteCount = orders.filter(
+      (o) => o.status === 'in_progress'
+    ).length;
+    const pendingByCategory: Record<'all' | OrderCategory, number> = {
+      all: pendingOrders.length,
+      wallet: pendingOrders.filter((o) => o.orderCategory === 'wallet').length,
+      book: pendingOrders.filter((o) => o.orderCategory === 'book').length,
+      course: pendingOrders.filter((o) => o.orderCategory === 'course').length,
+      remote: pendingOrders.filter((o) => o.orderCategory === 'remote').length,
+    };
     const totalRevenue = paidOrders.reduce(
       (sum, o) => sum + (Number(o.amountBdt) || 0),
       0
@@ -360,9 +464,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       (a) => a.status === 'pending'
     ).length;
     const unreadChatCount = chatThreads.filter((t) => t.unreadByAdmin).length;
+    const totalActionCount =
+      pendingOrders.length +
+      pendingTrainingCount +
+      pendingRefundCount +
+      unreadChatCount;
     return {
       totalRevenue,
       pendingCount: pendingOrders.length,
+      inProgressRemoteCount,
+      pendingByCategory,
       paidCount: orders.filter(
         (o) => o.status === 'approved' || o.status === 'completed'
       ).length,
@@ -370,6 +481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       pendingRefundCount,
       pendingTrainingCount,
       unreadChatCount,
+      totalActionCount,
     };
   }, [orders, tokens, refundRequests, trainingApps, chatThreads]);
 
@@ -570,10 +682,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleSendAdminChatReply = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendAdminChatText = async (rawText: string) => {
     if (!selectedChatThread) return;
-    const text = chatReplyDraft.trim();
+    const text = rawText.trim();
     if (!text) return;
 
     setActionError('');
@@ -595,6 +706,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } finally {
       setSendingChatReply(false);
     }
+  };
+
+  const handleSendAdminChatReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendAdminChatText(chatReplyDraft);
+  };
+
+  const formatGreetingForStudent = (template: string, studentName: string) => {
+    const cleanStudentName = studentName.trim() || 'ভাই';
+    return template.replace(/\{name\}/gi, cleanStudentName);
+  };
+
+  const handleSaveAutoGreetingTemplate = () => {
+    const cleaned =
+      autoGreetingTemplate.trim() || DEFAULT_ADMIN_AUTO_GREETING;
+    setAutoGreetingTemplate(cleaned);
+    try {
+      localStorage.setItem(ADMIN_CUSTOM_GREETING_KEY, cleaned);
+    } catch {
+      // Ignore storage failure
+    }
+    setEditingAutoGreeting(false);
   };
 
   const handleDeleteChatThread = async (threadUid: string) => {
@@ -1102,13 +1235,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             type="button"
             onClick={() => setTab('orders')}
-            className={`min-h-[40px] shrink-0 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'orders'
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            Orders ({kpis.pendingCount})
+            <span>Orders</span>
+            {kpis.pendingCount > 0 ? (
+              <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                +{kpis.pendingCount}
+              </span>
+            ) : (
+              <span className="font-mono text-xs opacity-75 tabular-nums">
+                (0)
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1120,7 +1262,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             <GraduationCap className="w-4 h-4" />
-            <span>Training ({kpis.pendingTrainingCount})</span>
+            <span>Training</span>
+            {kpis.pendingTrainingCount > 0 ? (
+              <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                +{kpis.pendingTrainingCount}
+              </span>
+            ) : (
+              <span className="font-mono text-xs opacity-75 tabular-nums">
+                (0)
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1132,7 +1283,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             <MessageSquare className="w-4 h-4" />
-            <span>Live Chat ({kpis.unreadChatCount})</span>
+            <span>Live Chat</span>
+            {kpis.unreadChatCount > 0 ? (
+              <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                +{kpis.unreadChatCount}
+              </span>
+            ) : (
+              <span className="font-mono text-xs opacity-75 tabular-nums">
+                (0)
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1144,7 +1304,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             }`}
           >
             <RefreshCcw className="w-4 h-4" />
-            <span>Refunds ({kpis.pendingRefundCount})</span>
+            <span>Refunds</span>
+            {kpis.pendingRefundCount > 0 ? (
+              <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                +{kpis.pendingRefundCount}
+              </span>
+            ) : (
+              <span className="font-mono text-xs opacity-75 tabular-nums">
+                (0)
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1218,14 +1387,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ৳{kpis.totalRevenue.toLocaleString()}
           </span>
         </div>
-        <div className="bg-white border border-slate-200 rounded-md p-5">
+        <button
+          type="button"
+          onClick={() => {
+            if (kpis.pendingCount > 0) {
+              setTab('orders');
+              setOrderFilter('pending');
+            } else if (kpis.pendingTrainingCount > 0) {
+              setTab('training');
+            } else if (kpis.unreadChatCount > 0) {
+              setTab('chat');
+            } else if (kpis.pendingRefundCount > 0) {
+              setTab('refunds');
+            }
+          }}
+          className={`text-left border rounded-md p-5 transition-colors cursor-pointer ${
+            kpis.totalActionCount > 0
+              ? 'bg-rose-50/70 border-rose-300 hover:bg-rose-50'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
           <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-            Needs Action
+            Pending New Actions
           </span>
-          <span className="text-2xl font-bold font-mono text-amber-700 tabular-nums">
-            {kpis.pendingCount}
+          <span
+            className={`text-2xl font-bold font-mono tabular-nums ${
+              kpis.totalActionCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+            }`}
+          >
+            {kpis.totalActionCount > 0 ? `+${kpis.totalActionCount}` : '0'}
           </span>
-        </div>
+          <span className="block text-[11px] text-slate-600 mt-1 font-mono tabular-nums">
+            Ord {kpis.pendingCount} · Seat {kpis.pendingTrainingCount} · Chat{' '}
+            {kpis.unreadChatCount} · Ref {kpis.pendingRefundCount}
+          </span>
+        </button>
         <div className="bg-white border border-slate-200 rounded-md p-5">
           <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
             Approved / Completed
@@ -1265,20 +1461,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     { id: 'course', label: 'Video Course' },
                     { id: 'remote', label: 'Remote Service' },
                   ] as const
-                ).map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat.id)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer ${
-                      categoryFilter === cat.id
-                        ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
+                ).map((cat) => {
+                  const catPending = kpis.pendingByCategory[cat.id];
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border cursor-pointer ${
+                        categoryFilter === cat.id
+                          ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      {catPending > 0 && (
+                        <span className="font-mono text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                          +{catPending}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="relative w-full sm:w-72">
@@ -1304,20 +1508,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   'service_failed',
                   'rejected',
                 ] as const
-              ).map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setOrderFilter(status)}
-                  className={`px-2.5 py-1 text-[11px] font-mono uppercase font-semibold rounded border cursor-pointer ${
-                    orderFilter === status
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {status.replace('_', ' ')}
-                </button>
-              ))}
+              ).map((status) => {
+                const statusBadge =
+                  status === 'pending'
+                    ? kpis.pendingCount
+                    : status === 'in_progress'
+                    ? kpis.inProgressRemoteCount
+                    : 0;
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setOrderFilter(status)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono uppercase font-semibold rounded border cursor-pointer ${
+                      orderFilter === status
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span>{status.replace('_', ' ')}</span>
+                    {statusBadge > 0 && (
+                      <span
+                        className={`px-1 py-0.5 rounded text-[10px] tabular-nums leading-none ${
+                          status === 'pending'
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-blue-700 text-white'
+                        }`}
+                      >
+                        {status === 'pending' ? `+${statusBadge}` : statusBadge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1964,7 +2187,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 Live Chat, it appears here in real time.
               </div>
             ) : (
-              <div className="divide-y divide-slate-200 max-h-[540px] overflow-y-auto">
+              <div className="divide-y divide-slate-200 max-h-[580px] overflow-y-auto">
                 {chatThreads.map((t) => {
                   const active = selectedChatThread?.userUid === t.userUid;
                   return (
@@ -1972,27 +2195,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={t.userUid}
                       type="button"
                       onClick={() => setSelectedChatUid(t.userUid)}
-                      className={`w-full text-left p-4 transition-colors cursor-pointer space-y-1 ${
+                      className={`w-full text-left p-3.5 transition-colors cursor-pointer flex items-start gap-3 ${
                         active ? 'bg-blue-50/80' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {t.userName}
-                        </span>
-                        {t.unreadByAdmin && (
-                          <span className="font-mono text-[10px] uppercase bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">
-                            New
+                      <ChatUserAvatar
+                        photoUrl={t.userPhotoUrl}
+                        name={t.userName}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {t.userName}
                           </span>
-                        )}
+                          {t.unreadByAdmin && (
+                            <span className="font-mono text-[10px] uppercase bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">
+                              New
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-mono text-blue-700 truncate">
+                          {t.topic}
+                        </p>
+                        <p className="text-xs text-slate-600 truncate">
+                          {t.lastSenderRole === 'admin' ? 'You: ' : ''}
+                          {t.lastMessage}
+                        </p>
                       </div>
-                      <p className="text-[11px] font-mono text-blue-700 truncate">
-                        {t.topic}
-                      </p>
-                      <p className="text-xs text-slate-600 truncate">
-                        {t.lastSenderRole === 'admin' ? 'You: ' : ''}
-                        {t.lastMessage}
-                      </p>
                     </button>
                   );
                 })}
@@ -2001,7 +2231,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {/* Right: Active Thread & Reply Box */}
-          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col min-h-[460px] max-h-[600px]">
+          <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col min-h-[500px] max-h-[680px]">
             {!selectedChatThread ? (
               <div className="flex-1 flex flex-col items-center justify-center p-10 text-center text-sm text-slate-500">
                 <MessageSquare className="w-8 h-8 text-slate-300 mb-2" />
@@ -2010,16 +2240,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ) : (
               <>
                 <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-slate-900 truncate">
-                      {selectedChatThread.userName}{' '}
-                      <span className="text-xs font-normal text-slate-500 break-all">
-                        ({selectedChatThread.userEmail})
-                      </span>
-                    </h3>
-                    <p className="text-[11px] font-mono text-blue-700">
-                      Topic: {selectedChatThread.topic}
-                    </p>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ChatUserAvatar
+                      photoUrl={selectedChatThread.userPhotoUrl}
+                      name={selectedChatThread.userName}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-slate-900 truncate">
+                        {selectedChatThread.userName}{' '}
+                        <span className="text-xs font-normal text-slate-500 break-all">
+                          ({selectedChatThread.userEmail})
+                        </span>
+                      </h3>
+                      <p className="text-[11px] font-mono text-blue-700">
+                        Topic: {selectedChatThread.topic}
+                      </p>
+                    </div>
                   </div>
 
                   <button
@@ -2040,30 +2277,140 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     return (
                       <div
                         key={msg.id}
-                        className={`flex flex-col ${
-                          isMine ? 'items-end' : 'items-start'
+                        className={`flex items-end gap-2 ${
+                          isMine ? 'justify-end' : 'justify-start'
                         }`}
                       >
-                        <span className="text-[10px] font-mono text-slate-500 mb-0.5 px-1">
-                          {isMine ? 'You (Instructor)' : msg.senderName}
-                        </span>
+                        {!isMine && (
+                          <ChatUserAvatar
+                            photoUrl={selectedChatThread.userPhotoUrl}
+                            name={msg.senderName || selectedChatThread.userName}
+                            size="sm"
+                          />
+                        )}
                         <div
-                          className={`max-w-[80%] rounded-md px-3.5 py-2 text-xs sm:text-sm leading-relaxed break-words whitespace-pre-wrap ${
-                            isMine
-                              ? 'bg-[#0B1F4D] text-white'
-                              : 'bg-white border border-slate-200 text-slate-800'
+                          className={`flex flex-col max-w-[78%] ${
+                            isMine ? 'items-end' : 'items-start'
                           }`}
                         >
-                          {msg.text}
-                        </div>
-                        {msg.createdAt?.toDate && (
-                          <span className="text-[10px] text-slate-400 mt-0.5 px-1 tabular-nums">
-                            {msg.createdAt.toDate().toLocaleString()}
+                          <span className="text-[10px] font-mono text-slate-500 mb-0.5 px-1">
+                            {isMine ? 'You (Instructor)' : msg.senderName}
                           </span>
+                          <div
+                            className={`rounded-md px-3.5 py-2 text-xs sm:text-sm leading-relaxed break-words whitespace-pre-wrap ${
+                              isMine
+                                ? 'bg-[#0B1F4D] text-white'
+                                : 'bg-white border border-slate-200 text-slate-800'
+                            }`}
+                          >
+                            {msg.text}
+                          </div>
+                          {msg.createdAt?.toDate && (
+                            <span className="text-[10px] text-slate-400 mt-0.5 px-1 tabular-nums">
+                              {msg.createdAt.toDate().toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        {isMine && (
+                          <ChatUserAvatar
+                            photoUrl={user.photoURL}
+                            name={user.displayName || 'Al Amin'}
+                            size="sm"
+                            tone="admin"
+                          />
                         )}
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Admin Auto-Greetings & Quick Reply Bar */}
+                <div className="px-3.5 py-2.5 bg-blue-50/70 border-t border-slate-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#0B1F4D]">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Auto-Greetings & Quick Replies:</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={sendingChatReply}
+                        onClick={() =>
+                          void sendAdminChatText(
+                            formatGreetingForStudent(
+                              autoGreetingTemplate,
+                              selectedChatThread.userName
+                            )
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-[11px] font-semibold rounded cursor-pointer"
+                      >
+                        <Send className="w-3 h-3" />
+                        <span>Send Welcome Greeting</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingAutoGreeting((prev) => !prev)
+                        }
+                        className="px-2 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-[11px] font-medium rounded cursor-pointer"
+                      >
+                        {editingAutoGreeting ? 'Cancel' : 'Edit Welcome'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {editingAutoGreeting && (
+                    <div className="flex flex-col sm:flex-row gap-2 bg-white p-2 rounded border border-blue-200">
+                      <input
+                        type="text"
+                        maxLength={500}
+                        value={autoGreetingTemplate}
+                        onChange={(e) =>
+                          setAutoGreetingTemplate(e.target.value)
+                        }
+                        placeholder="Use {name} for student name..."
+                        className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveAutoGreetingTemplate}
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded cursor-pointer shrink-0"
+                      >
+                        Save Greeting
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      {
+                        label: '৳২০,০০০ ফি ও ৳২,০০০ সিট বুকিং',
+                        text: `ওয়ালাইকুম আসসালাম ${selectedChatThread.userName} ভাই। আমাদের ১ মাসের ফুল-প্র্যাকটিক্যাল শপ ট্রেনিং ফি মোট ৳২০,০০০। সিট কনফার্ম করতে ৳২,০০০ অ্যাডভান্স বুকিং দিয়ে Seat Confirmation ID ও Admit Pass পাবেন; বাকি ৳১৮,০০০ দোকানে এসে দেবেন।`,
+                      },
+                      {
+                        label: 'TrxID চেকিং ও Seat ID',
+                        text: `ধন্যবাদ ${selectedChatThread.userName} ভাই! আপনার পেমেন্ট TrxID যাচাই করা হচ্ছে। ভেরিফিকেশন শেষ হলেই আপনার Seat Confirmation ID (SEAT-XXXX-XXXX) ও Admit Pass অ্যাক্টিভ হয়ে যাবে।`,
+                      },
+                      {
+                        label: 'বই ও টোকেন হেল্প',
+                        text: `আসসালামু আলাইকুম ${selectedChatThread.userName} ভাই, আপনার ৩০৮ পৃষ্ঠার বইয়ের অর্ডার নম্বর বা TrxID দিন—আমি এখনই টোকেন চেক করে দিচ্ছি।`,
+                      },
+                      {
+                        label: 'AnyDesk রিমোট রেডি',
+                        text: `আসসালামু আলাইকুম ${selectedChatThread.userName} ভাই, আপনার ফোনের মডেল এবং AnyDesk ID পাঠান—আমি রিমোট সাপোর্ট শুরু করছি।`,
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setChatReplyDraft(preset.text)}
+                        className="px-2.5 py-1 bg-white hover:bg-blue-100 border border-blue-200 text-[#0B1F4D] text-[11px] font-medium rounded cursor-pointer transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <form

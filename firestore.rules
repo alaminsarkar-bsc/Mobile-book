@@ -308,12 +308,17 @@ service cloud.firestore {
         'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'userUid', 'userName', 'userEmail', 'topic', 'lastMessage',
+        'userUid', 'userName', 'userEmail', 'userPhotoUrl', 'topic', 'lastMessage',
         'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.userUid) &&
       data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 100 &&
       data.userEmail is string && data.userEmail.size() >= 5 && data.userEmail.size() <= 150 &&
+      (!('userPhotoUrl' in data) || (
+        data.userPhotoUrl is string &&
+        data.userPhotoUrl.size() <= 500 &&
+        (data.userPhotoUrl == '' || data.userPhotoUrl.matches('^https://.*'))
+      )) &&
       data.topic is string && data.topic.size() <= 80 &&
       data.lastMessage is string && data.lastMessage.size() <= 300 &&
       data.lastSenderRole in ['student', 'admin'] &&
@@ -685,7 +690,7 @@ service cloud.firestore {
           isAdmin() || (
             request.auth.uid == threadId &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'userName', 'topic', 'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'updatedAt'
+              'userName', 'userPhotoUrl', 'topic', 'lastMessage', 'lastSenderRole', 'unreadByAdmin', 'unreadByUser', 'updatedAt'
             ])
           )
         );
