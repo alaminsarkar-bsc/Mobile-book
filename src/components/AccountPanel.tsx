@@ -5,6 +5,8 @@ import {
   LogIn,
   LogOut,
   ReceiptText,
+  ShieldCheck,
+  Smartphone,
   UserCircle2,
   Wallet,
 } from 'lucide-react';
@@ -28,6 +30,7 @@ interface AccountPanelProps {
   refundRequests?: RefundRequestRecord[];
   settings: StoreSettings;
   onSignIn: () => Promise<void>;
+  onOpenPhoneOtp?: () => void;
   onSignOut: () => Promise<void>;
   onOpenCheckout: () => void;
   onOpenReaderWithToken: (tokenCode: string) => void;
@@ -46,6 +49,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   refundRequests = [],
   settings,
   onSignIn,
+  onOpenPhoneOtp,
   onSignOut,
   onOpenCheckout,
   onOpenReaderWithToken,
@@ -78,7 +82,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign in with Google</span>
+              <span>Sign in with Gmail / OTP</span>
             </button>
             <button
               type="button"
@@ -113,9 +117,39 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               My Account
             </p>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
-              {user.displayName || 'Customer Account'}
+              {user.displayName || user.email || user.phoneNumber || 'Customer Account'}
             </h1>
-            <p className="text-xs text-slate-500 truncate">{user.email}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-0.5">
+              <span className="inline-flex items-center gap-1 truncate">
+                <ShieldCheck
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    user.emailVerified ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                />
+                <span>
+                  {user.email
+                    ? `${user.email} (${user.emailVerified ? 'Gmail Verified' : 'Unverified'})`
+                    : 'Gmail Not Linked'}
+                </span>
+              </span>
+              {user.phoneNumber ? (
+                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                  <span>OTP: {user.phoneNumber}</span>
+                </span>
+              ) : (
+                onOpenPhoneOtp && (
+                  <button
+                    type="button"
+                    onClick={onOpenPhoneOtp}
+                    className="inline-flex items-center gap-1 text-blue-700 hover:underline font-semibold cursor-pointer"
+                  >
+                    <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                    <span>Verify Mobile OTP</span>
+                  </button>
+                )
+              )}
+            </div>
           </div>
         </div>
 

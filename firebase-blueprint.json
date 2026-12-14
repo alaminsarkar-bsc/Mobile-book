@@ -111,6 +111,10 @@
         "status": { "type": "string", "enum": ["active", "revoked"] },
         "viewCount": { "type": "number" },
         "maxViews": { "type": "number" },
+        "mobileDeviceId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "mobileDeviceName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "desktopDeviceId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "desktopDeviceName": { "type": "string", "minLength": 0, "maxLength": 120 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -365,6 +369,41 @@
         "text",
         "createdAt"
       ]
+    },
+    "DeviceChangeRequest": {
+      "title": "DeviceChangeRequest",
+      "description": "Student request to detach an existing mobile or laptop/desktop binding from an AccessToken and bind a new device after Admin review.",
+      "type": "object",
+      "properties": {
+        "tokenCode": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^[A-Z0-9\\-]+$" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterEmail": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "deviceType": { "type": "string", "enum": ["mobile", "desktop"] },
+        "newDeviceId": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "newDeviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "previousDeviceName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tokenCode",
+        "requesterUid",
+        "requesterEmail",
+        "requesterName",
+        "deviceType",
+        "newDeviceId",
+        "newDeviceName",
+        "previousDeviceName",
+        "reason",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -419,6 +458,10 @@
     "/supportThreads/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/SupportMessage" },
       "description": "Immutable chat messages under a support thread."
+    },
+    "/deviceChangeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DeviceChangeRequest" },
+      "description": "Requests to replace a bound mobile or desktop device slot on an AccessToken."
     }
   }
 }

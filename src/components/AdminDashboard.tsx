@@ -9,6 +9,7 @@ import {
   GraduationCap,
   ImagePlus,
   KeyRound,
+  Laptop,
   Link2,
   ListVideo,
   Loader2,
@@ -22,8 +23,10 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
+  Unlink,
   Video,
   Wallet,
   Wrench,
@@ -31,6 +34,7 @@ import {
 } from 'lucide-react';
 import {
   adminAdjustWalletBalance,
+  approveDeviceChangeRequestAdmin,
   approveOrderAndIssueToken,
   batchImportCoursePlaylist,
   buildRefundApplicationUrl,
@@ -39,12 +43,14 @@ import {
   deleteAccessTokenAdmin,
   deleteCourse,
   deleteCourseLesson,
+  deleteDeviceChangeRequestAdmin,
   deleteOrderAdmin,
   deleteRefundRequestAdmin,
   deleteRemoteService,
   deleteSupportThreadAdmin,
   deleteTrainingApplicationAdmin,
   deleteWalletAdmin,
+  detachTokenDeviceAdmin,
   fetchAllCoursesAdmin,
   fetchAllRemoteServicesAdmin,
   fetchCourseLessons,
@@ -52,6 +58,7 @@ import {
   markSupportThreadRead,
   mintManualToken,
   rejectAndRefundTrainingAppAdmin,
+  rejectDeviceChangeRequestAdmin,
   rejectOrder,
   resolveRefundRequestAdmin,
   saveCourse,
@@ -61,6 +68,7 @@ import {
   seedStarterCoursesAdmin,
   seedStarterRemoteServicesAdmin,
   sendSupportMessage,
+  subscribeToAdminDeviceChangeRequests,
   subscribeToAdminOrders,
   subscribeToAdminRefundRequests,
   subscribeToAdminSupportThreads,
@@ -82,6 +90,8 @@ import {
   type BookId,
   type CourseLessonRecord,
   type CourseRecord,
+  type DeviceChangeRequestRecord,
+  type DeviceType,
   type OrderCategory,
   type OrderRecord,
   type OrderStatus,
@@ -106,6 +116,7 @@ export type AdminTab =
   | 'remote'
   | 'wallets'
   | 'tokens'
+  | 'devices'
   | 'settings';
 
 interface AdminDashboardProps {
@@ -117,6 +128,7 @@ interface AdminDashboardProps {
   liveRefundRequests?: RefundRequestRecord[];
   liveTrainingApps?: TrainingApplicationRecord[];
   liveChatThreads?: SupportThreadRecord[];
+  liveDeviceChangeRequests?: DeviceChangeRequestRecord[];
   onSettingsSaved: (next: StoreSettings) => void;
   onSoftwareSettingsSaved: (next: StoreSettings) => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
@@ -182,6 +194,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   liveRefundRequests,
   liveTrainingApps,
   liveChatThreads,
+  liveDeviceChangeRequests,
   onSettingsSaved,
   onSoftwareSettingsSaved,
   onPreviewReaderWithToken,
@@ -203,11 +216,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [localChatThreads, setLocalChatThreads] = useState<
     SupportThreadRecord[]
   >([]);
+  const [localDeviceChangeRequests, setLocalDeviceChangeRequests] = useState<
+    DeviceChangeRequestRecord[]
+  >([]);
+  const [deviceReqNotes, setDeviceReqNotes] = useState<Record<string, string>>(
+    {}
+  );
+  const [processingDeviceReqId, setProcessingDeviceReqId] = useState<
+    string | null
+  >(null);
 
   const orders = liveOrders ?? localOrders;
   const refundRequests = liveRefundRequests ?? localRefundRequests;
   const trainingApps = liveTrainingApps ?? localTrainingApps;
   const chatThreads = liveChatThreads ?? localChatThreads;
+  const deviceChangeRequests =
+    liveDeviceChangeRequests ?? localDeviceChangeRequests;
   const [selectedChatUid, setSelectedChatUid] = useState<string>('');
   const [chatMessages, setChatMessages] = useState<SupportMessageRecord[]>([]);
   const [chatReplyDraft, setChatReplyDraft] = useState('');
@@ -419,6 +443,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       liveChatThreads === undefined
         ? subscribeToAdminSupportThreads(setLocalChatThreads)
         : undefined;
+    const unsubDeviceReqs =
+      liveDeviceChangeRequests === undefined
+        ? subscribeToAdminDeviceChangeRequests(setLocalDeviceChangeRequests)
+        : undefined;
     const unsubTokens = subscribeToAdminTokens(setTokens);
     const unsubWallets = subscribeToAdminWallets(setWallets);
     void fetchAllCoursesAdmin().then(setCourses);
@@ -428,6 +456,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       unsubRefunds?.();
       unsubTraining?.();
       unsubChat?.();
+      unsubDeviceReqs?.();
       unsubTokens();
       unsubWallets();
     };
@@ -436,6 +465,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     liveRefundRequests === undefined,
     liveTrainingApps === undefined,
     liveChatThreads === undefined,
+    liveDeviceChangeRequests === undefined,
   ]);
 
   const selectedChatThread = useMemo(
@@ -507,11 +537,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       (a) => a.status === 'pending'
     ).length;
     const unreadChatCount = chatThreads.filter((t) => t.unreadByAdmin).length;
+    const pendingDeviceChangeCount = deviceChangeRequests.filter(
+      (r) => r.status === 'pending'
+    ).length;
     const totalActionCount =
       pendingOrders.length +
       pendingTrainingCount +
       pendingRefundCount +
-      unreadChatCount;
+      unreadChatCount +
+      pendingDeviceChangeCount;
     return {
       totalRevenue,
       pendingCount: pendingOrders.length,
@@ -524,9 +558,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       pendingRefundCount,
       pendingTrainingCount,
       unreadChatCount,
+      pendingDeviceChangeCount,
       totalActionCount,
     };
-  }, [orders, tokens, refundRequests, trainingApps, chatThreads]);
+  }, [
+    orders,
+    tokens,
+    refundRequests,
+    trainingApps,
+    chatThreads,
+    deviceChangeRequests,
+  ]);
 
   const filteredTrainingApps = useMemo(() => {
     if (trainingFilter === 'all') return trainingApps;
@@ -1203,6 +1245,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const handleDetachTokenDevice = async (tokenCode: string, slot: DeviceType) => {
+    setActionError('');
+    setTokenActionCode(tokenCode);
+    try {
+      await detachTokenDeviceAdmin(tokenCode, slot);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to detach bound device.'
+      );
+    } finally {
+      setTokenActionCode(null);
+    }
+  };
+
+  const handleApproveDeviceChange = async (req: DeviceChangeRequestRecord) => {
+    setActionError('');
+    setProcessingDeviceReqId(req.id);
+    try {
+      await approveDeviceChangeRequestAdmin({
+        request: req,
+        adminNote: deviceReqNotes[req.id],
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to approve device change.'
+      );
+    } finally {
+      setProcessingDeviceReqId(null);
+    }
+  };
+
+  const handleRejectDeviceChange = async (req: DeviceChangeRequestRecord) => {
+    setActionError('');
+    setProcessingDeviceReqId(req.id);
+    try {
+      await rejectDeviceChangeRequestAdmin({
+        requestId: req.id,
+        adminNote: deviceReqNotes[req.id],
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to reject device change.'
+      );
+    } finally {
+      setProcessingDeviceReqId(null);
+    }
+  };
+
+  const handleDeleteDeviceChange = async (reqId: string) => {
+    setActionError('');
+    setProcessingDeviceReqId(reqId);
+    try {
+      await deleteDeviceChangeRequestAdmin(reqId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete device change request.'
+      );
+    } finally {
+      setProcessingDeviceReqId(null);
+    }
+  };
+
   const handleClearDatabase = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError('');
@@ -1516,6 +1620,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setTab('devices')}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'devices'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <Smartphone className="w-4 h-4" />
+            <span>Device Requests</span>
+            {kpis.pendingDeviceChangeCount > 0 ? (
+              <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                +{kpis.pendingDeviceChangeCount}
+              </span>
+            ) : (
+              <span className="font-mono text-xs opacity-75 tabular-nums">
+                ({deviceChangeRequests.length})
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('settings')}
             className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'settings'
@@ -1545,6 +1670,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             if (kpis.pendingCount > 0) {
               setTab('orders');
               setOrderFilter('pending');
+            } else if (kpis.pendingDeviceChangeCount > 0) {
+              setTab('devices');
             } else if (kpis.pendingTrainingCount > 0) {
               setTab('training');
             } else if (kpis.unreadChatCount > 0) {
@@ -1571,7 +1698,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </span>
           <span className="block text-[11px] text-slate-600 mt-1 font-mono tabular-nums">
             Ord {kpis.pendingCount} · Seat {kpis.pendingTrainingCount} · Chat{' '}
-            {kpis.unreadChatCount} · Ref {kpis.pendingRefundCount}
+            {kpis.unreadChatCount} · Ref {kpis.pendingRefundCount} · Dev{' '}
+            {kpis.pendingDeviceChangeCount}
           </span>
         </button>
         <div className="bg-white border border-slate-200 rounded-md p-5">
@@ -3767,7 +3895,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Book 01: Hardware Repair (308 P)
                     </option>
                     <option value={SOFTWARE_BOOK_ITEM_ID}>
-                      Book 02: Software & iOS (26 P)
+                      Book 02: Software, CPU IMEI & Locks (26 P)
                     </option>
                   </select>
                 </div>
@@ -3870,6 +3998,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="py-3 px-4">Access Token</th>
                     <th className="py-3 px-4">Reference Label</th>
                     <th className="py-3 px-4">Scope</th>
+                    <th className="py-3 px-4">Bound Devices (1 Mobile + 1 PC)</th>
                     <th className="py-3 px-4">Views</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
@@ -3896,6 +4025,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 : 'Hardware Book (308 P)'}
                             </span>
                           )}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs min-w-[230px]">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-slate-700 truncate">
+                                <Smartphone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span className="truncate max-w-[140px]">
+                                  {token.mobileDeviceId
+                                    ? token.mobileDeviceName || 'Mobile Locked'
+                                    : 'Mobile: Empty'}
+                                </span>
+                              </span>
+                              {token.mobileDeviceId && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleDetachTokenDevice(
+                                      token.tokenCode,
+                                      'mobile'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border border-amber-300 text-amber-800 hover:bg-amber-50 rounded cursor-pointer shrink-0"
+                                >
+                                  <Unlink className="w-3 h-3" />
+                                  <span>Detach</span>
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-slate-700 truncate">
+                                <Laptop className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span className="truncate max-w-[140px]">
+                                  {token.desktopDeviceId
+                                    ? token.desktopDeviceName || 'PC Locked'
+                                    : 'Laptop/PC: Empty'}
+                                </span>
+                              </span>
+                              {token.desktopDeviceId && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleDetachTokenDevice(
+                                      token.tokenCode,
+                                      'desktop'
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border border-amber-300 text-amber-800 hover:bg-amber-50 rounded cursor-pointer shrink-0"
+                                >
+                                  <Unlink className="w-3 h-3" />
+                                  <span>Detach</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 font-mono text-xs tabular-nums text-slate-700">
                           {token.viewCount} / {token.maxViews}
@@ -3950,7 +4135,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {tokens.length === 0 && (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={7}
                         className="py-8 text-center text-slate-500 text-sm"
                       >
                         No access tokens issued yet.
@@ -3961,6 +4146,150 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB: DEVICE CHANGE REQUESTS (1 MOBILE + 1 LAPTOP LOCK MANAGEMENT) */}
+      {tab === 'devices' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-lg p-5">
+            <h2 className="text-base font-bold text-slate-900">
+              Device Change & Detach Requests ({deviceChangeRequests.length})
+            </h2>
+            <p className="text-xs text-slate-600 mt-1">
+              ১টি টোকেন দিয়ে ছাত্ররা সর্বোচ্চ ১টি Mobile ও ১টি Laptop/PC চালাতে পারবে। নতুন ডিভাইস বদলানোর আবেদন করলে এখান থেকে Approve করলে অটোমেটিক আগের ডিভাইস Detach হয়ে নতুন ডিভাইস সেট হয়ে যাবে।
+            </p>
+          </div>
+
+          {deviceChangeRequests.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-sm text-slate-500">
+              No device change requests submitted yet.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {deviceChangeRequests.map((req) => {
+                const busy = processingDeviceReqId === req.id;
+                return (
+                  <div
+                    key={req.id}
+                    className="bg-white border border-slate-200 rounded-lg p-5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                          <span className="font-bold text-[#0B1F4D]">
+                            {req.tokenCode}
+                          </span>
+                          <span className="text-slate-400">·</span>
+                          <span className="uppercase font-semibold text-blue-700">
+                            {req.deviceType === 'mobile'
+                              ? 'MOBILE SLOT'
+                              : 'LAPTOP/PC SLOT'}
+                          </span>
+                          <span className="text-slate-400">·</span>
+                          <span
+                            className={`uppercase font-bold ${
+                              req.status === 'approved'
+                                ? 'text-emerald-700'
+                                : req.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                        </div>
+                        <p className="text-sm font-bold text-slate-900 mt-1">
+                          {req.requesterName} ({req.requesterEmail})
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteDeviceChange(req.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-200 rounded p-3">
+                      <div>
+                        <span className="block text-[10px] font-mono uppercase text-slate-500">
+                          Previous Bound Device (To Detach)
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {req.previousDeviceName || 'Previously registered device'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-mono uppercase text-slate-500">
+                          Requested New Device (To Bind)
+                        </span>
+                        <span className="font-semibold text-emerald-800">
+                          {req.newDeviceName}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-slate-700">
+                      <strong>Reason:</strong> {req.reason}
+                    </p>
+
+                    {req.status === 'pending' ? (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100">
+                        <input
+                          type="text"
+                          maxLength={250}
+                          value={deviceReqNotes[req.id] ?? ''}
+                          onChange={(e) =>
+                            setDeviceReqNotes({
+                              ...deviceReqNotes,
+                              [req.id]: e.target.value,
+                            })
+                          }
+                          placeholder="Optional admin note..."
+                          className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-md"
+                        />
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleApproveDeviceChange(req)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            {busy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            <span>Approve & Switch Device</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRejectDeviceChange(req)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 border border-rose-300 hover:bg-rose-100 text-rose-800 text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      req.adminNote && (
+                        <p className="text-xs text-slate-600 border-t border-slate-100 pt-2">
+                          <strong>Admin Note:</strong> {req.adminNote}
+                        </p>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -4217,10 +4546,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Book 02 · Mobile Software & iPhone iOS PDF
                 </p>
                 <h2 className="text-lg font-bold text-slate-900">
-                  Software Repair PDF Book Price & Catalog (8 Levels · 80 Topics)
+                  Software Repair PDF Book Price & Catalog (12 Chapters · Any-CPU IMEI & Locks)
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  নতুন তৈরি হওয়া ৮ অধ্যায়ের মোবাইল সফটওয়্যার ও iPhone iOS PDF বইটির
+                  নতুন তৈরি হওয়া ১২ অধ্যায়ের (Any-CPU Start-to-Finish IMEI, সকল ফোন লক FRP/KG/MDM/iCloud ও iPhone iOS) PDF বইটির
                   বিক্রয়মূল্য, শিরোনাম ও অনলাইন বিক্রয় এখান থেকে নিয়ন্ত্রণ করুন।
                 </p>
               </div>
@@ -4341,7 +4670,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <span className="text-xs text-slate-500 flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                  All 8 Levels (80 Topics) · 26 Pages PDF synced online
+                  All 12 Chapters (Any-CPU IMEI Workflow, Locks & iOS) · 26 Pages PDF synced online
                 </span>
               )}
 

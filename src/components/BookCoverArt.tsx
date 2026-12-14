@@ -141,7 +141,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
             }`}
           >
             <span>2026 Training Edition</span>
-            <span>{isSoftware ? '8 Levels · 26 P' : '18 Chapters · 308 P'}</span>
+            <span>{isSoftware ? '12 Chapters · 26 P' : '18 Chapters · 308 P'}</span>
           </div>
 
           {/* Center Editorial Title */}
@@ -152,7 +152,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
               }`}
             >
               {isSoftware
-                ? 'Software & iOS Field Manual'
+                ? 'Software, CPU IMEI & Locks Manual'
                 : 'Technical Field Manual'}
             </p>
             <h3 className="text-2xl sm:text-[26px] font-bold leading-[1.18] tracking-tight text-white mb-4">
@@ -164,7 +164,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
               }`}
             >
               {isSoftware
-                ? 'বেসিক থেকে প্রফেশনাল · Android Flashing, EDL ও iPhone iOS গাইড'
+                ? 'সকল CPU (MTK/Qualcomm/Unisoc/Exynos/Kirin) IMEI, FRP/KG/MDM/iCloud Lock ও iOS গাইড'
                 : 'অ্যান্ড্রয়েড মোবাইল হার্ডওয়্যার ও স্কিম্যাটিক রিপেয়ার প্রশিক্ষণ বই'}
             </p>
 
@@ -193,7 +193,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
                   Coverage
                 </span>
                 <span className="font-medium text-white">
-                  {isSoftware ? 'ADB · Flash · iOS' : 'PMIC · BGA · Net Name'}
+                  {isSoftware ? 'CPU IMEI · Locks · iOS' : 'PMIC · BGA · Net Name'}
                 </span>
               </div>
             </div>

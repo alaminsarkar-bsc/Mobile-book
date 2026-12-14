@@ -54,10 +54,10 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 
   const features = isSoftware
     ? [
-        'All 8 Levels · 80 Step-by-Step Bangla+English Lessons',
-        'ADB, Fastboot, EDL, Preloader & Partition Table Guide',
-        '10+ Brands & UnlockTool / UMT / Pandora / Chimera Tools',
-        'Complete iPhone iOS Recovery, DFU, 3uTools & Error Fix',
+        'All 12 Chapters · Start-to-Finish Any-CPU IMEI & Locks',
+        'MTK, Qualcomm, Unisoc, Exynos, Kirin & Tensor Step-by-Step',
+        'FRP, Mi Account, Samsung KG, MDM, Demo & iCloud Unlock',
+        'Dead Boot, UFS/eMMC RPMB, Network NV/QCN & iPhone iOS Fix',
       ]
     : [
         'DC Power Supply & 6-Port Ampere Charts',
@@ -146,7 +146,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     isSoftware ? 'text-emerald-100/80' : 'text-slate-500'
                   }`}
                 >
-                  8 Levels (80 Lessons) · {SOFTWARE_TOTAL_BOOK_PAGES} Pages
+                  12 Chapters · {SOFTWARE_TOTAL_BOOK_PAGES} Pages
                 </span>
               </div>
             </div>
@@ -227,7 +227,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   Curriculum
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {isSoftware ? '8 Levels · 80 Topics' : '18 Chapters'}
+                  {isSoftware ? '12 Chapters · Master' : '18 Chapters'}
                 </span>
               </div>
               <div>

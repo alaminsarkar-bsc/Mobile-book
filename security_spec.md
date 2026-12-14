@@ -6,6 +6,8 @@
 3. **Atomic Approval & Token Issuance**: An order can transition to `status == 'approved'` ONLY by an Admin AND ONLY when `existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))` confirms a matching token exists in the same atomic batch.
 4. **PII Isolation & Non-Enumeration on Access Tokens**: `/accessTokens/{tokenId}` contains zero PII (no email, phone, or TrxID). Enumeration (`allow list`) is strictly blocked except for Admins or the bound `buyerUid`. Direct single-document lookup (`get`) requires a valid uppercase token code matching `^[A-Z0-9\-]+$` (`size >= 8`).
 5. **View Count Monotonicity**: Verified users opening an active token may only increment `viewCount` by `+1` up to `maxViews` and update `updatedAt == request.time`, without altering `status`, `tokenCode`, `maxViews`, or `buyerUid`.
+6. **1-Mobile + 1-Laptop Token Device Lock**: Each `accessTokens/{tokenId}` allows at most one `mobileDeviceId` and one `desktopDeviceId`. A non-admin verified user may bind a slot ONLY when that slot is currently empty (`!('mobileDeviceId' in existing()) || existing().mobileDeviceId == ''`), never overwrite an already-bound slot.
+7. **Admin-Controlled Device Detach & Swap**: Only verified Admins can detach/clear a bound device slot directly or approve a `/deviceChangeRequests/{requestId}` atomically in a batch (`existsAfter` + `getAfter` ensures `accessTokens/{tokenCode}` updates to `newDeviceId` simultaneously).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unverified Email Admin Spoof**: Auth token with `email == 'alaminsarkar.bsc@gmail.com'` and `email_verified: false` reading `/orders` -> `PERMISSION_DENIED`.
@@ -20,3 +22,5 @@
 10. **Token Hijack via Update**: Buyer updates `/accessTokens/{token}` attempting to change `status: 'active'` or `maxViews: 99999` -> `PERMISSION_DENIED`.
 11. **Exceeding Max Views**: Buyer tries to increment `viewCount` beyond `maxViews` -> `PERMISSION_DENIED`.
 12. **Orphaned Order Approval**: Admin tries to mark `/orders/{id}` as `status: 'approved'` with a non-existent `accessTokenCode` outside an atomic batch -> `PERMISSION_DENIED`.
+13. **Device Slot Overwrite Attack**: Buyer on Mobile B tries to overwrite an already-bound `mobileDeviceId` on `/accessTokens/{token}` -> `PERMISSION_DENIED`.
+14. **Self-Approving Device Swap**: Requester tries to update `/deviceChangeRequests/{id}` to `status: 'approved'` -> `PERMISSION_DENIED`.

@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { BellRing, BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
+import { AuthModal, type AuthModalTab } from './components/AuthModal';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -14,12 +15,22 @@ import { RemoteServiceView } from './components/RemoteServiceView';
 import { StorefrontHero } from './components/StorefrontHero';
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { VideoCoursesView } from './components/VideoCoursesView';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
 import {
+  auth,
+  completeGmailSignInLink,
+  getFriendlyAuthError,
+  isIncomingEmailSignInLink,
+  refreshCurrentUser,
+  resendVerificationEmail,
+  signOutUser,
+} from './firebase';
+import {
+  subscribeToAdminDeviceChangeRequests,
   subscribeToAdminOrders,
   subscribeToAdminRefundRequests,
   subscribeToAdminSupportThreads,
   subscribeToAdminTrainingApplications,
+  subscribeToMyDeviceChangeRequests,
   subscribeToMyOrders,
   subscribeToMyRefundRequests,
   subscribeToMyTrainingApplications,
@@ -34,6 +45,7 @@ import {
   SOFTWARE_BOOK_ITEM_ID,
   type BookId,
   type CheckoutItem,
+  type DeviceChangeRequestRecord,
   type OrderRecord,
   type RefundRequestRecord,
   type StoreSettings,
@@ -57,6 +69,9 @@ function AppShell() {
   const [myTrainingApps, setMyTrainingApps] = useState<
     TrainingApplicationRecord[]
   >([]);
+  const [myDeviceChangeRequests, setMyDeviceChangeRequests] = useState<
+    DeviceChangeRequestRecord[]
+  >([]);
   const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('storefront');
@@ -73,6 +88,10 @@ function AppShell() {
   const [readerBookId, setReaderBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalTab>('google');
+  const [pendingEmailLinkCompletion, setPendingEmailLinkCompletion] =
+    useState(false);
 
   // Live Admin action feeds (only active when signed in as verified Admin)
   const [adminOrders, setAdminOrders] = useState<OrderRecord[]>([]);
@@ -84,6 +103,9 @@ function AppShell() {
   >([]);
   const [adminChatThreads, setAdminChatThreads] = useState<
     SupportThreadRecord[]
+  >([]);
+  const [adminDeviceChangeRequests, setAdminDeviceChangeRequests] = useState<
+    DeviceChangeRequestRecord[]
   >([]);
   const prevAdminTotalRef = useRef<number | null>(null);
 
@@ -127,6 +149,26 @@ function AppShell() {
     }
   }, []);
 
+  // Complete incoming Gmail Email-Link sign-in if present in URL
+  useEffect(() => {
+    if (!isIncomingEmailSignInLink()) return;
+    void completeGmailSignInLink()
+      .then((res) => {
+        if (res.status === 'needs_email') {
+          setPendingEmailLinkCompletion(true);
+          setAuthModalMode('email');
+          setAuthModalOpen(true);
+        } else if (res.status === 'completed') {
+          setPendingEmailLinkCompletion(false);
+          setAuthModalOpen(false);
+          setAuthError('');
+        }
+      })
+      .catch((err) => {
+        setAuthError(getFriendlyAuthError(err));
+      });
+  }, []);
+
   // Auth listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -149,12 +191,13 @@ function AppShell() {
     };
   }, []);
 
-  // Subscribe to current buyer's own orders, wallet, refund & training applications when signed in
+  // Subscribe to current buyer's own orders, wallet, refund, training & device requests when Gmail verified
   useEffect(() => {
-    if (!authReady || !user) {
+    if (!authReady || !user || !user.emailVerified) {
       setMyOrders([]);
       setMyRefundRequests([]);
       setMyTrainingApps([]);
+      setMyDeviceChangeRequests([]);
       setWallet(null);
       return;
     }
@@ -168,11 +211,16 @@ function AppShell() {
       user.uid,
       setMyTrainingApps
     );
+    const unsubDeviceReqs = subscribeToMyDeviceChangeRequests(
+      user.uid,
+      setMyDeviceChangeRequests
+    );
     return () => {
       unsubOrders();
       unsubWallet();
       unsubRefunds();
       unsubTraining();
+      unsubDeviceReqs();
     };
   }, [authReady, user]);
 
@@ -183,6 +231,7 @@ function AppShell() {
       setAdminRefundRequests([]);
       setAdminTrainingApps([]);
       setAdminChatThreads([]);
+      setAdminDeviceChangeRequests([]);
       prevAdminTotalRef.current = null;
       return;
     }
@@ -192,11 +241,15 @@ function AppShell() {
       setAdminTrainingApps
     );
     const unsubChats = subscribeToAdminSupportThreads(setAdminChatThreads);
+    const unsubDeviceReqs = subscribeToAdminDeviceChangeRequests(
+      setAdminDeviceChangeRequests
+    );
     return () => {
       unsubOrders();
       unsubRefunds();
       unsubTraining();
       unsubChats();
+      unsubDeviceReqs();
     };
   }, [authReady, isAdmin]);
 
@@ -213,16 +266,30 @@ function AppShell() {
     const unreadChats = adminChatThreads.filter(
       (t) => t.unreadByAdmin
     ).length;
+    const pendingDeviceChanges = adminDeviceChangeRequests.filter(
+      (r) => r.status === 'pending'
+    ).length;
     const total =
-      pendingOrders + pendingTraining + pendingRefunds + unreadChats;
+      pendingOrders +
+      pendingTraining +
+      pendingRefunds +
+      unreadChats +
+      pendingDeviceChanges;
     return {
       pendingOrders,
       pendingTraining,
       pendingRefunds,
       unreadChats,
+      pendingDeviceChanges,
       total,
     };
-  }, [adminOrders, adminTrainingApps, adminRefundRequests, adminChatThreads]);
+  }, [
+    adminOrders,
+    adminTrainingApps,
+    adminRefundRequests,
+    adminChatThreads,
+    adminDeviceChangeRequests,
+  ]);
 
   useEffect(() => {
     const baseTitle = 'Al Amin Hardware Academy — Mobile Repair Book';
@@ -267,23 +334,15 @@ function AppShell() {
     prevAdminTotalRef.current = adminActionCounts.total;
   }, [isAdmin, adminActionCounts.total]);
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (mode: AuthModalTab = 'google') => {
     setAuthError('');
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Google Sign-In failed.';
-      setAuthError(
-        msg.includes('popup-blocked')
-          ? 'Browser blocked the Google Sign-In popup. Please allow popups for this site and click Sign In again.'
-          : msg
-      );
-    }
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
   };
 
   const handleSignOut = async () => {
     setAuthError('');
+    setPendingEmailLinkCompletion(false);
     await signOutUser();
     if (activeView === 'admin') {
       setActiveView('storefront');
@@ -391,6 +450,18 @@ function AppShell() {
                   Refunds (+{adminActionCounts.pendingRefunds})
                 </button>
               )}
+              {adminActionCounts.pendingDeviceChanges > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminTab('devices');
+                    setActiveView('admin');
+                  }}
+                  className="underline font-semibold text-[#0B1F4D] hover:text-blue-700 cursor-pointer tabular-nums"
+                >
+                  Device Requests (+{adminActionCounts.pendingDeviceChanges})
+                </button>
+              )}
             </div>
             <button
               type="button"
@@ -399,6 +470,61 @@ function AppShell() {
             >
               Open Admin Panel
             </button>
+          </div>
+        </div>
+      )}
+
+      {user && !user.emailVerified && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-950">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {user.email
+                ? `আপনার Gmail (${user.email}) ভেরিফিকেশন এখনো বাকি আছে — ইনবক্সের লিংকে ক্লিক করে ভেরিফাই করুন।`
+                : `মোবাইল OTP (${user.phoneNumber}) দিয়ে সাইন ইন করা আছে — অর্ডার ও বুক অ্যাক্সেসের জন্য আপনার Gmail ভেরিফাই/যুক্ত করুন।`}
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {user.email ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void refreshCurrentUser().then((u) => {
+                        if (u) setUser({ ...u } as User);
+                      });
+                    }}
+                    className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
+                  >
+                    Refresh Status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void resendVerificationEmail().catch((e) =>
+                        setAuthError(getFriendlyAuthError(e))
+                      );
+                    }}
+                    className="px-2.5 py-1 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded cursor-pointer"
+                  >
+                    Resend Gmail Link
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleSignIn('google')}
+                  className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
+                >
+                  Link & Verify Gmail
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="underline font-semibold text-rose-700 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -594,7 +720,8 @@ function AppShell() {
             orders={myOrders}
             refundRequests={myRefundRequests}
             settings={settings}
-            onSignIn={handleSignIn}
+            onSignIn={() => handleSignIn('google')}
+            onOpenPhoneOtp={() => void handleSignIn('phone')}
             onSignOut={handleSignOut}
             onOpenCheckout={handleOpenBookCheckout}
             onOpenReaderWithToken={(code) => handleOpenTokenReader(code)}
@@ -628,16 +755,19 @@ function AppShell() {
               setAccountTab('orders');
               setActiveView('account');
             }}
-            onSignIn={handleSignIn}
+            onSignIn={() => handleSignIn('google')}
           />
         )}
 
         {activeView === 'reader' && (
           <PdfReader
+            user={user}
+            myDeviceChangeRequests={myDeviceChangeRequests}
             initialToken={readerToken}
             initialSampleMode={readerSampleMode}
             initialPage={readerInitialPage}
             initialBookId={readerBookId}
+            onSignIn={() => void handleSignIn('google')}
             onBuyBook={(bookId) => handleOpenBookCheckout(bookId)}
             onBackToStore={() => setActiveView('storefront')}
           />
@@ -653,6 +783,7 @@ function AppShell() {
             liveRefundRequests={adminRefundRequests}
             liveTrainingApps={adminTrainingApps}
             liveChatThreads={adminChatThreads}
+            liveDeviceChangeRequests={adminDeviceChangeRequests}
             onSettingsSaved={setSettings}
             onSoftwareSettingsSaved={setSoftwareSettings}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
@@ -796,7 +927,7 @@ function AppShell() {
           isAdminView={activeView === 'admin'}
           isOpen={isChatOpen}
           onToggleOpen={setIsChatOpen}
-          onSignIn={handleSignIn}
+          onSignIn={() => handleSignIn('google')}
           onOpenAdminChat={() => {
             setAdminTab('chat');
             setActiveView('admin');
@@ -805,6 +936,23 @@ function AppShell() {
           bookPriceBdt={settings.priceBdt}
         />
       )}
+
+      <AuthModal
+        isOpen={authModalOpen}
+        initialMode={authModalMode}
+        pendingEmailLinkCompletion={pendingEmailLinkCompletion}
+        user={user}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingEmailLinkCompletion(false);
+        }}
+        onVerifiedSuccess={() => {
+          setPendingEmailLinkCompletion(false);
+          if (auth.currentUser) {
+            setUser({ ...auth.currentUser } as User);
+          }
+        }}
+      />
     </div>
   );
 }

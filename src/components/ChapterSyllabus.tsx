@@ -34,6 +34,7 @@ const SOFTWARE_CATEGORIES: Array<'All' | SoftwareChapterItem['category']> = [
   'Intermediate',
   'Advanced',
   'Professional',
+  'Master CPU & Locks',
 ];
 
 export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
@@ -78,12 +79,12 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               {isSoftware
-                ? 'All 8 Levels (80 Lessons) Included in the Software Book'
+                ? 'All 12 Chapters Included in the Software Book'
                 : 'All 18 Chapters Included in the Hardware Book'}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5">
               {isSoftware
-                ? 'Basic থেকে Professional—ADB, Fastboot, Flashing, Brand Wise Tools, EDL/Preloader ও iPhone iOS-এর পূর্ণাঙ্গ ৮ অধ্যায়।'
+                ? 'Basic থেকে Master—ADB, Flashing, সকল CPU IMEI/Baseband রিপেয়ার, FRP/Mi/KG/MDM/iCloud Lock ও জটিল সফটওয়্যার সমাধান।'
                 : 'বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।'}
             </p>
           </div>
@@ -112,7 +113,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 }`}
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>Software (8 Levels)</span>
+                <span>Software (12 CH)</span>
               </button>
             </div>
 
@@ -222,7 +223,9 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
 
                   <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
                     <span className="font-mono text-slate-500 tabular-nums">
-                      LEVEL {chapter.number}
+                      {Number(chapter.number) >= 9
+                        ? `CHAPTER ${chapter.number}`
+                        : `LEVEL ${chapter.number}`}
                     </span>
                     {isFreePreview ? (
                       <button

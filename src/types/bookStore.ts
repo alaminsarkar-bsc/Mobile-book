@@ -31,6 +31,8 @@ export type RefundTarget = 'wallet' | 'bkash' | 'nagad' | 'rocket' | 'bank';
 export type RefundStatus = 'pending' | 'approved' | 'rejected';
 export type TokenStatus = 'active' | 'revoked';
 export type AccessScope = 'book' | 'course' | 'bundle';
+export type DeviceType = 'mobile' | 'desktop';
+export type DeviceChangeStatus = 'pending' | 'approved' | 'rejected';
 export type RemotePlatform = 'android' | 'iphone';
 export type TrainingExperienceLevel =
   | 'beginner'
@@ -110,7 +112,28 @@ export interface AccessTokenRecord {
   status: TokenStatus;
   viewCount: number;
   maxViews: number;
+  mobileDeviceId?: string;
+  mobileDeviceName?: string;
+  desktopDeviceId?: string;
+  desktopDeviceName?: string;
   createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface DeviceChangeRequestRecord {
+  id: string;
+  tokenCode: string;
+  requesterUid: string;
+  requesterEmail: string;
+  requesterName: string;
+  deviceType: DeviceType;
+  newDeviceId: string;
+  newDeviceName: string;
+  previousDeviceName: string;
+  reason: string;
+  status: DeviceChangeStatus;
+  adminNote: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -276,6 +299,9 @@ export const SCHEMA_LIMITS = {
   chatTopic: { max: 80 },
   chatLastMessage: { max: 300 },
   chatMessageText: { min: 1, max: 1000 },
+  deviceId: { min: 4, max: 128 },
+  deviceName: { max: 120 },
+  deviceChangeReason: { min: 5, max: 400 },
 } as const;
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
@@ -298,7 +324,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
 export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   bookTitle: 'Mobile Software, Flashing & iPhone iOS Repair Solution',
   bookSubtitle:
-    'Basic থেকে Professional—ADB, Fastboot, Firmware/Flashing (Scatter, XML, OFP, PAC), ১০+ ব্র্যান্ড, UnlockTool/UMT/Pandora/Chimera, EDL/Preloader ও iPhone DFU/3uTools রিপেয়ারের ৮টি অধ্যায়ের (৮০টি লেসন) সহজ ও পরিপূর্ণ গাইড।',
+    'Basic থেকে Pro—ADB, Fastboot, Flashing, যেকোনো CPU-র শুরু-থেকে-শেষ Step-by-Step IMEI/Baseband রিপেয়ার (MTK, Qualcomm, Unisoc, Exynos, Kirin, Apple), সব লক (FRP, Mi Account, KG, MDM, iCloud), Dead Boot ও iPhone iOS সমাধানের ১২টি অধ্যায়ের গাইড।',
   priceBdt: 499,
   regularPriceBdt: 950,
   bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,
@@ -487,7 +513,12 @@ export const BOOK_CHAPTERS: ChapterItem[] = [
 
 export interface SoftwareChapterItem {
   number: string;
-  category: 'Basic' | 'Intermediate' | 'Advanced' | 'Professional';
+  category:
+    | 'Basic'
+    | 'Intermediate'
+    | 'Advanced'
+    | 'Professional'
+    | 'Master CPU & Locks';
   titleBn: string;
   titleEn: string;
   topics: string;
@@ -535,7 +566,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Safe Mode',
       'Recovery Diagnosis',
     ],
-    startPage: 8,
+    startPage: 6,
   },
   {
     number: '03',
@@ -555,7 +586,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Fastboot Commands',
       'Driver Installation',
     ],
-    startPage: 11,
+    startPage: 7,
   },
   {
     number: '04',
@@ -577,7 +608,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Flashing Procedure',
       'Firmware Compatibility',
     ],
-    startPage: 14,
+    startPage: 8,
   },
   {
     number: '05',
@@ -598,7 +629,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'OnePlus',
       'Motorola',
     ],
-    startPage: 17,
+    startPage: 9,
   },
   {
     number: '06',
@@ -620,7 +651,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Pandora',
       'Chimera',
     ],
-    startPage: 19,
+    startPage: 10,
   },
   {
     number: '07',
@@ -641,7 +672,7 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Baseband Troubleshooting',
       'Software Dead Boot Diagnosis',
     ],
-    startPage: 21,
+    startPage: 11,
   },
   {
     number: '08',
@@ -662,7 +693,76 @@ export const SOFTWARE_BOOK_CHAPTERS: SoftwareChapterItem[] = [
       'Error Diagnosis',
       'Activation & Apple Account Troubleshooting',
     ],
-    startPage: 24,
+    startPage: 12,
+  },
+  {
+    number: '09',
+    category: 'Master CPU & Locks',
+    titleBn: 'অধ্যায় ০৯: সকল CPU-এর IMEI ও Baseband রিপেয়ার (Step-by-Step)',
+    titleEn: 'MediaTek, Qualcomm Snapdragon, Unisoc/SPD, Samsung Exynos, Kirin, Tensor & iPhone Baseband',
+    topics:
+      'সকল মোবাইল CPU-এর IMEI, NVRAM, QCN, EFS, Cert ও Unknown Baseband ধাপে ধাপে রিপেয়ার—MTK Meta/SP Flash, Qualcomm Diag/QPST, SPD WriteIMEI, Exynos CP/EFS ও Apple RF Diag।',
+    lessonsList: [
+      'MediaTek (MTK) NVRAM / APDB / ModemMeta IMEI Fix',
+      'Qualcomm Diag Port & QPST / QFIL QCN IMEI Restore',
+      'Spreadtrum / Unisoc (SPD) WriteIMEI & NV Partition',
+      'Samsung Exynos EFS / CP / Cert & Sec-EFS Repair',
+      'HiSilicon Kirin / Google Tensor NV & Radio Fix',
+      'iPhone Baseband IC, Modem Firmware & RF Diagnosis',
+    ],
+    startPage: 13,
+  },
+  {
+    number: '10',
+    category: 'Master CPU & Locks',
+    titleBn: 'অধ্যায় ১০: সকল ধরনের মোবাইল লক সার্ভিসিং (Screen, FRP, KG, iCloud)',
+    titleEn: 'PIN/Pattern, FRP Android 8–15, Mi Account, Samsung KG/Knox, OPPO/Vivo Demo & iOS Locks',
+    topics:
+      'সব ধরনের ফোন লক আনলক প্রোটোকল: Screen Lock, Google FRP (Android 8–15), Xiaomi Mi Account, Samsung KG/Finance/Knox Guard, OPPO/Realme/Vivo Demo ও Apple Passcode/iCloud/MDM।',
+    lessonsList: [
+      'Pattern / PIN / Password Reset & Data-Safe Strategy',
+      'Google FRP Unlock (Android 8–15 ADB / EDL / BROM / Testpoint)',
+      'Xiaomi Mi Account Relock Fix & Auth / Persist Repair',
+      'Samsung KG Lock, Knox Guard & MDM Servicing',
+      'OPPO / Realme / Vivo Demo Mode & Region Lock',
+      'Apple iPhone Passcode, Activation Lock & MDM Bypass',
+    ],
+    startPage: 17,
+  },
+  {
+    number: '11',
+    category: 'Master CPU & Locks',
+    titleBn: 'অধ্যায় ১১: সফটওয়্যারের সকল জটিল সমস্যা ও সমাধান',
+    titleEn: 'Dead Boot, DM-Verity, System Destroyed, Persist/Wi-Fi, Dynamic Super.img & UFS 90% Health',
+    topics:
+      'সফটওয়্যার কাজের জটিল ও ক্রিটিক্যাল সমস্যাগুলোর চূড়ান্ত সমাধান: Dead Boot Recovery, DM-Verity / Orange-Red State, Xiaomi NV Corrupt, Anti-Rollback, Scatter/Firehose Error ও eMMC/UFS 90% Read-Only সিম্পটম।',
+    lessonsList: [
+      'Software Dead Boot Recovery (MTK BROM vs Qualcomm 9008)',
+      'DM-Verity Corruption, Orange State & Red State Fix',
+      'Xiaomi System Has Been Destroyed / NV Data Corrupted',
+      'Unknown Baseband, No Wi-Fi/BT & Persist Sensor Error',
+      'Flash Tool Errors (PMT Changed, Sahara Fail, Dynamic Super)',
+      'Software vs eMMC / UFS 90% Health Read-Only Diagnosis',
+    ],
+    startPage: 19,
+  },
+  {
+    number: '12',
+    category: 'Master CPU & Locks',
+    titleBn: 'অধ্যায় ১২: যেকোনো CPU-এর IMEI রিপেয়ার — শুরু থেকে শেষ পর্যন্ত কখন কোন ধাপে যাবেন',
+    titleEn: 'Any-CPU IMEI Repair Master Sequence (Step 1 to Final Sign-Off)',
+    topics:
+      'হাতে ফোন পাওয়ার পর থেকে চূড়ান্ত ডেলিভারি পর্যন্ত পূর্ণাঙ্গ ডিসিশন ফ্লো: Status/Baseband Triage, বাধ্যতামূলক ব্যাকআপ, কখন META/Diag/EDL/BROM/Root মোডে যাবেন, CPU-ভিত্তিক স্টেপ, রিস্টার্ট/No Service ফিক্স ও ৭-পয়েন্ট ফাইনাল চেকলিস্ট।',
+    lessonsList: [
+      'Step 1: *#06# & Baseband Triage (Software vs Hardware Decision)',
+      'Step 2: Mandatory NV / EFS / QCN / OEMINFO Backup Protocol',
+      'Step 3: True CPU Detection, Security & RSA / KG Pre-Check',
+      'Step 4: Mode Selection (META vs BROM vs Diag 901D vs EDL 9008)',
+      'Step 5: Any-CPU Start-to-Finish Execution (MTK, QCOM, SPD, Exynos, Kirin, Tensor, iOS)',
+      'Step 6: Post-Write Fix (Reboot IMEI Loss, No Service, Single SIM, 4G)',
+      'Step 7: 7-Point Final Verification & Any-CPU Quick Cheat Sheet',
+    ],
+    startPage: 21,
   },
 ];
 

@@ -19,6 +19,10 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
+  getCurrentDeviceInfo,
+  type CurrentDeviceInfo,
+} from '../utils/deviceIdentity';
+import {
   BOOK_ITEM_ID,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
@@ -34,6 +38,9 @@ import {
   type ChatSenderRole,
   type CourseLessonRecord,
   type CourseRecord,
+  type DeviceChangeRequestRecord,
+  type DeviceChangeStatus,
+  type DeviceType,
   type EnrollmentRecord,
   type OrderCategory,
   type OrderRecord,
@@ -320,6 +327,10 @@ function mapAccessTokenDoc(
     status: (data.status ?? 'active') as TokenStatus,
     viewCount: Number(data.viewCount ?? 0),
     maxViews: Number(data.maxViews ?? 100),
+    mobileDeviceId: String(data.mobileDeviceId ?? ''),
+    mobileDeviceName: String(data.mobileDeviceName ?? ''),
+    desktopDeviceId: String(data.desktopDeviceId ?? ''),
+    desktopDeviceName: String(data.desktopDeviceName ?? ''),
     createdByUid: String(data.createdByUid ?? ''),
     createdAt: data.createdAt as AccessTokenRecord['createdAt'],
     updatedAt: data.updatedAt as AccessTokenRecord['updatedAt'],
@@ -868,6 +879,10 @@ export async function payOrderWithWallet(
         status: 'active',
         viewCount: 0,
         maxViews: 100,
+        mobileDeviceId: '',
+        mobileDeviceName: '',
+        desktopDeviceId: '',
+        desktopDeviceName: '',
         createdByUid: input.buyerUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1098,6 +1113,10 @@ export async function approveOrderAndIssueToken(params: {
       status: 'active',
       viewCount: 0,
       maxViews,
+      mobileDeviceId: '',
+      mobileDeviceName: '',
+      desktopDeviceId: '',
+      desktopDeviceName: '',
       createdByUid: adminUid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1249,6 +1268,10 @@ export async function mintManualToken(params: {
       status: 'active',
       viewCount: 0,
       maxViews,
+      mobileDeviceId: '',
+      mobileDeviceName: '',
+      desktopDeviceId: '',
+      desktopDeviceName: '',
       createdByUid: params.adminUid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -1304,13 +1327,20 @@ export async function deleteAccessTokenAdmin(tokenCode: string): Promise<void> {
   }
 }
 
-export async function verifyAndConsumeToken(
-  rawCode: string
-): Promise<{
+export interface TokenVerifyResult {
   valid: boolean;
   reason?: string;
+  requiresSignIn?: boolean;
+  deviceBlocked?: boolean;
+  blockedDeviceType?: DeviceType;
+  registeredDeviceName?: string;
+  currentDevice?: CurrentDeviceInfo;
   token?: AccessTokenRecord;
-}> {
+}
+
+export async function verifyAndConsumeToken(
+  rawCode: string
+): Promise<TokenVerifyResult> {
   const code = normalizeTokenCode(rawCode);
   if (!isValidTokenFormat(code)) {
     return {
@@ -1319,6 +1349,7 @@ export async function verifyAndConsumeToken(
     };
   }
 
+  const currentDevice = getCurrentDeviceInfo();
   const path = `accessTokens/${code}`;
   try {
     const snap = await getDoc(doc(db, 'accessTokens', code));
@@ -1345,10 +1376,88 @@ export async function verifyAndConsumeToken(
       };
     }
 
+    const isMobileSlot = currentDevice.deviceType === 'mobile';
+    const existingSlotId = isMobileSlot
+      ? record.mobileDeviceId || ''
+      : record.desktopDeviceId || '';
+    const existingSlotName = isMobileSlot
+      ? record.mobileDeviceName || 'Another Mobile Device'
+      : record.desktopDeviceName || 'Another Laptop / PC';
+
+    // Case 1: Different device already registered in this slot (1 Mobile + 1 Laptop/PC limit)
+    if (existingSlotId && existingSlotId !== currentDevice.deviceId) {
+      return {
+        valid: false,
+        deviceBlocked: true,
+        blockedDeviceType: currentDevice.deviceType,
+        registeredDeviceName: existingSlotName,
+        currentDevice,
+        token: record,
+        reason: `এই টোকেনটি ইতিমধ্যে আরেকটি ${
+          isMobileSlot ? 'Mobile' : 'Laptop/PC'
+        } (${existingSlotName})-এ লক করা আছে। ১টি টোকেন দিয়ে সর্বোচ্চ ১টি Mobile এবং ১টি Laptop/PC চালানো যাবে। নতুন ডিভাইস সেট করতে নিচ থেকে Device Change Request পাঠান — এডমিন আগের ডিভাইস Detach করে এটি যুক্ত করে দেবেন।`,
+      };
+    }
+
     const currentUser = auth.currentUser;
+    const isVerifiedUserSignedIn = Boolean(
+      currentUser && currentUser.emailVerified
+    );
+
+    // Case 2: Slot is currently empty — requires verified Gmail sign-in to bind this device
+    if (!existingSlotId) {
+      if (!isVerifiedUserSignedIn || !currentUser) {
+        return {
+          valid: false,
+          requiresSignIn: true,
+          currentDevice,
+          token: record,
+          reason: `এই টোকেনটি আপনার বর্তমান ${
+            isMobileSlot ? 'Mobile' : 'Laptop/PC'
+          }-তে লক ও চালু করতে আগে ভেরিফাইড Gmail দিয়ে সাইন ইন করুন।`,
+        };
+      }
+
+      if (record.buyerUid && record.buyerUid !== currentUser.uid) {
+        return {
+          valid: false,
+          currentDevice,
+          token: record,
+          reason:
+            'এই টোকেনটি অন্য একটি Gmail অ্যাকাউন্টের সাথে যুক্ত। অনুগ্রহ করে যে Gmail দিয়ে বইটি কিনেছেন সেটি দিয়ে সাইন ইন করুন।',
+        };
+      }
+
+      const deviceUpdate = isMobileSlot
+        ? {
+            mobileDeviceId: currentDevice.deviceId,
+            mobileDeviceName: currentDevice.deviceName,
+          }
+        : {
+            desktopDeviceId: currentDevice.deviceId,
+            desktopDeviceName: currentDevice.deviceName,
+          };
+
+      await updateDoc(doc(db, 'accessTokens', code), {
+        ...deviceUpdate,
+        viewCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+      record.viewCount += 1;
+      if (isMobileSlot) {
+        record.mobileDeviceId = currentDevice.deviceId;
+        record.mobileDeviceName = currentDevice.deviceName;
+      } else {
+        record.desktopDeviceId = currentDevice.deviceId;
+        record.desktopDeviceName = currentDevice.deviceName;
+      }
+      return { valid: true, currentDevice, token: record };
+    }
+
+    // Case 3: Slot already matches current device
     if (
+      isVerifiedUserSignedIn &&
       currentUser &&
-      currentUser.emailVerified &&
       (record.buyerUid === currentUser.uid || record.buyerUid === '')
     ) {
       try {
@@ -1358,11 +1467,11 @@ export async function verifyAndConsumeToken(
         });
         record.viewCount += 1;
       } catch {
-        // Ignore view count increment failure
+        // Ignore view count increment failure on read-only fallback
       }
     }
 
-    return { valid: true, token: record };
+    return { valid: true, currentDevice, token: record };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
@@ -2944,6 +3053,240 @@ export async function deleteSupportThreadAdmin(
     msgsSnap.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(doc(db, 'supportThreads', threadUid));
     await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= DEVICE LOCK & DEVICE CHANGE REQUESTS =======================
+
+function mapDeviceChangeRequestDoc(
+  id: string,
+  data: Record<string, unknown>
+): DeviceChangeRequestRecord {
+  const rawType = String(data.deviceType ?? 'mobile');
+  const rawStatus = String(data.status ?? 'pending');
+  return {
+    id,
+    tokenCode: String(data.tokenCode ?? ''),
+    requesterUid: String(data.requesterUid ?? ''),
+    requesterEmail: String(data.requesterEmail ?? ''),
+    requesterName: String(data.requesterName ?? ''),
+    deviceType: (rawType === 'desktop' ? 'desktop' : 'mobile') as DeviceType,
+    newDeviceId: String(data.newDeviceId ?? ''),
+    newDeviceName: String(data.newDeviceName ?? ''),
+    previousDeviceName: String(data.previousDeviceName ?? ''),
+    reason: String(data.reason ?? ''),
+    status: (rawStatus === 'approved' || rawStatus === 'rejected'
+      ? rawStatus
+      : 'pending') as DeviceChangeStatus,
+    adminNote: String(data.adminNote ?? ''),
+    createdAt: data.createdAt as DeviceChangeRequestRecord['createdAt'],
+    updatedAt: data.updatedAt as DeviceChangeRequestRecord['updatedAt'],
+  };
+}
+
+export async function detachTokenDeviceAdmin(
+  tokenCode: string,
+  slot: DeviceType
+): Promise<void> {
+  const path = `accessTokens/${tokenCode}`;
+  const payload =
+    slot === 'mobile'
+      ? { mobileDeviceId: '', mobileDeviceName: '', updatedAt: serverTimestamp() }
+      : { desktopDeviceId: '', desktopDeviceName: '', updatedAt: serverTimestamp() };
+  try {
+    await updateDoc(doc(db, 'accessTokens', tokenCode), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitDeviceChangeRequest(params: {
+  tokenCode: string;
+  requesterUid: string;
+  requesterEmail: string;
+  requesterName: string;
+  deviceType: DeviceType;
+  newDeviceId: string;
+  newDeviceName: string;
+  previousDeviceName: string;
+  reason: string;
+}): Promise<string> {
+  const tokenCode = normalizeTokenCode(params.tokenCode);
+  if (!isValidTokenFormat(tokenCode)) {
+    throw new Error('Invalid access token format.');
+  }
+  if (!SCHEMA_LIMITS.idPattern.test(params.requesterUid)) {
+    throw new Error('Please sign in with verified Gmail before requesting a device change.');
+  }
+
+  const requesterEmail = (params.requesterEmail || 'student@academy.local')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerEmail.max);
+  const requesterName = (params.requesterName || 'Student')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerName.max);
+  const newDeviceId = params.newDeviceId.trim().slice(0, SCHEMA_LIMITS.deviceId.max);
+  const newDeviceName = params.newDeviceName.trim().slice(0, SCHEMA_LIMITS.deviceName.max);
+  const previousDeviceName = params.previousDeviceName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deviceName.max);
+  const reason = params.reason.trim().slice(0, SCHEMA_LIMITS.deviceChangeReason.max);
+
+  if (reason.length < SCHEMA_LIMITS.deviceChangeReason.min) {
+    throw new Error(
+      'অনুগ্রহ করে ডিভাইস পরিবর্তনের কারণ বিস্তারিত লিখুন (কমপক্ষে ৫ অক্ষর)।'
+    );
+  }
+  if (newDeviceId.length < SCHEMA_LIMITS.deviceId.min) {
+    throw new Error('Device ID missing. Please refresh the page and try again.');
+  }
+
+  const path = 'deviceChangeRequests';
+  try {
+    const docRef = await addDoc(collection(db, path), {
+      tokenCode,
+      requesterUid: params.requesterUid,
+      requesterEmail,
+      requesterName: requesterName.length >= 1 ? requesterName : 'Student',
+      deviceType: params.deviceType,
+      newDeviceId,
+      newDeviceName: newDeviceName.length >= 1 ? newDeviceName : 'New Device',
+      previousDeviceName,
+      reason,
+      status: 'pending',
+      adminNote: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToMyDeviceChangeRequests(
+  requesterUid: string,
+  onData: (requests: DeviceChangeRequestRecord[]) => void
+): Unsubscribe {
+  const path = 'deviceChangeRequests';
+  const q = query(
+    collection(db, path),
+    where('requesterUid', '==', requesterUid),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) =>
+        mapDeviceChangeRequestDoc(d.id, d.data())
+      );
+      items.sort(
+        (a, b) =>
+          (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+      );
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToAdminDeviceChangeRequests(
+  onData: (requests: DeviceChangeRequestRecord[]) => void
+): Unsubscribe {
+  const path = 'deviceChangeRequests';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(
+        snapshot.docs.map((d) => mapDeviceChangeRequestDoc(d.id, d.data()))
+      );
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function approveDeviceChangeRequestAdmin(params: {
+  request: DeviceChangeRequestRecord;
+  adminNote?: string;
+}): Promise<void> {
+  const { request } = params;
+  const tokenRef = doc(db, 'accessTokens', request.tokenCode);
+  const reqRef = doc(db, 'deviceChangeRequests', request.id);
+  const cleanNote = (
+    params.adminNote?.trim() ||
+    `Previous ${request.deviceType === 'mobile' ? 'Mobile' : 'Laptop/PC'} detached and switched to ${request.newDeviceName}.`
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    const batch = writeBatch(db);
+    if (request.deviceType === 'mobile') {
+      batch.update(tokenRef, {
+        mobileDeviceId: request.newDeviceId,
+        mobileDeviceName: request.newDeviceName,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(tokenRef, {
+        desktopDeviceId: request.newDeviceId,
+        desktopDeviceName: request.newDeviceName,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.update(reqRef, {
+      status: 'approved',
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `deviceChangeRequests/${request.id} & accessTokens/${request.tokenCode}`
+    );
+  }
+}
+
+export async function rejectDeviceChangeRequestAdmin(params: {
+  requestId: string;
+  adminNote?: string;
+}): Promise<void> {
+  const path = `deviceChangeRequests/${params.requestId}`;
+  const cleanNote = (
+    params.adminNote?.trim() ||
+    'Device change request declined. Please contact support on WhatsApp or Live Chat.'
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    await updateDoc(doc(db, 'deviceChangeRequests', params.requestId), {
+      status: 'rejected',
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteDeviceChangeRequestAdmin(
+  requestId: string
+): Promise<void> {
+  const path = `deviceChangeRequests/${requestId}`;
+  try {
+    await deleteDoc(doc(db, 'deviceChangeRequests', requestId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

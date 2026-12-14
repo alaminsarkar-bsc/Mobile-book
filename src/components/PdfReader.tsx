@@ -1,21 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   AlertCircle,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
   KeyRound,
+  Laptop,
   List,
   Loader2,
   Lock,
+  LogIn,
   Maximize2,
   Minimize2,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   X,
   ZoomIn,
   ZoomOut,
@@ -24,7 +30,9 @@ import {
   canTokenAccessBook,
   normalizeTokenCode,
   resolveBookIdFromToken,
+  submitDeviceChangeRequest,
   verifyAndConsumeToken,
+  type TokenVerifyResult,
 } from '../services/storeService';
 import {
   BOOK_CHAPTERS,
@@ -38,7 +46,9 @@ import {
   TOTAL_BOOK_PAGES,
   type AccessTokenRecord,
   type BookId,
+  type DeviceChangeRequestRecord,
 } from '../types/bookStore';
+import { getCurrentDeviceInfo } from '../utils/deviceIdentity';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -51,19 +61,25 @@ const PDFJS_ASSET_BASE = `${BASE_PREFIX}pdfjs/`;
 const MAX_CANVAS_PIXELS = 12_000_000;
 
 interface PdfReaderProps {
+  user: User | null;
+  myDeviceChangeRequests?: DeviceChangeRequestRecord[];
   initialToken: string;
   initialSampleMode: boolean;
   initialPage?: number;
   initialBookId?: BookId;
+  onSignIn: () => void;
   onBuyBook: (bookId: BookId) => void;
   onBackToStore: () => void;
 }
 
 export const PdfReader: React.FC<PdfReaderProps> = ({
+  user,
+  myDeviceChangeRequests = [],
   initialToken,
   initialSampleMode,
   initialPage = 1,
   initialBookId = BOOK_ITEM_ID,
+  onSignIn,
   onBuyBook,
   onBackToStore,
 }) => {
@@ -73,6 +89,11 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [isSampleMode, setIsSampleMode] = useState(initialSampleMode);
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState('');
+  const [verifyMeta, setVerifyMeta] = useState<TokenVerifyResult | null>(null);
+  const [deviceChangeReason, setDeviceChangeReason] = useState('');
+  const [submittingDeviceReq, setSubmittingDeviceReq] = useState(false);
+  const [deviceReqMessage, setDeviceReqMessage] = useState('');
+  const [deviceReqError, setDeviceReqError] = useState('');
 
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [loadedBookId, setLoadedBookId] = useState<BookId | null>(null);
@@ -112,8 +133,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const bookMeta = useMemo(() => {
     if (isSoftwareBook) {
       return {
-        title: 'Mobile Software, Flashing & iPhone iOS Repair Solution',
-        shortTitle: 'Software & iOS (8 Levels)',
+        title: 'Mobile Software, CPU IMEI & Locks Repair Solution',
+        shortTitle: 'Software & Locks (12 CH)',
         assetUrl: SOFTWARE_PDF_ASSET_URL,
         defaultPages: SOFTWARE_TOTAL_BOOK_PAGES,
         chapters: SOFTWARE_BOOK_CHAPTERS.map((ch) => ({
@@ -122,9 +143,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           titleEn: ch.titleEn,
           startPage: ch.startPage,
         })),
-        chaptersLabel: '8 Levels Index',
+        chaptersLabel: '12 Chapters Index',
         sampleEndHint:
-          'বাকি ২০ পৃষ্ঠা (Diagnostic, ADB/Fastboot, Firmware/Flashing, UnlockTool/UMT, EDL ও iPhone iOS) পড়তে বইটি কিনে Access Token নিন।',
+          'বাকি ২০ পৃষ্ঠা (CPU-wise IMEI/Baseband, শুরু-থেকে-শেষ Workflow, FRP/Mi/KG/MDM/iCloud Locks ও iPhone iOS) পড়তে বইটি কিনে Access Token নিন।',
       };
     }
     return {
@@ -152,9 +173,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     }
     setVerifying(true);
     setVerifyError('');
+    setVerifyMeta(null);
+    setDeviceReqMessage('');
+    setDeviceReqError('');
     try {
       const result = await verifyAndConsumeToken(cleaned);
       if (!result.valid || !result.token) {
+        setVerifyMeta(result);
         setVerifyError(result.reason || 'Token verification failed.');
         return;
       }
@@ -173,6 +198,48 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       setVerifying(false);
     }
   }, []);
+
+  const currentDevice = useMemo(() => getCurrentDeviceInfo(), []);
+  const matchingDeviceRequests = useMemo(() => {
+    const clean = normalizeTokenCode(tokenInput);
+    if (!clean) return [];
+    return myDeviceChangeRequests.filter((r) => r.tokenCode === clean);
+  }, [myDeviceChangeRequests, tokenInput]);
+
+  const handleSubmitDeviceChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !user.emailVerified) {
+      onSignIn();
+      return;
+    }
+    const clean = normalizeTokenCode(tokenInput);
+    setSubmittingDeviceReq(true);
+    setDeviceReqError('');
+    setDeviceReqMessage('');
+    try {
+      await submitDeviceChangeRequest({
+        tokenCode: clean,
+        requesterUid: user.uid,
+        requesterEmail: user.email || '',
+        requesterName: user.displayName || user.email || 'Student',
+        deviceType: currentDevice.deviceType,
+        newDeviceId: currentDevice.deviceId,
+        newDeviceName: currentDevice.deviceName,
+        previousDeviceName: verifyMeta?.registeredDeviceName || '',
+        reason: deviceChangeReason,
+      });
+      setDeviceChangeReason('');
+      setDeviceReqMessage(
+        'ডিভাইস পরিবর্তনের আবেদন সফলভাবে এডমিনের কাছে পাঠানো হয়েছে! এডমিন আগের ডিভাইসটি Detach করে Approve করলে "Retry Token" বাটনে ক্লিক করে পড়তে পারবেন।'
+      );
+    } catch (err) {
+      setDeviceReqError(
+        err instanceof Error ? err.message : 'Failed to submit device change request.'
+      );
+    } finally {
+      setSubmittingDeviceReq(false);
+    }
+  };
 
   // Automatically verify if initialToken was supplied via URL or My Orders
   useEffect(() => {
@@ -576,11 +643,25 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             </button>
           </div>
 
-          <p className="text-sm text-slate-600 mb-5 leading-relaxed">
+          <p className="text-sm text-slate-600 mb-4 leading-relaxed">
             বইটি সম্পূর্ণ পড়তে আপনার ইস্যুকৃত Access Token কোডটি নিচে লিখুন
-            (টোকেন অনুযায়ী নির্ধারিত বইটি অটোমেটিক খুলবে)। এখনো টোকেন না থাকলে আগে
+            (১টি টোকেনে সর্বোচ্চ <strong>১টি Mobile + ১টি Laptop/PC</strong> চালানো যাবে)। এখনো টোকেন না থাকলে আগে
             ফ্রি স্যাম্পল (পৃষ্ঠা ১–{FREE_SAMPLE_END_PAGE}) পড়ে দেখতে পারেন।
           </p>
+
+          <div className="mb-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-medium truncate">
+              {currentDevice.deviceType === 'mobile' ? (
+                <Smartphone className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              ) : (
+                <Laptop className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+              )}
+              <span className="truncate">This Device: {currentDevice.deviceName}</span>
+            </span>
+            <span className="font-mono text-[10px] text-slate-500 shrink-0">
+              Max 1 Mobile + 1 PC
+            </span>
+          </div>
 
           <form
             onSubmit={(e) => {
@@ -604,9 +685,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             </div>
 
             {verifyError && (
-              <div className="flex items-start gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md p-3">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{verifyError}</span>
+              <div className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-md p-3 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span className="leading-relaxed">{verifyError}</span>
+                </div>
+
+                {verifyMeta?.requiresSignIn && (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign in with Verified Gmail / OTP</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -623,6 +717,115 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <span>Verify Token & Open Full Book</span>
             </button>
           </form>
+
+          {/* Device Limit Exceeded -> Inline Device Change Application */}
+          {verifyMeta?.deviceBlocked && (
+            <div className="mt-5 border border-amber-200 bg-amber-50 rounded-md p-4 space-y-3 text-xs">
+              <div>
+                <h3 className="font-bold text-amber-950 text-sm">
+                  Device Change Request (আগের {verifyMeta.blockedDeviceType === 'mobile' ? 'Mobile' : 'Laptop/PC'} Detach করে নতুন ডিভাইস সেট করুন)
+                </h3>
+                <p className="text-amber-900 mt-1 leading-relaxed">
+                  Registered Slot: <strong>{verifyMeta.registeredDeviceName}</strong>
+                  <br />
+                  New Device: <strong>{currentDevice.deviceName}</strong>
+                </p>
+              </div>
+
+              {!user || !user.emailVerified ? (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Sign in with Gmail to Request Device Change</span>
+                </button>
+              ) : (
+                <form onSubmit={handleSubmitDeviceChange} className="space-y-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-950 mb-1">
+                      কেন ডিভাইস পরিবর্তন করতে চান? *
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      minLength={5}
+                      maxLength={400}
+                      value={deviceChangeReason}
+                      onChange={(e) => setDeviceChangeReason(e.target.value)}
+                      placeholder="যেমন: আমার আগের ফোন নষ্ট/বদলে নতুন মোবাইল নিয়েছি, অনুগ্রহ করে আগেরটি Detach করে নতুন ডিভাইস চালু করে দিন।"
+                      className="w-full px-3 py-2 text-xs bg-white border border-amber-300 rounded-md text-slate-900"
+                    />
+                  </div>
+                  {deviceReqError && (
+                    <p className="text-rose-700 font-medium">{deviceReqError}</p>
+                  )}
+                  {deviceReqMessage && (
+                    <p className="text-emerald-800 font-medium flex items-start gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{deviceReqMessage}</span>
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={submittingDeviceReq}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] disabled:bg-slate-400 text-white font-semibold rounded cursor-pointer"
+                  >
+                    {submittingDeviceReq && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    )}
+                    <span>Apply for Admin Device Detach & Switch</span>
+                  </button>
+                </form>
+              )}
+
+              {matchingDeviceRequests.length > 0 && (
+                <div className="pt-2 border-t border-amber-200 space-y-2">
+                  <p className="font-mono text-[10px] uppercase font-bold text-amber-900">
+                    Your Device Change Requests for This Token
+                  </p>
+                  {matchingDeviceRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="bg-white border border-amber-200 rounded p-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold text-slate-900 block truncate">
+                          {req.deviceType.toUpperCase()} · {req.newDeviceName}
+                        </span>
+                        <span className="text-[11px] text-slate-600 block">
+                          Status:{' '}
+                          <strong
+                            className={
+                              req.status === 'approved'
+                                ? 'text-emerald-700'
+                                : req.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }
+                          >
+                            {req.status.toUpperCase()}
+                          </strong>
+                          {req.adminNote ? ` — ${req.adminNote}` : ''}
+                        </span>
+                      </div>
+                      {req.status === 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleVerifyToken(tokenInput)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded cursor-pointer shrink-0"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Retry Token</span>
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="mt-6 pt-5 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
             <button
@@ -686,7 +889,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             >
               <List className="w-4 h-4" />
               <span className="hidden sm:inline">
-                {isSoftwareBook ? 'Levels' : 'Chapters'}
+                {isSoftwareBook ? 'Chapters' : 'Chapters'}
               </span>
             </button>
 
@@ -1031,6 +1234,25 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 );
               })}
             </div>
+            {hasUnlockedFull && activeToken && (
+              <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-600 space-y-1 shrink-0">
+                <div className="font-mono uppercase text-[10px] font-semibold text-slate-500">
+                  Device Lock (1 Mobile + 1 PC)
+                </div>
+                <div className="truncate">
+                  Mobile:{' '}
+                  <span className="font-medium text-slate-800">
+                    {activeToken.mobileDeviceName || 'Empty slot'}
+                  </span>
+                </div>
+                <div className="truncate">
+                  Laptop/PC:{' '}
+                  <span className="font-medium text-slate-800">
+                    {activeToken.desktopDeviceName || 'Empty slot'}
+                  </span>
+                </div>
+              </div>
+            )}
           </aside>
         )}
 

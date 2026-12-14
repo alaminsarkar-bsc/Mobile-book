@@ -136,7 +136,7 @@ service cloud.firestore {
           data.amountBdt == get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt);
     }
 
-    // Validation blueprint: AccessToken (Zero PII, backward compatible)
+    // Validation blueprint: AccessToken (Zero PII, backward compatible, 1 mobile + 1 desktop device slots)
     function isValidAccessToken(data) {
       return data.keys().hasAll([
         'tokenCode', 'label', 'orderId', 'buyerUid', 'status',
@@ -144,7 +144,8 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'tokenCode', 'label', 'orderId', 'buyerUid', 'accessScope', 'courseId',
-        'status', 'viewCount', 'maxViews', 'createdByUid', 'createdAt', 'updatedAt'
+        'status', 'viewCount', 'maxViews', 'mobileDeviceId', 'mobileDeviceName',
+        'desktopDeviceId', 'desktopDeviceName', 'createdByUid', 'createdAt', 'updatedAt'
       ]) &&
       isValidTokenId(data.tokenCode) &&
       data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
@@ -155,6 +156,10 @@ service cloud.firestore {
       data.status in ['active', 'revoked'] &&
       data.viewCount is int && data.viewCount >= 0 && data.viewCount <= 100000 &&
       data.maxViews is int && data.maxViews >= 1 && data.maxViews <= 100000 &&
+      (!('mobileDeviceId' in data) || (data.mobileDeviceId is string && data.mobileDeviceId.size() <= 128)) &&
+      (!('mobileDeviceName' in data) || (data.mobileDeviceName is string && data.mobileDeviceName.size() <= 120)) &&
+      (!('desktopDeviceId' in data) || (data.desktopDeviceId is string && data.desktopDeviceId.size() <= 128)) &&
+      (!('desktopDeviceName' in data) || (data.desktopDeviceName is string && data.desktopDeviceName.size() <= 120)) &&
       isValidId(data.createdByUid) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -350,6 +355,33 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
+    // Validation blueprint: DeviceChangeRequest
+    function isValidDeviceChangeRequest(data) {
+      return data.keys().hasAll([
+        'tokenCode', 'requesterUid', 'requesterEmail', 'requesterName',
+        'deviceType', 'newDeviceId', 'newDeviceName', 'previousDeviceName',
+        'reason', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'tokenCode', 'requesterUid', 'requesterEmail', 'requesterName',
+        'deviceType', 'newDeviceId', 'newDeviceName', 'previousDeviceName',
+        'reason', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidTokenId(data.tokenCode) &&
+      isValidId(data.requesterUid) &&
+      data.requesterEmail is string && data.requesterEmail.size() >= 5 && data.requesterEmail.size() <= 150 &&
+      data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 100 &&
+      data.deviceType in ['mobile', 'desktop'] &&
+      data.newDeviceId is string && data.newDeviceId.size() >= 4 && data.newDeviceId.size() <= 128 &&
+      data.newDeviceName is string && data.newDeviceName.size() >= 1 && data.newDeviceName.size() <= 120 &&
+      data.previousDeviceName is string && data.previousDeviceName.size() <= 120 &&
+      data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 400 &&
+      data.status in ['pending', 'approved', 'rejected'] &&
+      data.adminNote is string && data.adminNote.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book)
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -493,12 +525,26 @@ service cloud.firestore {
         incoming().createdByUid == existing().createdByUid &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status', 'maxViews', 'buyerUid', 'accessScope', 'courseId', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'status', 'maxViews', 'buyerUid', 'accessScope', 'courseId',
+            'mobileDeviceId', 'mobileDeviceName', 'desktopDeviceId', 'desktopDeviceName', 'updatedAt'
+          ])) ||
           (existing().status == 'active' &&
             existing().viewCount < existing().maxViews &&
             (existing().buyerUid == request.auth.uid || existing().buyerUid == '') &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']) &&
-            incoming().viewCount == existing().viewCount + 1)
+            incoming().viewCount == existing().viewCount + 1 && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'updatedAt']) ||
+              (
+                (!('mobileDeviceId' in existing()) || existing().mobileDeviceId == '') &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['mobileDeviceId', 'mobileDeviceName', 'viewCount', 'updatedAt']) &&
+                incoming().mobileDeviceId.size() >= 4
+              ) ||
+              (
+                (!('desktopDeviceId' in existing()) || existing().desktopDeviceId == '') &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['desktopDeviceId', 'desktopDeviceName', 'viewCount', 'updatedAt']) &&
+                incoming().desktopDeviceId.size() >= 4
+              )
+            ))
         );
       allow delete: if isValidTokenId(tokenId) && isAdmin();
     }
@@ -723,6 +769,48 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(threadId) && isValidId(messageId) && isAdmin();
       }
+    }
+
+    // Device Change Requests (Student applies to replace bound Mobile or Laptop/Desktop slot; Admin detaches/swaps)
+    match /deviceChangeRequests/{requestId} {
+      allow get: if isValidId(requestId) && isVerifiedUser() && (
+        existing().requesterUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().requesterUid == request.auth.uid
+      );
+      allow create: if isValidId(requestId) &&
+        isVerifiedUser() &&
+        isValidDeviceChangeRequest(incoming()) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)) &&
+        get(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.status == 'active' &&
+        (
+          get(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.buyerUid == '' ||
+          get(/databases/$(database)/documents/accessTokens/$(incoming().tokenCode)).data.buyerUid == request.auth.uid
+        );
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidDeviceChangeRequest(incoming()) &&
+        incoming().tokenCode == existing().tokenCode &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().deviceType == existing().deviceType &&
+        incoming().newDeviceId == existing().newDeviceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']) && (
+          incoming().status != 'approved' || (
+            existsAfter(/databases/$(database)/documents/accessTokens/$(existing().tokenCode)) && (
+              (existing().deviceType == 'mobile' && getAfter(/databases/$(database)/documents/accessTokens/$(existing().tokenCode)).data.mobileDeviceId == existing().newDeviceId) ||
+              (existing().deviceType == 'desktop' && getAfter(/databases/$(database)/documents/accessTokens/$(existing().tokenCode)).data.desktopDeviceId == existing().newDeviceId)
+            )
+          )
+        );
+      allow delete: if isValidId(requestId) && isAdmin();
     }
   }
 }
