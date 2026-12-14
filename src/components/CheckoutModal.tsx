@@ -131,10 +131,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
+  const isVerifiedBuyer = Boolean(user && user.emailVerified && user.email);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) {
-      setErrorMsg('Please sign in with Google first so your order stays linked.');
+    if (!isVerifiedBuyer || !user) {
+      setErrorMsg('অনুগ্রহ করে আগে ভেরিফাইড Gmail দিয়ে সাইন ইন করুন।');
       return;
     }
 
@@ -295,15 +297,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         ) : (
           <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5">
             {/* Step 1: Account Verification Gate */}
-            {!user ? (
+            {!isVerifiedBuyer ? (
               <div className="bg-blue-50 border border-blue-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
-                    Step 1: Sign in with Google
+                    {user
+                      ? 'Step 1: Verify / Link Your Gmail'
+                      : 'Step 1: Sign in with Gmail / OTP'}
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    ওয়ালেট ব্যালেন্স ব্যবহার করতে ও অর্ডার সংরক্ষণ করতে Google
-                    দিয়ে সাইন ইন করুন।
+                    ওয়ালেট ব্যালেন্স ব্যবহার করতে ও অর্ডার সংরক্ষণ করতে ভেরিফাইড
+                    Gmail দিয়ে সাইন ইন করুন।
                   </p>
                 </div>
                 <button
@@ -317,14 +321,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   ) : (
                     <LogIn className="w-4 h-4" />
                   )}
-                  <span>Sign in with Google</span>
+                  <span>{user ? 'Verify / Link Gmail' : 'Sign in with Gmail'}</span>
                 </button>
               </div>
             ) : (
               <div className="bg-slate-50 border border-slate-200 rounded-md px-4 py-2.5 flex items-center justify-between text-xs gap-2">
                 <span className="text-slate-600 truncate">
                   Ordering as{' '}
-                  <strong className="text-slate-900">{user.email}</strong>
+                  <strong className="text-slate-900">{user?.email}</strong>
                 </span>
                 <span className="font-mono text-blue-700 font-semibold shrink-0 tabular-nums">
                   Wallet: ৳{walletBalance.toLocaleString()}
@@ -609,7 +613,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <button
                 type="submit"
                 disabled={
-                  submitting || !user || (isWalletMethod && !hasEnoughBalance)
+                  submitting || !isVerifiedBuyer || (isWalletMethod && !hasEnoughBalance)
                 }
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
               >

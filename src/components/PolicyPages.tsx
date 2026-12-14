@@ -404,11 +404,11 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
             </div>
 
             <div className="p-5 sm:p-6 space-y-6">
-              {!user ? (
+              {!user || !user.emailVerified ? (
                 <div className="text-center py-6 space-y-4">
                   <p className="text-sm text-slate-600 max-w-md mx-auto">
                     আপনার যে অর্ডারটি <strong>Service Failed</strong> হয়েছে তার
-                    রিফান্ড আবেদন জমা দিতে বা স্ট্যাটাস দেখতে Google দিয়ে সাইন ইন
+                    রিফান্ড আবেদন জমা দিতে বা স্ট্যাটাস দেখতে ভেরিফাইড Gmail দিয়ে সাইন ইন
                     করুন।
                   </p>
                   <button
@@ -417,7 +417,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                     className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
-                    <span>Sign in with Google</span>
+                    <span>{user ? 'Verify / Link Gmail' : 'Sign in with Gmail'}</span>
                   </button>
                 </div>
               ) : (

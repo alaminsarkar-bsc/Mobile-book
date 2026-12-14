@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onIdTokenChanged, type User } from 'firebase/auth';
 import { BellRing, BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
@@ -57,6 +57,7 @@ import {
 function AppShell() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authRevision, setAuthRevision] = useState(0);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [softwareSettings, setSoftwareSettings] = useState<StoreSettings>(
     DEFAULT_SOFTWARE_BOOK_SETTINGS
@@ -169,11 +170,12 @@ function AppShell() {
       });
   }, []);
 
-  // Auth listener
+  // Auth & ID-token listener (keeps real User prototype intact across verification/linking)
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribe = onIdTokenChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
+      setAuthRevision((r) => r + 1);
     });
     return unsubscribe;
   }, []);
@@ -222,7 +224,7 @@ function AppShell() {
       unsubTraining();
       unsubDeviceReqs();
     };
-  }, [authReady, user]);
+  }, [authReady, user, authRevision]);
 
   // Real-time Admin queues & pending action counter across the entire site
   useEffect(() => {
@@ -489,7 +491,10 @@ function AppShell() {
                     type="button"
                     onClick={() => {
                       void refreshCurrentUser().then((u) => {
-                        if (u) setUser({ ...u } as User);
+                        if (u) {
+                          setUser(u);
+                          setAuthRevision((r) => r + 1);
+                        }
                       });
                     }}
                     className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
@@ -949,7 +954,8 @@ function AppShell() {
         onVerifiedSuccess={() => {
           setPendingEmailLinkCompletion(false);
           if (auth.currentUser) {
-            setUser({ ...auth.currentUser } as User);
+            setUser(auth.currentUser);
+            setAuthRevision((r) => r + 1);
           }
         }}
       />

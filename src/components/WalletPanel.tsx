@@ -105,7 +105,10 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !user.emailVerified) {
+      await onSignIn();
+      return;
+    }
     setErrorMsg('');
     setSuccessMsg('');
     setSubmitting(true);
@@ -135,13 +138,13 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
     }
   };
 
-  if (!user) {
+  if (!user || !user.emailVerified) {
     return (
       <section className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
         <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-10">
           <Wallet className="w-10 h-10 text-[#0B1F4D] mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-slate-900 mb-2">
-            Sign In to Open Your Academy Wallet
+            {user ? 'Verify Your Gmail to Open Wallet' : 'Sign In to Open Your Academy Wallet'}
           </h1>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
             আগে ওয়ালেটে ডিপোজিট করুন—অ্যাডমিন অনুমোদন দিলেই ব্যালেন্স অটো যোগ

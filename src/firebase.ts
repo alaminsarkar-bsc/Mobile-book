@@ -208,6 +208,7 @@ export async function sendPhoneOtp(
   }
 
   clearRecaptchaVerifier();
+  containerElement.innerHTML = '';
   activeRecaptchaVerifier = new RecaptchaVerifier(auth, containerElement, {
     size: 'normal',
   });
@@ -261,6 +262,16 @@ export function getFriendlyAuthError(err: unknown): string {
       return 'Firebase Phone SMS OTP পাঠানোর জন্য Firebase Console-এ Blaze billing বা Test Phone Number কনফিগার প্রয়োজন।';
     case 'auth/credential-already-in-use':
       return 'এই মোবাইল নম্বর বা Gmail অন্য একটি অ্যাকাউন্টের সাথে যুক্ত আছে।';
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/unauthorized-domain':
+      return 'এই ওয়েবসাইট ডোমেইনটি Firebase Console → Authentication → Settings → Authorized domains-এ যুক্ত করা নেই। অনুগ্রহ করে ডোমেইনটি অ্যাড করুন অথবা Google Gmail বাটন দিয়ে লগইন করুন।';
+    case 'auth/invalid-continue-uri':
+    case 'auth/missing-continue-uri':
+      return 'ভেরিফিকেশন লিংকের URL সঠিক নয়। অনুগ্রহ করে Google Gmail দিয়ে সাইন ইন করুন।';
+    case 'auth/network-request-failed':
+      return 'ইন্টারনেট সংযোগ দুর্বল বা বিচ্ছিন্ন। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+    case 'auth/requires-recent-login':
+      return 'নিরাপত্তার জন্য অনুগ্রহ করে একবার Sign Out করে পুনরায় লগইন করুন।';
     default:
       return message;
   }
@@ -325,7 +336,7 @@ export function handleFirestoreError(
 
 async function testConnection(): Promise<void> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'storeSettings', 'main'));
   } catch (error) {
     if (
       error instanceof Error &&

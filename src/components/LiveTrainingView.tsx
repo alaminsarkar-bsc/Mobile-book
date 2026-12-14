@@ -345,7 +345,10 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !user.emailVerified) {
+      onSignIn();
+      return;
+    }
     setFormError('');
     setSubmittedInfo(null);
     setSubmitting(true);
@@ -702,22 +705,24 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
             </div>
           </div>
 
-          {!user ? (
+          {!user || !user.emailVerified ? (
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-6 text-center space-y-3">
               <GraduationCap className="w-9 h-9 text-[#0B1F4D] mx-auto" />
               <h3 className="text-sm font-bold text-slate-900">
-                সিট বুকিং ও পেমেন্ট করতে Google দিয়ে Sign In করুন
+                {user
+                  ? 'সিট বুকিং করতে আপনার Gmail ভেরিফাই/যুক্ত করুন'
+                  : 'সিট বুকিং ও পেমেন্ট করতে Gmail দিয়ে Sign In করুন'}
               </h3>
               <p className="text-xs text-slate-600 max-w-md mx-auto">
                 আপনার ৳২,০০০ সিট বুকিং পেমেন্ট ও আবেদন স্ট্যাটাস সরাসরি আপনার
-                অ্যাকাউন্টের সাথে যুক্ত রাখতে Google দিয়ে সাইন-ইন করুন।
+                অ্যাকাউন্টের সাথে যুক্ত রাখতে ভেরিফাইড Gmail দিয়ে সাইন-ইন করুন।
               </p>
               <button
                 type="button"
                 onClick={onSignIn}
                 className="min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
               >
-                Sign In with Google to Book Seat
+                {user ? 'Verify / Link Gmail to Book Seat' : 'Sign In with Gmail to Book Seat'}
               </button>
             </div>
           ) : (

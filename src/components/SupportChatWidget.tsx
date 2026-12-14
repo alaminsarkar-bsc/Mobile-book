@@ -133,8 +133,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const syncedPhotoForUidRef = useRef<string>('');
 
+  const isVerifiedStudent = Boolean(user && user.emailVerified);
+
   useEffect(() => {
-    if (!user || isAdmin) {
+    if (!isVerifiedStudent || !user || isAdmin) {
       setThread(null);
       return;
     }
@@ -145,19 +147,20 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
       }
     });
     return unsub;
-  }, [user, isAdmin]);
+  }, [isVerifiedStudent, user, isAdmin]);
 
   useEffect(() => {
-    if (!user || isAdmin || !isOpen) {
+    if (!isVerifiedStudent || !user || isAdmin || !isOpen) {
       return;
     }
     const unsub = subscribeToThreadMessages(user.uid, setMessages);
     return unsub;
-  }, [user, isAdmin, isOpen]);
+  }, [isVerifiedStudent, user, isAdmin, isOpen]);
 
   // Backfill student's Google profile image onto existing support threads seamlessly
   useEffect(() => {
     if (
+      !isVerifiedStudent ||
       !user ||
       isAdmin ||
       !thread ||
@@ -170,17 +173,17 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
     }
     syncedPhotoForUidRef.current = user.uid;
     void syncSupportThreadPhoto(user.uid, user.photoURL);
-  }, [user, isAdmin, thread]);
+  }, [isVerifiedStudent, user, isAdmin, thread]);
 
   useEffect(() => {
-    if (!user || isAdmin || !isOpen || !thread?.unreadByUser) {
+    if (!isVerifiedStudent || !user || isAdmin || !isOpen || !thread?.unreadByUser) {
       return;
     }
     void markSupportThreadRead({
       threadUid: user.uid,
       readerRole: 'student',
     });
-  }, [user, isAdmin, isOpen, thread?.unreadByUser]);
+  }, [isVerifiedStudent, user, isAdmin, isOpen, thread?.unreadByUser]);
 
   useEffect(() => {
     if (isOpen) {
@@ -195,7 +198,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   const hasUnread = Boolean(!isAdmin && thread?.unreadByUser);
 
   const dispatchMessage = async (textToSend: string, targetTopic?: string) => {
-    if (!user || isAdmin) return;
+    if (!isVerifiedStudent || !user || isAdmin) return;
     const clean = textToSend.trim();
     if (!clean) return;
 
@@ -289,19 +292,21 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
             </button>
           </div>
 
-          {!user ? (
+          {!isVerifiedStudent ? (
             <div className="p-5 space-y-4 text-center">
               <div className="w-10 h-10 rounded-md bg-blue-50 text-[#0B1F4D] flex items-center justify-center mx-auto">
                 <MessageSquare className="w-5 h-5" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-slate-900">
-                  সরাসরি কথা বলতে Google দিয়ে Sign In করুন
+                  {user
+                    ? 'চ্যাট করতে আপনার Gmail ভেরিফাই/যুক্ত করুন'
+                    : 'সরাসরি কথা বলতে Gmail দিয়ে Sign In করুন'}
                 </h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   সিট বুকিং, Admit Pass, বইয়ের টোকেন, ভিডিও কোর্স বা রিমোট
                   সার্ভিস নিয়ে MD Al Amin Sarkar-এর সাথে লাইভ চ্যাট করতে
-                  সাইন-ইন করুন।
+                  ভেরিফাইড Gmail দিয়ে সাইন-ইন করুন।
                 </p>
               </div>
               <button
@@ -310,7 +315,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
-                <span>Sign In with Google to Chat</span>
+                <span>{user ? 'Verify / Link Gmail' : 'Sign In with Gmail to Chat'}</span>
               </button>
               {whatsappNumber && (
                 <p className="text-[11px] font-mono text-slate-500 flex items-center justify-center gap-1.5 pt-1">
@@ -378,7 +383,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                     <span className="inline-flex items-center gap-1.5 font-bold text-[#0B1F4D]">
                       <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                       <span>
-                        আসসালামু আলাইকুম, {user.displayName || 'Student'}!
+                        আসসালামু আলাইকুম, {user?.displayName || 'Student'}!
                       </span>
                     </span>
                     <span className="text-[10px] font-mono uppercase text-blue-700 font-semibold">

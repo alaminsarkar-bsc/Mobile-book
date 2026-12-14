@@ -85,7 +85,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   }, [initialCourseId]);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !user.emailVerified) {
       setEnrollments([]);
       return;
     }
@@ -154,7 +154,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
     setRedeemError('');
     setRedeemMessage('');
 
-    if (!user) {
+    if (!user || !user.emailVerified) {
       await onSignIn();
       return;
     }
@@ -342,14 +342,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                     placeholder="AMHS-XXXX-XXXX-XXXX"
                     className="flex-1 px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
-                  {!user ? (
+                  {!user || !user.emailVerified ? (
                     <button
                       type="button"
                       onClick={() => void onSignIn()}
                       className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer shrink-0"
                     >
                       <LogIn className="w-4 h-4" />
-                      <span>Sign In to Redeem</span>
+                      <span>{user ? 'Verify Gmail to Redeem' : 'Sign In to Redeem'}</span>
                     </button>
                   ) : (
                     <button
