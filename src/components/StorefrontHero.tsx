@@ -289,6 +289,20 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 ))}
               </ul>
 
+              {hardwareSettings.comboFreeBookEnabled && (
+                <div className="mb-5 bg-emerald-50 border border-emerald-200 rounded-md px-4 py-3 text-xs text-emerald-950 flex items-start gap-2">
+                  <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">
+                      1+1 Combo Offer Active — ১টি বই কিনলে অপর বইটি সম্পূর্ণ ফ্রি!
+                    </span>
+                    <span className="text-emerald-800">
+                      যেকোনো ১টি বই অর্ডার করলেই একই অ্যাক্সেস টোকেনে Hardware (308 P) এবং Software &amp; iPhone (26 P) — ২টি বই একসাথে আনলক হবে।
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
@@ -302,7 +316,9 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 >
                   <span>
                     {activeSettings.isAvailable
-                      ? `Buy ${isSoftware ? 'Software Book' : 'Hardware Book'} — ৳${activeSettings.priceBdt}`
+                      ? hardwareSettings.comboFreeBookEnabled
+                        ? `Buy ${isSoftware ? 'Software' : 'Hardware'} + Get Both Books — ৳${activeSettings.priceBdt}`
+                        : `Buy ${isSoftware ? 'Software Book' : 'Hardware Book'} — ৳${activeSettings.priceBdt}`
                       : 'Sales Temporarily Paused'}
                   </span>
                   <ArrowRight className="w-4 h-4" />

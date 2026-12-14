@@ -24,6 +24,7 @@ import {
 } from '../utils/deviceIdentity';
 import {
   BOOK_ITEM_ID,
+  BOTH_BOOKS_ITEM_ID,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   SCHEMA_LIMITS,
@@ -107,12 +108,25 @@ export function resolveBookIdFromToken(
   return BOOK_ITEM_ID;
 }
 
+export function isBothBooksToken(
+  token: AccessTokenRecord | null | undefined
+): boolean {
+  if (!token || token.status !== 'active') return false;
+  return (
+    token.accessScope === 'bundle' ||
+    (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID)
+  );
+}
+
 export function canTokenAccessBook(
   token: AccessTokenRecord | null | undefined,
   bookId: BookId
 ): boolean {
   if (!token || token.status !== 'active') return false;
   if (token.accessScope === 'bundle') return true;
+  if (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID) {
+    return true;
+  }
   if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
     return bookId === SOFTWARE_BOOK_ITEM_ID;
   }
@@ -469,6 +483,7 @@ function mapStoreSettingsDoc(
       data.paymentInstructions ?? fallback.paymentInstructions
     ),
     isAvailable: Boolean(data.isAvailable ?? true),
+    comboFreeBookEnabled: Boolean(data.comboFreeBookEnabled ?? false),
     updatedAt: data.updatedAt as StoreSettings['updatedAt'],
   };
 }
@@ -569,6 +584,7 @@ export async function saveStoreSettings(
       .trim()
       .slice(0, SCHEMA_LIMITS.paymentInstructions.max),
     isAvailable: Boolean(settings.isAvailable),
+    comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
   };
 
   if (cleanSettings.bookTitle.length < SCHEMA_LIMITS.bookTitle.min) {
@@ -815,6 +831,16 @@ export async function payOrderWithWallet(
       );
     }
 
+    let comboFreeBook = false;
+    if (input.orderCategory === 'book') {
+      try {
+        const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
+        comboFreeBook = Boolean(mainSnap.data()?.comboFreeBookEnabled ?? false);
+      } catch {
+        comboFreeBook = false;
+      }
+    }
+
     const nextBalance = Math.round(wallet.balanceBdt - amountBdt);
     const nextSpent = Math.round(wallet.totalSpentBdt + amountBdt);
     const isRemote = input.orderCategory === 'remote';
@@ -848,6 +874,8 @@ export async function payOrderWithWallet(
       accessTokenCode: tokenCode,
       adminNote: isRemote
         ? 'Paid via Wallet Balance. Waiting for Admin remote AnyDesk session.'
+        : comboFreeBook
+        ? 'Paid via Wallet Balance · Both Books (1+1 Free Offer) unlocked.'
         : 'Paid instantly via Wallet Balance & unlocked.',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -865,6 +893,8 @@ export async function payOrderWithWallet(
       const courseId =
         input.orderCategory === 'course'
           ? itemId
+          : input.orderCategory === 'book' && comboFreeBook
+          ? BOTH_BOOKS_ITEM_ID
           : input.orderCategory === 'book' && itemId === SOFTWARE_BOOK_ITEM_ID
           ? SOFTWARE_BOOK_ITEM_ID
           : '';
@@ -1057,6 +1087,7 @@ export async function approveOrderAndIssueToken(params: {
   adminUid: string;
   maxViews?: number;
   adminNote?: string;
+  includeOtherBookFree?: boolean;
 }): Promise<string> {
   const { order, adminUid } = params;
   if (order.orderCategory === 'wallet') {
@@ -1070,9 +1101,13 @@ export async function approveOrderAndIssueToken(params: {
   );
   const accessScope: AccessScope =
     order.orderCategory === 'course' ? 'course' : 'book';
+  const unlockBothBooks =
+    order.orderCategory === 'book' && Boolean(params.includeOtherBookFree);
   const courseId =
     order.orderCategory === 'course'
       ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
+      : unlockBothBooks
+      ? BOTH_BOOKS_ITEM_ID
       : order.orderCategory === 'book' &&
         order.itemId === SOFTWARE_BOOK_ITEM_ID
       ? SOFTWARE_BOOK_ITEM_ID
@@ -1081,10 +1116,13 @@ export async function approveOrderAndIssueToken(params: {
   const defaultNote =
     order.orderCategory === 'course'
       ? 'Payment verified & course access unlocked.'
+      : unlockBothBooks
+      ? 'Payment verified & Both Books (1+1 Free Offer) unlocked.'
       : 'Payment verified & access token issued.';
-  const adminNote = (params.adminNote ?? defaultNote)
-    .trim()
-    .slice(0, SCHEMA_LIMITS.adminNote.max);
+  const adminNote = (params.adminNote?.trim() || defaultNote).slice(
+    0,
+    SCHEMA_LIMITS.adminNote.max
+  );
 
   const tokenCode =
     order.accessTokenCode && isValidTokenFormat(order.accessTokenCode)
@@ -1311,6 +1349,22 @@ export async function toggleAccessTokenStatus(
   try {
     await updateDoc(doc(db, 'accessTokens', tokenCode), {
       status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateTokenBookAccessAdmin(
+  tokenCode: string,
+  nextCourseId: '' | typeof SOFTWARE_BOOK_ITEM_ID | typeof BOTH_BOOKS_ITEM_ID
+): Promise<void> {
+  const path = `accessTokens/${tokenCode}`;
+  try {
+    await updateDoc(doc(db, 'accessTokens', tokenCode), {
+      accessScope: 'book',
+      courseId: nextCourseId,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

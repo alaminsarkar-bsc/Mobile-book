@@ -336,6 +336,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             )}
 
+            {item.category === 'book' && settings.comboFreeBookEnabled && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-md px-4 py-3 text-xs text-emerald-950">
+                <strong className="block">
+                  1+1 Combo Offer Active: এই বইটির সাথে অপর বইটিও সম্পূর্ণ ফ্রি পাবেন!
+                </strong>
+                <span className="text-emerald-800">
+                  অর্ডার কনফার্ম হলে ১টি টোকেনেই Hardware (308 Pages) এবং Software &amp; iPhone (26 Pages) — ২টি বই-ই আনলক হবে।
+                </span>
+              </div>
+            )}
+
             {/* Step 2: Payment Channel Selector */}
             <div>
               <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">

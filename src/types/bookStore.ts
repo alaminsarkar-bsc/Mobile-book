@@ -11,11 +11,13 @@ export const BOOK_ITEM_ID = 'main-hardware-book';
 export const SOFTWARE_PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Software_Repair_Solution_Book.pdf`;
 export const SOFTWARE_TOTAL_BOOK_PAGES = 26;
 export const SOFTWARE_BOOK_ITEM_ID = 'software-repair-book';
+export const BOTH_BOOKS_ITEM_ID = 'both-books';
 export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
 export const TRAINING_TOTAL_FEE_BDT = 20000;
 export const TRAINING_SEAT_BOOKING_FEE_BDT = 2000;
 
 export type BookId = 'main-hardware-book' | 'software-repair-book';
+export type BookAccessTarget = BookId | 'both-books';
 export type StoreSettingId = 'main' | 'software_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
@@ -66,6 +68,7 @@ export interface StoreSettings {
   whatsappNumber: string;
   paymentInstructions: string;
   isAvailable: boolean;
+  comboFreeBookEnabled?: boolean;
   updatedAt?: Timestamp;
 }
 
@@ -319,6 +322,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   paymentInstructions:
     '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank) or pay instantly with Wallet Balance.\n2. For bKash/Nagad/Rocket/Bank, Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the form below.\n4. Once verified by MD Al Amin Sarkar, your balance, book token, video course, or remote service updates automatically in My Orders.',
   isAvailable: true,
+  comboFreeBookEnabled: false,
 };
 
 export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
@@ -334,6 +338,7 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
   paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
   isAvailable: true,
+  comboFreeBookEnabled: false,
 };
 
 export interface ChapterItem {

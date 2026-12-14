@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import {
   canTokenAccessBook,
+  isBothBooksToken,
   normalizeTokenCode,
   resolveBookIdFromToken,
   submitDeviceChangeRequest,
@@ -127,8 +128,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const isSoftwareBook = activeBookId === SOFTWARE_BOOK_ITEM_ID;
   const hasUnlockedFull = canTokenAccessBook(activeToken, activeBookId);
   const canReadCurrent = hasUnlockedFull || isSampleMode;
+  const isComboBothToken = isBothBooksToken(activeToken);
   const canSwitchBooksInReader =
-    !activeToken || activeToken.accessScope === 'bundle' || isSampleMode;
+    !activeToken || isComboBothToken || isSampleMode;
 
   const bookMeta = useMemo(() => {
     if (isSoftwareBook) {
@@ -184,7 +186,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         return;
       }
       setActiveToken(result.token);
-      if (result.token.accessScope !== 'bundle') {
+      if (!isBothBooksToken(result.token)) {
         const targetBookId = resolveBookIdFromToken(result.token);
         setActiveBookId(targetBookId);
         setCurrentPage(1);
