@@ -72,8 +72,8 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
             আপনার অ্যাকাউন্টের ভেতরেই <strong>Wallet Balance</strong>,{' '}
             <strong>Deposit Request</strong> এবং{' '}
-            <strong>My Orders & Access Tokens</strong> পাবেন। শুরু করতে Google
-            দিয়ে সাইন ইন করুন।
+            <strong>My Orders & Access Tokens</strong> পাবেন। শুরু করতে আপনার
+            Gmail (OTP লিংক বা পাসওয়ার্ড) দিয়ে সাইন ইন করুন।
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button

@@ -90,7 +90,7 @@ function AppShell() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthModalTab>('google');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalTab>('email');
   const [pendingEmailLinkCompletion, setPendingEmailLinkCompletion] =
     useState(false);
 
@@ -336,7 +336,7 @@ function AppShell() {
     prevAdminTotalRef.current = adminActionCounts.total;
   }, [isAdmin, adminActionCounts.total]);
 
-  const handleSignIn = async (mode: AuthModalTab = 'google') => {
+  const handleSignIn = async (mode: AuthModalTab = 'email') => {
     setAuthError('');
     setAuthModalMode(mode);
     setAuthModalOpen(true);
@@ -516,7 +516,7 @@ function AppShell() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => void handleSignIn('google')}
+                  onClick={() => void handleSignIn('email')}
                   className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
                 >
                   Link & Verify Gmail
@@ -725,7 +725,7 @@ function AppShell() {
             orders={myOrders}
             refundRequests={myRefundRequests}
             settings={settings}
-            onSignIn={() => handleSignIn('google')}
+            onSignIn={() => handleSignIn('email')}
             onOpenPhoneOtp={() => void handleSignIn('phone')}
             onSignOut={handleSignOut}
             onOpenCheckout={handleOpenBookCheckout}
@@ -760,7 +760,7 @@ function AppShell() {
               setAccountTab('orders');
               setActiveView('account');
             }}
-            onSignIn={() => handleSignIn('google')}
+            onSignIn={() => handleSignIn('email')}
           />
         )}
 
@@ -772,7 +772,7 @@ function AppShell() {
             initialSampleMode={readerSampleMode}
             initialPage={readerInitialPage}
             initialBookId={readerBookId}
-            onSignIn={() => void handleSignIn('google')}
+            onSignIn={() => void handleSignIn('email')}
             onBuyBook={(bookId) => handleOpenBookCheckout(bookId)}
             onBackToStore={() => setActiveView('storefront')}
           />
@@ -932,7 +932,7 @@ function AppShell() {
           isAdminView={activeView === 'admin'}
           isOpen={isChatOpen}
           onToggleOpen={setIsChatOpen}
-          onSignIn={() => handleSignIn('google')}
+          onSignIn={() => handleSignIn('email')}
           onOpenAdminChat={() => {
             setAdminTab('chat');
             setActiveView('admin');

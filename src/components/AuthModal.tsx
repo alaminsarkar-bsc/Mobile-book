@@ -25,7 +25,7 @@ import {
   signUpWithGmailPassword,
 } from '../firebase';
 
-export type AuthModalTab = 'google' | 'email' | 'phone';
+export type AuthModalTab = 'email' | 'phone' | 'google';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -38,7 +38,7 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
-  initialMode = 'google',
+  initialMode = 'email',
   pendingEmailLinkCompletion = false,
   user,
   onClose,
@@ -327,22 +327,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {/* Method Switch Tabs */}
+          {/* Method Switch Tabs (Gmail OTP Link/Pass Primary, Mobile OTP, Google Optional) */}
           <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-md text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('google');
-                setError('');
-              }}
-              className={`min-h-[38px] px-2 py-1.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'google'
-                  ? 'bg-white text-[#0B1F4D] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Google Gmail
-            </button>
             <button
               type="button"
               onClick={() => {
@@ -370,6 +356,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }`}
             >
               Mobile OTP
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('google');
+                setError('');
+              }}
+              className={`min-h-[38px] px-2 py-1.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'google'
+                  ? 'bg-white text-[#0B1F4D] shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Google 1-Click
             </button>
           </div>
 

@@ -237,8 +237,16 @@ export function getFriendlyAuthError(err: unknown): string {
       return 'Browser popup block হয়েছে। অনুগ্রহ করে popup allow করে আবার চেষ্টা করুন।';
     case 'auth/popup-closed-by-user':
       return 'Sign-in window বন্ধ করা হয়েছে।';
-    case 'auth/operation-not-allowed':
-      return 'Firebase Console -> Authentication -> Sign-in method থেকে Email Link (Email/Password) এবং Phone OTP provider অন (Enable) করা নেই। অ্যাডমিনকে Firebase Console থেকে অন করতে হবে।';
+    case 'auth/operation-not-allowed': {
+      const lower = message.toLowerCase();
+      if (lower.includes('region') || lower.includes('sms')) {
+        return 'Phone provider চালু থাকলেও বাংলাদেশ (+880) রিজিয়নে SMS পাঠানো ব্লক করা আছে। Firebase Console → Authentication → Settings → SMS region policy-তে গিয়ে "Bangladesh (+880)" Allow করে Save করুন (অথবা টেস্টের জন্য Sign-in method → Phone → "Phone numbers for testing" ব্যবহার করুন)।';
+      }
+      if (lower.includes('billing') || lower.includes('quota')) {
+        return 'Firebase SMS OTP পাঠানোর জন্য Blaze billing অথবা Test Phone Number কনফিগার প্রয়োজন।';
+      }
+      return `Firebase Console → Authentication → Sign-in method থেকে সংশ্লিষ্ট provider (Email/Password + Email link অথবা Phone) Save/Enable করা আছে কি না যাচাই করুন। (${message})`;
+    }
     case 'auth/invalid-email':
       return 'সঠিক Gmail / Email ঠিকানা দিন।';
     case 'auth/email-already-in-use':

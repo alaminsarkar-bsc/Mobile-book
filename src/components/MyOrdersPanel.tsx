@@ -73,8 +73,9 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
             Sign In to View Your Orders & Access Tokens
           </h2>
           <p className="text-sm text-slate-600 mb-6 max-w-md mx-auto">
-            আপনার ওয়ালেট ডিপোজিট, বই, ভিডিও কোর্স বা রিমোট বাইপাস সার্ভিসের
-            অর্ডার স্ট্যাটাস ও টোকেন দেখতে Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।
+            আপনার ওয়ালেট ডিপোজিট, বই, ভিডিও কোর্স বা রিমোট সার্ভিসের অর্ডার
+            স্ট্যাটাস ও টোকেন দেখতে ভেরিফাইড Gmail (OTP লিংক বা পাসওয়ার্ড) দিয়ে
+            সাইন ইন করুন।
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <button
@@ -83,7 +84,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign in with Google</span>
+              <span>Sign in with Gmail / OTP</span>
             </button>
             <button
               type="button"

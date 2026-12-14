@@ -157,7 +157,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
           >
             <LogIn className="w-4 h-4" />
-            <span>Sign in with Google</span>
+            <span>Sign in with Gmail / OTP</span>
           </button>
         </div>
       </section>
