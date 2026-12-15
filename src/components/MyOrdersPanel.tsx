@@ -105,7 +105,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
       className={
         embedded
           ? 'space-y-6'
-          : 'max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10'
+          : 'max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-10'
       }
     >
       {!embedded && (
@@ -175,6 +175,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
           {orders.map((order) => {
             const isApprovedToken =
               order.status === 'approved' && Boolean(order.accessTokenCode);
+            const isApprovedProduct =
+              order.orderCategory === 'product' && order.status === 'approved';
             const isApprovedWalletDeposit =
               order.orderCategory === 'wallet' && order.status === 'approved';
             const isInProgress = order.status === 'in_progress';
@@ -194,6 +196,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 ? 'Video Course'
                 : order.orderCategory === 'remote'
                 ? 'Remote Service'
+                : order.orderCategory === 'product'
+                ? 'Shop / Software'
                 : 'PDF Book';
 
             return (
@@ -214,21 +218,33 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                     </div>
                     <h3 className="text-base font-bold text-slate-900">
                       {order.itemTitle}
+                      {order.quantity && order.quantity > 1 && (
+                        <span className="ml-2 font-mono text-xs font-bold text-blue-700 tabular-nums">
+                          × {order.quantity} pcs
+                        </span>
+                      )}
                     </h3>
                   </div>
 
                   <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase">
                     {isApprovedToken ||
                     isApprovedWalletDeposit ||
+                    isApprovedProduct ||
                     isCompleted ? (
                       <span className="inline-flex items-center gap-1.5 text-emerald-700">
                         <Check className="w-4 h-4" />
-                        {isCompleted ? 'Completed' : 'Approved'}
+                        {isCompleted
+                          ? 'Completed'
+                          : isApprovedProduct
+                          ? 'Verified · Preparing'
+                          : 'Approved'}
                       </span>
                     ) : isInProgress ? (
                       <span className="inline-flex items-center gap-1.5 text-blue-700">
                         <Wrench className="w-4 h-4" />
-                        Remote Work In Progress
+                        {order.orderCategory === 'product'
+                          ? 'Dispatched / Activating'
+                          : 'Remote Work In Progress'}
                       </span>
                     ) : isServiceFailed ? (
                       <span className="inline-flex items-center gap-1.5 text-rose-700">
@@ -254,7 +270,9 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                     <MonitorSmartphone className="w-4 h-4 text-blue-700 mt-0.5 shrink-0" />
                     <div>
                       <span className="font-mono uppercase text-[10px] text-blue-800 font-semibold block">
-                        Remote Device & Session Info
+                        {order.orderCategory === 'product'
+                          ? 'Shipping / Activation Details'
+                          : 'Remote Device & Session Info'}
                       </span>
                       <span>{order.deviceInfo}</span>
                     </div>
@@ -377,20 +395,29 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                 )}
 
-                {order.orderCategory === 'remote' && (
+                {(order.orderCategory === 'remote' ||
+                  order.orderCategory === 'product') && (
                   <div className="mt-2 bg-slate-50 border border-slate-200 rounded px-4 py-3 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <strong className="text-slate-900">
                         {isCompleted
-                          ? 'Service Completed:'
+                          ? order.orderCategory === 'product'
+                            ? 'Delivered / Activated:'
+                            : 'Service Completed:'
                           : isInProgress
-                          ? 'Active Remote Session:'
+                          ? order.orderCategory === 'product'
+                            ? 'Dispatch / Activation Update:'
+                            : 'Active Remote Session:'
+                          : isApprovedProduct
+                          ? 'Verified Order:'
                           : isRejected
                           ? 'Notice:'
                           : 'Queue Status:'}
                       </strong>{' '}
                       {order.adminNote ||
-                        'Waiting for admin verification. Keep AnyDesk & USB cable ready.'}
+                        (order.orderCategory === 'product'
+                          ? 'Waiting for admin license activation or courier dispatch update.'
+                          : 'Waiting for admin verification. Keep AnyDesk & USB cable ready.')}
                     </div>
                     {whatsappNumber && (
                       <span className="font-mono text-slate-600 shrink-0">
@@ -401,6 +428,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 )}
 
                 {order.orderCategory !== 'remote' &&
+                  order.orderCategory !== 'product' &&
                   order.orderCategory !== 'wallet' &&
                   !isApprovedToken &&
                   order.adminNote && (

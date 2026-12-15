@@ -95,7 +95,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'buyerUid', 'buyerName', 'buyerEmail', 'buyerPhone',
-        'orderCategory', 'itemId', 'itemTitle', 'deviceInfo',
+        'orderCategory', 'itemId', 'itemTitle', 'quantity', 'deviceInfo',
         'paymentMethod', 'senderNumber', 'transactionId', 'amountBdt',
         'status', 'accessTokenCode', 'adminNote', 'createdAt', 'updatedAt'
       ]) &&
@@ -103,10 +103,11 @@ service cloud.firestore {
       data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100 &&
       data.buyerEmail is string && data.buyerEmail.size() >= 5 && data.buyerEmail.size() <= 150 &&
       data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 25 &&
-      (!('orderCategory' in data) || data.orderCategory in ['book', 'course', 'remote', 'wallet']) &&
+      (!('orderCategory' in data) || data.orderCategory in ['book', 'course', 'remote', 'wallet', 'product']) &&
       (!('itemId' in data) || (data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128)) &&
       (!('itemTitle' in data) || (data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160)) &&
-      (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 300)) &&
+      (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)) &&
+      (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 600)) &&
       data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank', 'wallet'] &&
       data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
       data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
@@ -134,7 +135,11 @@ service cloud.firestore {
           data.amountBdt == get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt) ||
         (data.orderCategory == 'remote' &&
           exists(/databases/$(database)/documents/remoteServices/$(data.itemId)) &&
-          data.amountBdt == get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt);
+          data.amountBdt == get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt) ||
+        (data.orderCategory == 'product' &&
+          exists(/databases/$(database)/documents/storeProducts/$(data.itemId)) &&
+          (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)) &&
+          data.amountBdt == get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1));
     }
 
     // Validation blueprint: AccessToken (Zero PII, backward compatible, 1 mobile + 1 desktop device slots)
@@ -248,6 +253,40 @@ service cloud.firestore {
           data.imageUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
         )
       )) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: StoreProduct
+    function isValidStoreProduct(data) {
+      return data.keys().hasAll([
+        'productCategory', 'title', 'subtitle', 'brand', 'deliveryType',
+        'priceBdt', 'regularPriceBdt', 'stockStatus', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'productCategory', 'title', 'subtitle', 'brand', 'deliveryType',
+        'priceBdt', 'regularPriceBdt', 'stockStatus', 'imageUrl', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.productCategory in ['software_license', 'hardware_tool'] &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+      data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
+      data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60 &&
+      data.deliveryType in ['instant_license', 'remote_activation', 'courier'] &&
+      data.priceBdt is number && data.priceBdt >= 1 && data.priceBdt <= 100000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 150000 &&
+      data.stockStatus in ['in_stock', 'pre_order', 'out_of_stock'] &&
+      (!('imageUrl' in data) || (
+        data.imageUrl is string &&
+        data.imageUrl.size() <= 150000 &&
+        (
+          data.imageUrl == '' ||
+          data.imageUrl.matches('^https://.*') ||
+          data.imageUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        )
+      )) &&
+      data.isPublished is bool &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -449,7 +488,7 @@ service cloud.firestore {
           // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price)
           (
             incoming().paymentMethod == 'wallet' &&
-            incoming().orderCategory in ['book', 'course', 'remote'] &&
+            incoming().orderCategory in ['book', 'course', 'remote', 'product'] &&
             matchesCatalogPrice(incoming()) &&
             exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
@@ -462,7 +501,7 @@ service cloud.firestore {
                 existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))
               ) ||
               (
-                incoming().orderCategory == 'remote' &&
+                incoming().orderCategory in ['remote', 'product'] &&
                 incoming().status == 'pending' &&
                 incoming().accessTokenCode == ''
               )
@@ -478,9 +517,9 @@ service cloud.firestore {
         isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accessTokenCode', 'adminNote', 'updatedAt']) && (
           (incoming().status == 'rejected' && incoming().accessTokenCode == existing().accessTokenCode) ||
-          (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'remote'] && incoming().accessTokenCode == existing().accessTokenCode) ||
+          (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'remote', 'product'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status in ['in_progress', 'completed'] && incoming().accessTokenCode == existing().accessTokenCode) ||
-          (incoming().status == 'approved' && existing().orderCategory == 'wallet' && incoming().accessTokenCode == '') ||
+          (incoming().status == 'approved' && existing().orderCategory in ['wallet', 'remote', 'product'] && incoming().accessTokenCode == '') ||
           (incoming().status == 'approved' && isValidTokenId(incoming().accessTokenCode) &&
             existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))) ||
           (incoming().status == 'pending' && incoming().accessTokenCode == '')
@@ -634,6 +673,23 @@ service cloud.firestore {
       allow delete: if isValidId(serviceId) && isAdmin();
     }
 
+    // E-Commerce Store Products (Software Licenses / Activations & Repair Hardware Tools)
+    match /storeProducts/{productId} {
+      allow get: if isValidId(productId) && (isAdmin() || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(productId) &&
+        isAdmin() &&
+        isValidStoreProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) &&
+        isAdmin() &&
+        isValidStoreProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
     // Admins registry
     match /admins/{uid} {
       allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
@@ -660,7 +716,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/orders/$(requestId)) &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.buyerUid == request.auth.uid &&
-        get(/databases/$(database)/documents/orders/$(requestId)).data.orderCategory in ['book', 'course', 'remote'] &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.orderCategory in ['book', 'course', 'remote', 'product'] &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.status == 'service_failed' &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.amountBdt == incoming().amountBdt;
       allow update: if isValidId(requestId) &&

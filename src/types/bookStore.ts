@@ -21,7 +21,13 @@ export type BookAccessTarget = BookId | 'both-books';
 export type StoreSettingId = 'main' | 'software_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
-export type OrderCategory = 'book' | 'course' | 'remote' | 'wallet';
+export type OrderCategory = 'book' | 'course' | 'remote' | 'product' | 'wallet';
+export type ProductCategory = 'software_license' | 'hardware_tool';
+export type ProductDeliveryType =
+  | 'instant_license'
+  | 'remote_activation'
+  | 'courier';
+export type ProductStockStatus = 'in_stock' | 'pre_order' | 'out_of_stock';
 export type OrderStatus =
   | 'pending'
   | 'approved'
@@ -54,6 +60,34 @@ export interface CheckoutItem {
   title: string;
   priceBdt: number;
   subtitle?: string;
+  quantity?: number;
+}
+
+export interface StoreProductRecord {
+  id: string;
+  productCategory: ProductCategory;
+  title: string;
+  subtitle: string;
+  brand: string;
+  deliveryType: ProductDeliveryType;
+  priceBdt: number;
+  regularPriceBdt: number;
+  stockStatus: ProductStockStatus;
+  imageUrl?: string;
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CartItem {
+  productId: string;
+  title: string;
+  brand: string;
+  productCategory: ProductCategory;
+  deliveryType: ProductDeliveryType;
+  priceBdt: number;
+  imageUrl?: string;
+  quantity: number;
 }
 
 export interface StoreSettings {
@@ -92,6 +126,7 @@ export interface OrderRecord {
   orderCategory: OrderCategory;
   itemId: string;
   itemTitle: string;
+  quantity?: number;
   deviceInfo: string;
   paymentMethod: PaymentMethod;
   senderNumber: string;
@@ -272,7 +307,8 @@ export const SCHEMA_LIMITS = {
   buyerPhone: { min: 6, max: 25 },
   itemId: { min: 1, max: 128 },
   itemTitle: { min: 2, max: 160 },
-  deviceInfo: { max: 300 },
+  orderQuantity: { min: 1, max: 50 },
+  deviceInfo: { max: 600 },
   senderNumber: { min: 4, max: 40 },
   transactionId: { min: 4, max: 64 },
   adminNote: { max: 300 },
@@ -293,6 +329,11 @@ export const SCHEMA_LIMITS = {
   supportedModels: { min: 2, max: 180 },
   estimatedTime: { min: 2, max: 60 },
   serviceImageUrl: { max: 150000 },
+  productTitle: { min: 3, max: 140 },
+  productSubtitle: { min: 3, max: 320 },
+  productBrand: { min: 1, max: 60 },
+  productPriceBdt: { min: 1, max: 100000 },
+  productRegularPriceBdt: { min: 0, max: 150000 },
   refundAccountDetails: { min: 4, max: 160 },
   refundReason: { min: 5, max: 400 },
   districtAddress: { min: 2, max: 160 },
@@ -864,5 +905,90 @@ export const STARTER_REMOTE_SERVICES: Array<{
     supportedModels: 'iPhone 8, X, XR, 11, 12, 13, 14, 15 Series & iPad',
     priceBdt: 950,
     estimatedTime: '25–50 Minutes',
+  },
+];
+
+export const STARTER_STORE_PRODUCTS: Array<{
+  id: string;
+  productCategory: ProductCategory;
+  title: string;
+  subtitle: string;
+  brand: string;
+  deliveryType: ProductDeliveryType;
+  priceBdt: number;
+  regularPriceBdt: number;
+  stockStatus: ProductStockStatus;
+}> = [
+  {
+    id: 'sw-unlocktool-12m',
+    productCategory: 'software_license',
+    title: 'UnlockTool Digital License (12 Months Activation)',
+    subtitle:
+      'অফিসিয়াল UnlockTool ১ বছরের একাউন্ট অ্যাক্টিভেশন ও রিনিউয়াল — Samsung, Xiaomi, Oppo, Vivo, MTK ও Qualcomm সফটওয়্যার সার্ভিসিংয়ের জন্য।',
+    brand: 'UnlockTool',
+    deliveryType: 'instant_license',
+    priceBdt: 6200,
+    regularPriceBdt: 7200,
+    stockStatus: 'in_stock',
+  },
+  {
+    id: 'sw-borneo-schematics-12m',
+    productCategory: 'software_license',
+    title: 'Borneo Schematics & Hardware Bitmap (12 Months · 1 PC)',
+    subtitle:
+      'মোবাইল মাদারবোর্ড স্কিম্যাটিক, ডায়ােড ভ্যালু, হার্ডওয়্যার সলিউশন ও লাইন ট্রেসিংয়ের অফিসিয়াল ১ বছরের লাইসেন্স কোড।',
+    brand: 'Borneo',
+    deliveryType: 'instant_license',
+    priceBdt: 5400,
+    regularPriceBdt: 6500,
+    stockStatus: 'in_stock',
+  },
+  {
+    id: 'sw-chimera-pro-12m',
+    productCategory: 'software_license',
+    title: 'Chimera Tool Pro Official Activation (12 Months)',
+    subtitle:
+      'Samsung Exynos, MTK, Huawei ও LG সফটওয়্যার, ফার্মওয়্যার ও সার্টিফায়েড রিকভারির জন্য প্রো লাইসেন্স।',
+    brand: 'Chimera',
+    deliveryType: 'remote_activation',
+    priceBdt: 15500,
+    regularPriceBdt: 17500,
+    stockStatus: 'in_stock',
+  },
+  {
+    id: 'sw-pandora-digital-12m',
+    productCategory: 'software_license',
+    title: 'Pandora Digital Pro License (12 Months Activation)',
+    subtitle:
+      'MediaTek ও Unisoc ফ্ল্যাশিং, ডেড-বুট রিকভারি এবং অফিসিয়াল মেইনটেন্যান্সের জন্য ডংল-বিহীন ডিজিটাল লাইসেন্স।',
+    brand: 'Z3X Pandora',
+    deliveryType: 'instant_license',
+    priceBdt: 9800,
+    regularPriceBdt: 11000,
+    stockStatus: 'in_stock',
+  },
+  {
+    id: 'hw-bga-reball-stencil-kit',
+    productCategory: 'hardware_tool',
+    title: '3D Universal CPU & eMMC/UFS BGA Reballing Stencil Kit',
+    subtitle:
+      'Qualcomm, MediaTek, iPhone CPU, eMMC ও UFS রিবলিংয়ের জন্য প্রিমিয়াম স্টেইনলেস স্টেনসিল, ফ্লাক্স ও ১৮৩° সোল্ডার পেস্ট কম্বো।',
+    brand: 'Amaoe / QianLi',
+    deliveryType: 'courier',
+    priceBdt: 1850,
+    regularPriceBdt: 2400,
+    stockStatus: 'in_stock',
+  },
+  {
+    id: 'hw-smd-multimeter-pack',
+    productCategory: 'hardware_tool',
+    title: 'Pro SMD Multimeter, Precision Tweezers & Micro-Soldering Pack',
+    subtitle:
+      'ডায়োড মোড ফাস্ট রেসপন্স মাল্টিমিটার, নন-ম্যাগনেটিক টাইটানিয়াম টুইজার ও জাম্পার ওয়্যার — শপ ওয়ার্কবেঞ্চের জন্য রেডি সেট।',
+    brand: 'Sunshine / Relife',
+    deliveryType: 'courier',
+    priceBdt: 2650,
+    regularPriceBdt: 3300,
+    stockStatus: 'in_stock',
   },
 ];

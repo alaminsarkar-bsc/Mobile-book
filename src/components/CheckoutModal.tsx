@@ -11,12 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { createOrder, payOrderWithWallet } from '../services/storeService';
-import type {
-  CheckoutItem,
-  PaymentMethod,
-  StoreSettings,
-  WalletRecord,
+import {
+  SCHEMA_LIMITS,
+  type CheckoutItem,
+  type PaymentMethod,
+  type StoreSettings,
+  type WalletRecord,
 } from '../types/bookStore';
+import { LegalComplianceNotice } from './LegalComplianceNotice';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -52,8 +54,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onOrderSubmitted,
   onOpenPolicy,
 }) => {
+  const isRemote = item.category === 'remote';
+  const isCourse = item.category === 'course';
+  const isProduct = item.category === 'product';
+
+  const [quantity, setQuantity] = useState<number>(() =>
+    isProduct
+      ? Math.max(1, Math.min(SCHEMA_LIMITS.orderQuantity.max, item.quantity ?? 1))
+      : 1
+  );
+  const totalAmount = isProduct ? item.priceBdt * quantity : item.priceBdt;
+
   const walletBalance = wallet?.balanceBdt ?? 0;
-  const hasEnoughBalance = walletBalance >= item.priceBdt;
+  const hasEnoughBalance = walletBalance >= totalAmount;
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     hasEnoughBalance ? 'wallet' : 'bkash'
@@ -64,6 +77,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [transactionId, setTransactionId] = useState('');
   const [deviceModel, setDeviceModel] = useState('');
   const [remoteId, setRemoteId] = useState('');
+  const [productDeliveryInfo, setProductDeliveryInfo] = useState('');
 
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -73,8 +87,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [issuedTokenCode, setIssuedTokenCode] = useState<string>('');
   const [paidViaWallet, setPaidViaWallet] = useState(false);
 
-  const isRemote = item.category === 'remote';
-  const isCourse = item.category === 'course';
   const isWalletMethod = paymentMethod === 'wallet';
 
   useEffect(() => {
@@ -85,10 +97,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setPaymentMethod(walletBalance >= item.priceBdt ? 'wallet' : 'bkash');
+      const nextQty = isProduct
+        ? Math.max(
+            1,
+            Math.min(SCHEMA_LIMITS.orderQuantity.max, item.quantity ?? 1)
+          )
+        : 1;
+      setQuantity(nextQty);
+      const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
+      setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
       setErrorMsg('');
     }
-  }, [isOpen, walletBalance, item.priceBdt]);
+  }, [isOpen, walletBalance, item.priceBdt, item.quantity, isProduct]);
 
   if (!isOpen) return null;
 
@@ -142,6 +162,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const composedDeviceInfo = isRemote
       ? `Model/Issue: ${deviceModel.trim()} | Remote ID: ${remoteId.trim() || 'WhatsApp'}`
+      : isProduct
+      ? productDeliveryInfo.trim().slice(0, SCHEMA_LIMITS.deviceInfo.max)
       : '';
 
     setErrorMsg('');
@@ -156,8 +178,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           orderCategory: item.category,
           itemId: item.itemId,
           itemTitle: item.title,
+          ...(isProduct ? { quantity } : {}),
           deviceInfo: composedDeviceInfo,
-          amountBdt: item.priceBdt,
+          amountBdt: totalAmount,
         });
         setPaidViaWallet(true);
         setIssuedTokenCode(res.accessTokenCode);
@@ -171,11 +194,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           orderCategory: item.category,
           itemId: item.itemId,
           itemTitle: item.title,
+          ...(isProduct ? { quantity } : {}),
           deviceInfo: composedDeviceInfo,
           paymentMethod,
           senderNumber,
           transactionId,
-          amountBdt: item.priceBdt,
+          amountBdt: totalAmount,
         });
         setPaidViaWallet(false);
         setIssuedTokenCode('');
@@ -198,6 +222,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setSenderNumber('');
     setDeviceModel('');
     setRemoteId('');
+    setProductDeliveryInfo('');
     onClose();
     onOrderSubmitted(id);
   };
@@ -213,12 +238,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 {isRemote
                   ? 'Book Remote Servicing Order'
+                  : isProduct
+                  ? 'Complete Shop Product Order'
                   : isCourse
                   ? 'Complete Video Course Enrollment'
                   : 'Complete Book Purchase'}
               </h2>
-              <p className="text-xs text-slate-500 truncate">
-                {item.title} · ৳{item.priceBdt}
+              <p className="text-xs text-slate-500 truncate tabular-nums">
+                {item.title}
+                {isProduct && quantity > 1 ? ` × ${quantity}` : ''} · ৳
+                {totalAmount.toLocaleString()}
               </p>
             </div>
           </div>
@@ -242,15 +271,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {paidViaWallet
                 ? isRemote
                   ? 'Paid with Wallet — Remote Session Queued'
+                  : isProduct
+                  ? 'Paid with Wallet — Order Queued'
                   : 'Paid with Wallet & Unlocked Instantly!'
                 : isRemote
                 ? 'Remote Service Order Submitted'
+                : isProduct
+                ? 'Product Order Submitted'
                 : 'Payment Submitted Successfully'}
             </h3>
             <p className="text-sm text-slate-600 mb-5">
               {paidViaWallet
                 ? isRemote
                   ? 'আপনার ওয়ালেট ব্যালেন্স থেকে পেমেন্ট সম্পন্ন হয়েছে। অ্যাডমিন AnyDesk/WhatsApp-এ আপনার সাথে যোগাযোগ করে কাজ শুরু করবেন।'
+                  : isProduct
+                  ? 'আপনার ওয়ালেট ব্যালেন্স থেকে পেমেন্ট সম্পন্ন হয়েছে। অ্যাডমিন শীঘ্রই লাইসেন্স অ্যাক্টিভেশন বা কুরিয়ার ডেলিভারি আপডেট My Orders-এ যুক্ত করবেন।'
                   : 'আপনার ওয়ালেট ব্যালেন্স থেকে পেমেন্ট কেটে অ্যাক্সেস সাথে সাথেই আনলক করা হয়েছে! My Orders থেকে এখনই চালু করতে পারবেন।'
                 : 'আপনার পেমেন্ট তথ্য জমা হয়েছে। অ্যাডমিন যাচাই করে অনুমোদন দিলে আপনার অর্ডার ও অ্যাক্সেস My Orders পেজে চলে আসবে।'}
             </p>
@@ -265,12 +300,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <span className="text-slate-500">Item:</span>
                 <span className="text-slate-900 font-semibold text-right truncate max-w-[260px]">
                   {item.title}
+                  {isProduct && quantity > 1 ? ` (×${quantity})` : ''}
                 </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Amount:</span>
                 <span className="text-slate-900 font-semibold tabular-nums">
-                  ৳{item.priceBdt}
+                  ৳{totalAmount.toLocaleString()}
                 </span>
               </div>
               {issuedTokenCode && (
@@ -289,7 +325,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               onClick={handleResetAndGoToOrders}
               className="w-full py-3 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md transition-colors cursor-pointer"
             >
-              {paidViaWallet && !isRemote
+              {paidViaWallet && !isRemote && !isProduct
                 ? 'Go to My Orders & Open Access'
                 : 'Track Order Status'}
             </button>
@@ -424,12 +460,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                 <p className="text-xs text-slate-700 mt-2">
                   {hasEnoughBalance
-                    ? `আপনার ওয়ালেট থেকে ৳${item.priceBdt} কেটে নেওয়া হবে এবং ${
+                    ? `আপনার ওয়ালেট থেকে ৳${totalAmount} কেটে নেওয়া হবে এবং ${
                         isRemote
                           ? 'রিমোট সার্ভিস রিকোয়েস্ট সরাসরি কিউ-তে যাবে।'
+                          : isProduct
+                          ? 'আপনার লাইসেন্স অ্যাক্টিভেশন / ডেলিভারি অর্ডার সরাসরি প্রসেসিংয়ে যাবে।'
                           : 'অ্যাক্সেস সাথে সাথেই আনলক হবে।'
                       }`
-                    : `এই সার্ভিসটি নিতে ৳${item.priceBdt} প্রয়োজন। Account → Wallet-এ গিয়ে ডিপোজিট করুন (অ্যাডমিন অনুমোদন দিলে ব্যালেন্স অটো যোগ হবে), অথবা সরাসরি bKash/Nagad নির্বাচন করুন।`}
+                    : `এই সার্ভিসটি নিতে ৳${totalAmount} প্রয়োজন। Account → Wallet-এ গিয়ে ডিপোজিট করুন (অ্যাডমিন অনুমোদন দিলে ব্যালেন্স অটো যোগ হবে), অথবা সরাসরি bKash/Nagad নির্বাচন করুন।`}
                 </p>
               </div>
             ) : (
@@ -437,7 +475,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                      Send ৳{item.priceBdt} via {paymentMethod.toUpperCase()} to:
+                      Send ৳{totalAmount} via {paymentMethod.toUpperCase()} to:
                     </span>
                     <p className="font-mono text-base font-bold text-slate-900 break-words">
                       {getAccountNumber()}
@@ -466,6 +504,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     {settings.paymentInstructions}
                   </p>
                 )}
+              </div>
+            )}
+
+            {/* Product Quantity & Delivery/Activation Details */}
+            {isProduct && (
+              <div className="space-y-3 bg-blue-50/50 border border-blue-200 rounded-md p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-medium text-slate-800">
+                    Quantity (Max {SCHEMA_LIMITS.orderQuantity.max})
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      className="w-8 h-8 bg-white border border-slate-300 rounded font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <span className="w-8 text-center font-mono text-sm font-bold tabular-nums">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuantity((q) =>
+                          Math.min(SCHEMA_LIMITS.orderQuantity.max, q + 1)
+                        )
+                      }
+                      className="w-8 h-8 bg-white border border-slate-300 rounded font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-800 mb-1">
+                    Software Tool Username / Email OR Courier Delivery Address *
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    minLength={3}
+                    maxLength={SCHEMA_LIMITS.deviceInfo.max}
+                    value={productDeliveryInfo}
+                    onChange={(e) => setProductDeliveryInfo(e.target.value)}
+                    placeholder="Software Account Username/Email (for UnlockTool/Borneo) OR Full Courier Address (for Hardware Tools)"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
               </div>
             )}
 
@@ -582,6 +669,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </p>
             )}
 
+            {(isRemote || isProduct) && <LegalComplianceNotice variant="compact" />}
+
             <p className="text-[11px] text-slate-600 leading-relaxed">
               সাবমিট করার মাধ্যমে আপনি সম্মত হচ্ছেন যে পরিশোধিত/ডিপোজিট অর্থ
               একাডেমির সার্ভিসে ব্যয় হবে; সার্ভিস সফল বা টোকেন চালু হলে সাধারণ
@@ -631,8 +720,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>
                   {isWalletMethod
-                    ? `Pay Instantly (৳${item.priceBdt})`
-                    : `Submit Order (৳${item.priceBdt})`}
+                    ? `Pay Instantly (৳${totalAmount})`
+                    : `Submit Order (৳${totalAmount})`}
                 </span>
               </button>
             </div>

@@ -68,7 +68,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 
   return (
     <section id="hero" className="bg-white border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14">
+      <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-12">
         {/* Clean Dual-Book Selector Bar */}
         <div className="mb-8 lg:mb-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button

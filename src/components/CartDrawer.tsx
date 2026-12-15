@@ -1,0 +1,600 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Loader2,
+  LogIn,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { createOrder, payOrderWithWallet } from '../services/storeService';
+import {
+  SCHEMA_LIMITS,
+  type CartItem,
+  type PaymentMethod,
+  type StoreSettings,
+  type WalletRecord,
+} from '../types/bookStore';
+import { LegalComplianceNotice } from './LegalComplianceNotice';
+
+interface CartDrawerProps {
+  open: boolean;
+  items: CartItem[];
+  user: User | null;
+  wallet: WalletRecord | null;
+  settings: StoreSettings;
+  onClose: () => void;
+  onUpdateQuantity: (productId: string, nextQty: number) => void;
+  onRemoveItem: (productId: string) => void;
+  onClearCart: () => void;
+  onSignIn: () => Promise<void>;
+  onGoToWallet: () => void;
+  onSuccessOrder: () => void;
+}
+
+const PAYMENT_OPTIONS: Array<{
+  id: Exclude<PaymentMethod, 'wallet'>;
+  label: string;
+}> = [
+  { id: 'bkash', label: 'bKash' },
+  { id: 'nagad', label: 'Nagad' },
+  { id: 'rocket', label: 'Rocket' },
+  { id: 'bank', label: 'Bank' },
+];
+
+export const CartDrawer: React.FC<CartDrawerProps> = ({
+  open,
+  items,
+  user,
+  wallet,
+  settings,
+  onClose,
+  onUpdateQuantity,
+  onRemoveItem,
+  onClearCart,
+  onSignIn,
+  onGoToWallet,
+  onSuccessOrder,
+}) => {
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('wallet');
+  const [buyerName, setBuyerName] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
+  const [deliveryDetails, setDeliveryDetails] = useState('');
+  const [senderNumber, setSenderNumber] = useState('');
+  const [transactionId, setTransactionId] = useState('');
+  const [copiedAccount, setCopiedAccount] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (user?.displayName && !buyerName) {
+      setBuyerName(user.displayName);
+    }
+  }, [user, buyerName]);
+
+  useEffect(() => {
+    if (!open) {
+      setErrorMsg('');
+      setSuccessMsg('');
+    }
+  }, [open]);
+
+  const totalUnits = useMemo(
+    () => items.reduce((sum, i) => sum + i.quantity, 0),
+    [items]
+  );
+  const totalAmountBdt = useMemo(
+    () => items.reduce((sum, i) => sum + i.priceBdt * i.quantity, 0),
+    [items]
+  );
+  const hasHardwareCourierItem = useMemo(
+    () => items.some((i) => i.deliveryType === 'courier'),
+    [items]
+  );
+  const hasSoftwareItem = useMemo(
+    () => items.some((i) => i.productCategory === 'software_license'),
+    [items]
+  );
+
+  if (!open) return null;
+
+  const isWalletPayment = paymentMethod === 'wallet';
+  const walletBalance = wallet?.balanceBdt ?? 0;
+  const hasEnoughWallet = walletBalance >= totalAmountBdt;
+
+  const getAccountNumber = (): string => {
+    switch (paymentMethod) {
+      case 'bkash':
+        return settings.bkashNumber || 'Not configured yet';
+      case 'nagad':
+        return settings.nagadNumber || 'Not configured yet';
+      case 'rocket':
+        return settings.rocketNumber || 'Not configured yet';
+      case 'bank':
+        return settings.bankDetails || 'Not configured yet';
+      default:
+        return '';
+    }
+  };
+
+  const handleCopyAccount = async () => {
+    try {
+      await navigator.clipboard.writeText(getAccountNumber());
+      setCopiedAccount(true);
+      setTimeout(() => setCopiedAccount(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (items.length === 0) return;
+
+    if (!user || !user.emailVerified) {
+      await onSignIn();
+      return;
+    }
+
+    const cleanDelivery = deliveryDetails
+      .trim()
+      .slice(0, SCHEMA_LIMITS.deviceInfo.max);
+    if (cleanDelivery.length < 3) {
+      setErrorMsg(
+        hasHardwareCourierItem
+          ? 'Please enter your Courier Delivery Address (and Software Account ID if applicable).'
+          : 'Please enter your Software Account Email / Username for license activation.'
+      );
+      return;
+    }
+
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      if (isWalletPayment) {
+        if (!hasEnoughWallet) {
+          throw new Error(
+            `Insufficient wallet balance (৳${walletBalance}). Need ৳${totalAmountBdt}.`
+          );
+        }
+        // 1 atomic batch per cart item to satisfy firestore.rules wallet-order price invariants
+        for (const item of items) {
+          await payOrderWithWallet({
+            buyerUid: user.uid,
+            buyerName,
+            buyerEmail: user.email || '',
+            buyerPhone,
+            orderCategory: 'product',
+            itemId: item.productId,
+            itemTitle: item.title,
+            quantity: item.quantity,
+            deviceInfo: cleanDelivery,
+            amountBdt: item.priceBdt * item.quantity,
+          });
+        }
+        setSuccessMsg(
+          `${items.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও ডেলিভারি My Orders-এ দেখা যাবে।`
+        );
+      } else {
+        for (const item of items) {
+          await createOrder({
+            buyerUid: user.uid,
+            buyerName,
+            buyerEmail: user.email || '',
+            buyerPhone,
+            orderCategory: 'product',
+            itemId: item.productId,
+            itemTitle: item.title,
+            quantity: item.quantity,
+            deviceInfo: cleanDelivery,
+            paymentMethod,
+            senderNumber,
+            transactionId,
+            amountBdt: item.priceBdt * item.quantity,
+          });
+        }
+        setSuccessMsg(
+          `আপনার ${items.length}টি আইটেমের অর্ডার (TrxID: ${transactionId.toUpperCase()}) জমা হয়েছে। অ্যাডমিন যাচাই করে শীঘ্রই লাইসেন্স অ্যাক্টিভেট / কুরিয়ার পাঠিয়ে দেবেন।`
+        );
+      }
+      onClearCart();
+      setTransactionId('');
+      setSenderNumber('');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not complete cart checkout.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Shopping Cart"
+    >
+      <div className="w-full max-w-lg bg-white h-full flex flex-col border-l border-slate-200 overflow-hidden">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-[#0B1F4D] text-white shrink-0">
+          <div className="flex items-center gap-2.5">
+            <ShoppingCart className="w-5 h-5 text-blue-200" />
+            <div>
+              <h2 className="text-base font-bold leading-none">
+                Shop Cart ({totalUnits})
+              </h2>
+              <p className="text-[11px] font-mono text-blue-200 mt-1">
+                Software Licenses &amp; Hardware Tools
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close cart"
+            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-blue-100 hover:bg-white/10 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+          {successMsg ? (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-5 space-y-4">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <p className="text-sm text-emerald-950 font-medium leading-relaxed">
+                  {successMsg}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onSuccessOrder();
+                  }}
+                  className="min-h-[44px] px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                >
+                  Open My Orders
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[44px] px-4 py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-md cursor-pointer"
+                >
+                  Continue Shopping
+                </button>
+              </div>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="py-16 text-center space-y-3">
+              <ShoppingCart className="w-10 h-10 text-slate-300 mx-auto" />
+              <p className="text-sm font-semibold text-slate-800">
+                আপনার কার্ট এখন খালি
+              </p>
+              <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                সফটওয়্যার লাইসেন্স অথবা রিপেয়ার টুলস কার্টে যুক্ত করে একসাথে অর্ডার করুন।
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Cart Items List */}
+              <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
+                {items.map((item) => (
+                  <div
+                    key={item.productId}
+                    className="p-3.5 bg-white flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span className="block text-[10px] font-mono uppercase text-blue-700 font-bold">
+                        {item.brand} ·{' '}
+                        {item.productCategory === 'software_license'
+                          ? 'Software'
+                          : 'Hardware'}
+                      </span>
+                      <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+                        {item.title}
+                      </p>
+                      <p className="text-xs font-mono text-slate-600 tabular-nums">
+                        ৳{item.priceBdt.toLocaleString()} × {item.quantity} ={' '}
+                        <strong className="text-slate-900">
+                          ৳{(item.priceBdt * item.quantity).toLocaleString()}
+                        </strong>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                      <div className="inline-flex items-center border border-slate-300 rounded-md overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateQuantity(item.productId, item.quantity - 1)
+                          }
+                          aria-label="Decrease quantity"
+                          className="w-8 h-8 inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-8 text-center text-xs font-mono font-bold tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateQuantity(
+                              item.productId,
+                              Math.min(
+                                SCHEMA_LIMITS.orderQuantity.max,
+                                item.quantity + 1
+                              )
+                            )
+                          }
+                          aria-label="Increase quantity"
+                          className="w-8 h-8 inline-flex items-center justify-center bg-slate-50 hover:bg-slate-100 text-slate-700 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(item.productId)}
+                        className="inline-flex items-center gap-1 text-[11px] text-rose-700 hover:underline cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>Remove</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Order Total */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-between">
+                <span className="text-xs font-mono uppercase text-slate-600 font-semibold">
+                  Cart Total ({totalUnits} items)
+                </span>
+                <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
+                  ৳{totalAmountBdt.toLocaleString()}
+                </span>
+              </div>
+
+              {!user || !user.emailVerified ? (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center space-y-3">
+                  <p className="text-xs text-slate-700">
+                    কার্ট অর্ডার কনফার্ম করতে আগে ভেরিফাইড অ্যাকাউন্টে সাইন ইন করুন।
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void onSignIn()}
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>Sign In to Checkout</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleCheckout} className="space-y-4">
+                  {/* Payment Method */}
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
+                      Payment Method
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentMethod('wallet')}
+                      className={`w-full mb-2 p-3 rounded-md border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                        isWalletPayment
+                          ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                          : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
+                        <Wallet className="w-4 h-4" />
+                        <span>Academy Wallet Balance</span>
+                      </span>
+                      <span className="font-mono text-xs font-bold tabular-nums">
+                        ৳{walletBalance.toLocaleString()}
+                      </span>
+                    </button>
+
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {PAYMENT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPaymentMethod(opt.id)}
+                          className={`min-h-[40px] px-2 py-2 rounded-md border text-xs font-bold cursor-pointer ${
+                            paymentMethod === opt.id
+                              ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {isWalletPayment ? (
+                    !hasEnoughWallet && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-xs text-amber-900 space-y-2">
+                        <p>
+                          Need <strong>৳{totalAmountBdt}</strong> in Wallet
+                          (Current: <strong>৳{walletBalance}</strong>).
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onGoToWallet();
+                          }}
+                          className="px-3 py-1.5 bg-amber-700 text-white font-semibold rounded cursor-pointer"
+                        >
+                          Deposit Funds to Wallet
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-mono uppercase text-slate-500">
+                          Send ৳{totalAmountBdt.toLocaleString()} via{' '}
+                          {paymentMethod.toUpperCase()} to:
+                        </span>
+                        <p className="font-mono text-sm font-bold text-slate-900 break-words">
+                          {getAccountNumber()}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyAccount}
+                        className="px-2.5 py-1.5 bg-white border border-slate-300 rounded text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                      >
+                        {copiedAccount ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Buyer + Delivery Fields */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Full Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        value={buyerName}
+                        onChange={(e) => setBuyerName(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        WhatsApp / Phone *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        minLength={6}
+                        maxLength={25}
+                        value={buyerPhone}
+                        onChange={(e) => setBuyerPhone(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      {hasHardwareCourierItem && hasSoftwareItem
+                        ? 'Software Account ID & Courier Delivery Address *'
+                        : hasHardwareCourierItem
+                        ? 'Courier Delivery Address (District / Thana / Full Address) *'
+                        : 'Software Tool Username / Registered Email (or PC Info) *'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      required
+                      minLength={3}
+                      maxLength={SCHEMA_LIMITS.deviceInfo.max}
+                      value={deliveryDetails}
+                      onChange={(e) => setDeliveryDetails(e.target.value)}
+                      placeholder={
+                        hasHardwareCourierItem
+                          ? 'Full courier address + registered software tool email/username if ordering software'
+                          : 'e.g. UnlockTool/Borneo Username or Email for instant activation'
+                      }
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                    />
+                  </div>
+
+                  {!isWalletPayment && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Sender {paymentMethod.toUpperCase()} *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          minLength={4}
+                          maxLength={40}
+                          value={senderNumber}
+                          onChange={(e) => setSenderNumber(e.target.value)}
+                          placeholder="01XXXXXXXXX"
+                          className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700 mb-1">
+                          Transaction ID (TrxID) *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          minLength={4}
+                          maxLength={64}
+                          value={transactionId}
+                          onChange={(e) => setTransactionId(e.target.value)}
+                          placeholder="e.g. BL94X72M8Q"
+                          className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <LegalComplianceNotice variant="compact" />
+
+                  {errorMsg && (
+                    <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-md px-3.5 py-2.5 text-xs">
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting || (isWalletPayment && !hasEnoughWallet)}
+                    className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-bold rounded-md transition-colors cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>
+                      {isWalletPayment
+                        ? `Pay ৳${totalAmountBdt.toLocaleString()} from Wallet`
+                        : `Submit Order · ৳${totalAmountBdt.toLocaleString()}`}
+                    </span>
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

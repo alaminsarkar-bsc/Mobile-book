@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
@@ -10,6 +11,72 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
+        manifest: {
+          name: 'Al Amin Hardware Academy',
+          short_name: 'Al Amin Academy',
+          description:
+            'Mobile Repair Hardware & Software Store, Software Licenses, Online Courses & Remote Servicing by MD Al Amin Sarkar.',
+          theme_color: '#0B1F4D',
+          background_color: '#F8FAFC',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          scope: './',
+          start_url: './',
+          categories: ['education', 'shopping', 'utilities'],
+          icons: [
+            {
+              src: './pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+            },
+            {
+              src: './pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+            },
+            {
+              src: './pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
+          runtimeCaching: [
+            {
+              urlPattern: ({url}) => url.origin.includes('fonts.googleapis.com') || url.origin.includes('fonts.gstatic.com'),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'google-fonts-cache',
+                expiration: {maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 30},
+              },
+            },
+            {
+              urlPattern: ({request}) => request.destination === 'image',
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'academy-images-cache',
+                expiration: {maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30},
+              },
+            },
+          ],
+        },
+        devOptions: {
+          enabled: true,
+        },
+      }),
       // Copies src/assets and pdfjs-dist cmaps/standard_fonts/wasm into dist/
       // so root-relative and ./ base URLs resolve in dev and GitHub Pages builds.
       {

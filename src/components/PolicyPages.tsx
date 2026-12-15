@@ -144,7 +144,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
   };
 
   return (
-    <section className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+    <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-12 space-y-8">
       {/* Top Back & Policy Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
@@ -287,6 +287,27 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
               সিট বুকিং, বই ও সার্ভিস সংক্রান্ত বৈধ প্রশ্ন ও সহায়তার জন্য
               ব্যবহার করতে হবে; স্প্যাম বা অশালীন বার্তা পাঠালে চ্যাট ও
               অ্যাকাউন্ট সুবিধা সীমিত করা হবে।
+            </p>
+          </div>
+
+          <div className="p-5 sm:p-8 bg-amber-50/70 space-y-2">
+            <p className="text-xs font-mono uppercase text-amber-800 font-semibold">
+              06 · Ownership Verification &amp; Anti-Illegal Activity Policy (Lock Remove Warning)
+            </p>
+            <h2 className="text-lg font-bold text-slate-900">
+              বৈধ মালিকানা ছাড়া কোনো লক রিমুভ ও অবৈধ IMEI কাজ সম্পূর্ণ নিষিদ্ধ
+            </h2>
+            <p className="text-sm text-slate-700 leading-relaxed">
+              Al Amin Hardware Academy-তে প্রদত্ত সকল রিমোট সার্ভিস (FRP Lock,
+              Screen Lock, Mi Account, Samsung KG/Knox Guard, MDM ও iPhone
+              iCloud/Passcode Support) এবং সফটওয়্যার অ্যাক্টিভেশন কেবল{' '}
+              <strong>বৈধ মালিকানা প্রমাণের</strong> (ডিভাইস কেনার মূল ক্যাশ
+              মেমো / ইনভয়েস এবং মালিকের NID যাচাই) ভিত্তিতেই সম্পাদন করা হয়।
+              চোরাই ফোন, হারানো ডিভাইস আনলক কিংবা কোনো প্রকার{' '}
+              <strong>অবৈধ IMEI টেম্পারিং/ক্লোনিং (Illegal IMEI Modification)</strong>{' '}
+              আমাদের প্ল্যাটফর্মে কঠোরভাবে নিষিদ্ধ। আইন-শৃঙ্খলা বাহিনীর প্রয়োজনে
+              অবৈধ কর্মকাণ্ডে জড়িত ইউজারের অর্ডার লগ সরবরাহ এবং অ্যাকাউন্ট
+              স্থায়ীভাবে বাতিল করার পূর্ণ অধিকার একাডেমি সংরক্ষণ করে।
             </p>
           </div>
 

@@ -1,16 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onIdTokenChanged, type User } from 'firebase/auth';
-import { BellRing, BookOpen, GraduationCap, KeyRound, ShieldCheck } from 'lucide-react';
+import {
+  ArrowRight,
+  BellRing,
+  BookOpen,
+  GraduationCap,
+  KeyRound,
+  ShieldCheck,
+  ShoppingBag,
+  Wrench,
+} from 'lucide-react';
+import academyLabBanner from './assets/images/academy_lab_banner_1797321827603.jpg';
+import founderPortrait from './assets/images/founder_portrait_1797321826474.jpg';
+import hardwareToolsImg from './assets/images/microscope_tools_kit_1797321828893.jpg';
+import softwarePackImg from './assets/images/software_activations_pack_1797321827118.jpg';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
 import { AuthModal, type AuthModalTab } from './components/AuthModal';
+import { CartDrawer } from './components/CartDrawer';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
+import { EcommerceShopView, toCartItem } from './components/EcommerceShopView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { LegalComplianceNotice } from './components/LegalComplianceNotice';
 import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PdfReader } from './components/PdfReader';
 import { PolicyPages } from './components/PolicyPages';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { RemoteServiceView } from './components/RemoteServiceView';
 import { StorefrontHero } from './components/StorefrontHero';
 import { SupportChatWidget } from './components/SupportChatWidget';
@@ -44,15 +62,19 @@ import {
   DEFAULT_STORE_SETTINGS,
   SOFTWARE_BOOK_ITEM_ID,
   type BookId,
+  type CartItem,
   type CheckoutItem,
   type DeviceChangeRequestRecord,
   type OrderRecord,
   type RefundRequestRecord,
+  type StoreProductRecord,
   type StoreSettings,
   type SupportThreadRecord,
   type TrainingApplicationRecord,
   type WalletRecord,
 } from './types/bookStore';
+
+const CART_STORAGE_KEY = 'alamin_shop_cart_v1';
 
 function AppShell() {
   const [authReady, setAuthReady] = useState(false);
@@ -82,6 +104,17 @@ function AppShell() {
   const [selectedRefundOrderId, setSelectedRefundOrderId] =
     useState<string>('');
   const [checkoutItem, setCheckoutItem] = useState<CheckoutItem | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? (parsed as CartItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const [readerToken, setReaderToken] = useState('');
   const [readerSampleMode, setReaderSampleMode] = useState(false);
@@ -93,6 +126,55 @@ function AppShell() {
   const [authModalMode, setAuthModalMode] = useState<AuthModalTab>('email');
   const [pendingEmailLinkCompletion, setPendingEmailLinkCompletion] =
     useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cartItems]);
+
+  const cartTotalUnits = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.quantity, 0),
+    [cartItems]
+  );
+
+  const handleAddToCart = (product: StoreProductRecord) => {
+    setCartItems((prev) => {
+      const existing = prev.find((item) => item.productId === product.id);
+      if (existing) {
+        return prev.map((item) =>
+          item.productId === product.id
+            ? { ...item, quantity: Math.min(50, item.quantity + 1) }
+            : item
+        );
+      }
+      return [...prev, toCartItem(product)];
+    });
+  };
+
+  const handleUpdateCartQty = (productId: string, nextQty: number) => {
+    if (nextQty <= 0) {
+      setCartItems((prev) => prev.filter((item) => item.productId !== productId));
+      return;
+    }
+    setCartItems((prev) =>
+      prev.map((item) =>
+        item.productId === productId
+          ? { ...item, quantity: Math.min(50, nextQty) }
+          : item
+      )
+    );
+  };
+
+  const handleRemoveCartItem = (productId: string) => {
+    setCartItems((prev) => prev.filter((item) => item.productId !== productId));
+  };
+
+  const handleClearCart = () => {
+    setCartItems([]);
+  };
 
   // Live Admin action feeds (only active when signed in as verified Admin)
   const [adminOrders, setAdminOrders] = useState<OrderRecord[]>([]);
@@ -372,7 +454,8 @@ function AppShell() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-hidden">
+      <OfflineIndicator />
       <Navbar
         activeView={activeView}
         onNavigate={(view) => {
@@ -392,12 +475,14 @@ function AppShell() {
         walletBalance={wallet ? wallet.balanceBdt : null}
         isAdmin={isAdmin}
         adminActionCount={isAdmin ? adminActionCounts.total : 0}
+        cartCount={cartTotalUnits}
+        onOpenCart={() => setCartOpen(true)}
         onSignOut={handleSignOut}
       />
 
       {isAdmin && adminActionCounts.total > 0 && activeView !== 'admin' && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-950">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-6 lg:px-10 py-2 text-xs text-amber-950">
+          <div className="max-w-[1600px] w-full mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 font-medium">
               <BellRing className="w-4 h-4 text-rose-600 shrink-0" />
               <span className="font-mono font-bold text-rose-700 tabular-nums">
@@ -477,8 +562,8 @@ function AppShell() {
       )}
 
       {user && !user.emailVerified && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-950">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-6 lg:px-10 py-2.5 text-xs text-amber-950">
+          <div className="max-w-[1600px] w-full mx-auto flex flex-wrap items-center justify-between gap-2">
             <span>
               {user.email
                 ? `আপনার Gmail (${user.email}) ভেরিফিকেশন এখনো বাকি আছে — ইনবক্সের লিংকে ক্লিক করে ভেরিফাই করুন।`
@@ -567,107 +652,271 @@ function AppShell() {
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
             />
 
-            {/* Author, 15+ Years Live Shop Training & Academy Services Section */}
-            <section className="bg-white py-14 lg:py-16">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center border border-slate-200 rounded-lg p-6 sm:p-10 bg-slate-50">
-                  <div className="lg:col-span-7">
-                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
-                      Senior Trainer (Renowned Institute) · 15+ Years Experience
+            {/* Featured Software Licenses & Hardware Tools Shop Preview */}
+            <section className="bg-white py-12 lg:py-16 border-b border-slate-200">
+              <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 space-y-6">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-1.5">
+                      Al Amin E-Commerce · Software Licenses &amp; Repair Tools
                     </p>
-                    <h2 className="text-2xl font-bold text-slate-900 mb-3">
-                      MD Al Amin Sarkar · দোকানে ১ মাসের লাইভ প্র্যাকটিক্যাল প্রশিক্ষণ
+                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                      সফটওয়্যার অ্যাক্টিভেশন ও হার্ডওয়্যার ল্যাব টুলস স্টোর
                     </h2>
-                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-4">
-                      Diploma Engineer (Computer Technology),{' '}
-                      <strong className="text-slate-900">
-                        দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে কর্মরত সিনিয়র
-                        ট্রেইনার
-                      </strong>{' '}
-                      এবং ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন MD Al Amin
-                      Sarkar-এর তত্ত্বাবধানে পূর্ণাঙ্গ থিওরি ক্লাস ও দোকানে
-                      প্রতিদিন আসা কাস্টমারের লাইভ ফোন দিয়ে ১ মাসের প্র্যাকটিক্যাল
-                      কাজ শিখুন (প্রতি ব্যাচে আসন সংখ্যা মাত্র ৬ জন, মোট ফি
-                      ৳২০,০০০ — সিট বুকিং ৳২,০০০ ও PDF বই ফ্রি)। পাশাপাশি
-                      ওয়ালেটে ব্যালেন্স ডিপোজিট করে ৩০৮ পৃষ্ঠার বই, অনলাইন ভিডিও
-                      কোর্স ও রিমোট সার্ভিসও নিতে পারবেন।
+                    <p className="text-sm text-slate-600 mt-1">
+                      UnlockTool, Borneo Schematics, Chimera অরিজিনাল লাইসেন্স এবং মাইক্রোস্কোপ, DC পাওয়ার সাপ্লাই ও BGA স্টেনসিল সরাসরি অর্ডার করুন।
                     </p>
-                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-700 font-medium">
-                      <span className="inline-flex items-center gap-1.5">
-                        <GraduationCap className="w-4 h-4 text-[#0B1F4D]" />
-                        Full Theory + Live Shop Practical (6 Seats/Batch)
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        Wallet Deposit & Direct Pay
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <KeyRound className="w-4 h-4 text-blue-700" />
-                        Unique Access Token Delivery
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <BookOpen className="w-4 h-4 text-slate-700" />
-                        All 308 Pages Indexed
-                      </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('shop')}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Open Software &amp; Tools Shop</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 grid grid-cols-1 sm:grid-cols-12">
+                    <div className="sm:col-span-5 bg-slate-900 min-h-[190px]">
+                      <img
+                        src={softwarePackImg}
+                        alt="UnlockTool, Borneo Schematics, Chimera and Pandora software licenses"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                      <div>
+                        <span className="inline-block text-[11px] font-mono uppercase font-bold text-emerald-700 mb-1">
+                          Instant Digital License · 3–12 Months
+                        </span>
+                        <h3 className="text-lg font-bold text-slate-900">
+                          UnlockTool, Borneo &amp; Chimera Activations
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
+                          হান্ড্রেড পার্সেন্ট জেনুইন রিসেলার অ্যাক্টিভেশন ও ডঙ্গল ক্রেডিট—ওয়ালেট অথবা bKash/Nagad পেমেন্টে দ্রুত ইস্যু।
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveView('shop')}
+                        className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer self-start"
+                      >
+                        <KeyRound className="w-4 h-4 text-emerald-700" />
+                        <span>Browse Software Licenses</span>
+                      </button>
                     </div>
                   </div>
 
-                  <div className="lg:col-span-5 flex flex-col gap-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setActiveView('training')}
-                        className="w-full min-h-[44px] py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
-                      >
-                        <GraduationCap className="w-4 h-4" />
-                        <span>Apply Live Training</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={
-                          selectedBookId === SOFTWARE_BOOK_ITEM_ID
-                            ? !softwareSettings.isAvailable
-                            : !settings.isAvailable
-                        }
-                        onClick={() => handleOpenBookCheckout(selectedBookId)}
-                        className="w-full min-h-[44px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                      >
-                        {selectedBookId === SOFTWARE_BOOK_ITEM_ID
-                          ? `Buy Software PDF — ৳${softwareSettings.priceBdt}`
-                          : `Buy Hardware PDF — ৳${settings.priceBdt}`}
-                      </button>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden bg-slate-50 grid grid-cols-1 sm:grid-cols-12">
+                    <div className="sm:col-span-5 bg-slate-900 min-h-[190px]">
+                      <img
+                        src={hardwareToolsImg}
+                        alt="Trinocular microscope, DC power supply, hot air rework and BGA stencils kit"
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between gap-4">
+                      <div>
+                        <span className="inline-block text-[11px] font-mono uppercase font-bold text-blue-700 mb-1">
+                          Technician Tested · Nationwide Courier
+                        </span>
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Microscopes, BGA Stencils &amp; Lab Equipment
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
+                          MD Al Amin Sarkar কর্তৃক পরীক্ষিত প্রফেশনাল হার্ডওয়্যার টুলস—সারা দেশে কুরিয়ার ডেলিভারি সুবিধা।
+                        </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          setAccountTab('wallet');
-                          setActiveView('account');
-                        }}
-                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        onClick={() => setActiveView('shop')}
+                        className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer self-start"
                       >
-                        My Account
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveView('courses')}
-                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
-                      >
-                        Courses
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveView('remote')}
-                        className="min-h-[40px] py-2 px-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
-                      >
-                        Remote
+                        <Wrench className="w-4 h-4 text-[#0B1F4D]" />
+                        <span>Browse Hardware Tools</span>
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
             </section>
+
+            {/* Founder Portrait, Lab Gallery & 15+ Years Live Shop Training Showcase */}
+            <section className="bg-slate-50 py-12 lg:py-16 border-b border-slate-200">
+              <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10">
+                <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                  {/* Visual Column: Founder Portrait + Academy Lab Workbench */}
+                  <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+                    <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-900 aspect-[4/3]">
+                      <img
+                        src={founderPortrait}
+                        alt="Founder MD Al Amin Sarkar at Al Amin Hardware Academy repair bench"
+                        className="w-full h-full object-cover object-top"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/95 via-slate-950/65 to-transparent p-4 text-white">
+                        <span className="block text-[10px] font-mono uppercase tracking-[0.14em] text-blue-200 font-semibold">
+                          Founder &amp; Lead Instructor
+                        </span>
+                        <p className="text-sm sm:text-base font-bold">
+                          MD Al Amin Sarkar
+                        </p>
+                        <p className="text-[11px] text-slate-200">
+                          Diploma Engineer (Computer) · Senior Trainer · 15+ Yrs Exp.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-slate-900 aspect-[16/9]">
+                      <img
+                        src={academyLabBanner}
+                        alt="Al Amin Hardware Academy live repair training lab with microscopes and DC power supplies"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-transparent px-4 py-3 text-white">
+                        <p className="text-xs font-bold">
+                          Live Repair Lab · Trinocular Microscopes &amp; BGA Station
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bio, Credentials & Actions Column */}
+                  <div className="lg:col-span-7 space-y-5">
+                    <div>
+                      <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
+                        Founder &amp; Senior Trainer (Renowned Institute) · 15+ Years Experience
+                      </p>
+                      <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-snug mb-3">
+                        MD Al Amin Sarkar · দোকানে ১ মাসের লাইভ প্র্যাকটিক্যাল প্রশিক্ষণ
+                      </h2>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                        Diploma Engineer (Computer Technology),{' '}
+                        <strong className="text-slate-900">
+                          দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে কর্মরত সিনিয়র ট্রেইনার
+                        </strong>{' '}
+                        এবং ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন MD Al Amin Sarkar-এর তত্ত্বাবধানে পূর্ণাঙ্গ থিওরি ক্লাস ও দোকানে প্রতিদিন আসা কাস্টমারের লাইভ ফোন দিয়ে ১ মাসের প্র্যাকটিক্যাল কাজ শিখুন (প্রতি ব্যাচে আসন সংখ্যা মাত্র ৬ জন, মোট ফি ৳২০,০০০ — সিট বুকিং ৳২,০০০ ও PDF বই ফ্রি)। পাশাপাশি ওয়ালেটে ব্যালেন্স ডিপোজিট করে বই, ভিডিও কোর্স, সফটওয়্যার লাইসেন্স, টুলস ও রিমোট সার্ভিস নিতে পারবেন।
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700 font-medium bg-slate-50 border border-slate-200 rounded-md p-4">
+                      <span className="inline-flex items-center gap-2">
+                        <GraduationCap className="w-4 h-4 text-[#0B1F4D] shrink-0" />
+                        Full Theory + Live Shop Practical (6 Seats/Batch)
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                        Wallet Deposit &amp; Instant Direct Pay
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-blue-700 shrink-0" />
+                        Unique Access Token Delivery
+                      </span>
+                      <span className="inline-flex items-center gap-2">
+                        <BookOpen className="w-4 h-4 text-slate-700 shrink-0" />
+                        Hardware 308 Pages + Software &amp; iOS Editions
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setActiveView('training')}
+                          className="w-full min-h-[46px] py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                        >
+                          <GraduationCap className="w-4 h-4" />
+                          <span>Apply Live Training (৳2,000 Seat Book)</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                              ? !softwareSettings.isAvailable
+                              : !settings.isAvailable
+                          }
+                          onClick={() => handleOpenBookCheckout(selectedBookId)}
+                          className="w-full min-h-[46px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          {selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                            ? `Buy Software PDF — ৳${softwareSettings.priceBdt}`
+                            : `Buy Hardware PDF — ৳${settings.priceBdt}`}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveView('shop')}
+                          className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          Software &amp; Tools
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountTab('wallet');
+                            setActiveView('account');
+                          }}
+                          className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          My Account
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView('courses')}
+                          className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          Video Courses
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveView('remote')}
+                          className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          Remote Service
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Mobile App / APK Install Banner & Lock Remove Compliance Notice */}
+            <section className="bg-white py-10 lg:py-12">
+              <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 space-y-6">
+                <PWAInstallButton variant="banner" />
+                <LegalComplianceNotice
+                  variant="full"
+                  onOpenTerms={() => {
+                    setSelectedRefundOrderId('');
+                    setActiveView('terms');
+                  }}
+                />
+              </div>
+            </section>
           </>
+        )}
+
+        {activeView === 'shop' && (
+          <EcommerceShopView
+            cartCount={cartTotalUnits}
+            isAdmin={isAdmin}
+            onAddToCart={handleAddToCart}
+            onBuyNow={(item) => setCheckoutItem(item)}
+            onOpenCart={() => setCartOpen(true)}
+            onOpenAdminShop={() => {
+              setAdminTab('shop');
+              setActiveView('admin');
+            }}
+            onOpenTerms={() => {
+              setSelectedRefundOrderId('');
+              setActiveView('terms');
+            }}
+          />
         )}
 
         {activeView === 'training' && (
@@ -798,22 +1047,29 @@ function AppShell() {
 
       {activeView !== 'reader' && (
         <footer className="bg-[#0B1F4D] text-blue-100 border-t border-blue-900 pb-20 md:pb-0">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
+          <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
               <p className="font-semibold text-white text-sm">
                 MD Al Amin Sarkar · Al Amin Hardware Academy
               </p>
               <p className="text-blue-200/80 mt-0.5">
-                Repair Book · Live Training · Video Courses · Wallet · Remote Servicing
+                Repair Books · Software &amp; Tools Shop · Live Training · Video Courses · Wallet · Remote Servicing
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-5 text-blue-200">
+            <div className="flex flex-wrap items-center gap-4 sm:gap-5 text-blue-200">
               <button
                 type="button"
                 onClick={() => handleOpenSample(1)}
                 className="hover:text-white cursor-pointer"
               >
                 Free Sample
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('shop')}
+                className="hover:text-white cursor-pointer"
+              >
+                Shop / Software
               </button>
               <button
                 type="button"
@@ -888,18 +1144,41 @@ function AppShell() {
             </div>
           </div>
           <div className="border-t border-blue-900/70">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-blue-200/80">
+            <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-blue-200/80">
               <p>
                 © {new Date().getFullYear()} Al Amin Hardware Academy · MD Al Amin
                 Sarkar. All Rights Reserved.
               </p>
               <p>
-                বই, ভিডিও কোর্স ও ওয়েবসাইটের সকল কনটেন্ট কপিরাইট আইনে সংরক্ষিত — অনুমতি ছাড়া কপি বা শেয়ার করা দণ্ডনীয়।
+                বই, ভিডিও কোর্স ও ওয়েবসাইটের সকল কনটেন্ট কপিরাইট আইনে সংরক্ষিত — বৈধ মালিকানা যাচাই ছাড়া লক রিমুভ ও অবৈধ কাজ সম্পূর্ণ নিষিদ্ধ।
               </p>
             </div>
           </div>
         </footer>
       )}
+
+      <CartDrawer
+        open={cartOpen}
+        items={cartItems}
+        user={user}
+        wallet={wallet}
+        settings={settings}
+        onClose={() => setCartOpen(false)}
+        onUpdateQuantity={handleUpdateCartQty}
+        onRemoveItem={handleRemoveCartItem}
+        onClearCart={handleClearCart}
+        onSignIn={() => handleSignIn('email')}
+        onGoToWallet={() => {
+          setCartOpen(false);
+          setAccountTab('wallet');
+          setActiveView('account');
+        }}
+        onSuccessOrder={() => {
+          setCartOpen(false);
+          setAccountTab('orders');
+          setActiveView('account');
+        }}
+      />
 
       {checkoutItem && (
         <CheckoutModal

@@ -15,6 +15,7 @@ import type {
   RemoteServiceRecord,
   StoreSettings,
 } from '../types/bookStore';
+import { LegalComplianceNotice } from './LegalComplianceNotice';
 
 interface RemoteServiceViewProps {
   settings: StoreSettings;
@@ -56,7 +57,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   }, [services, platformFilter]);
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 space-y-10">
+    <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 lg:py-12 space-y-10">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-8 border-b border-slate-200">
         <div className="max-w-2xl">
@@ -177,7 +178,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
           {visibleServices.map((service) => {
             const isIphone = service.platform === 'iphone';
             return (
@@ -283,6 +284,8 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
           <span>Same Verified Payment System</span>
         </div>
       </div>
+      {/* Lock Removal & Anti-Illegal Activity Policy */}
+      <LegalComplianceNotice variant="full" />
     </section>
   );
 };

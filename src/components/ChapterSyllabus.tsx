@@ -65,9 +65,9 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   return (
     <section
       id="syllabus"
-      className="bg-slate-50 py-14 lg:py-16 border-b border-slate-200"
+      className="bg-slate-50 py-12 lg:py-16 border-b border-slate-200"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-7">
           <div>
             <p
@@ -177,7 +177,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
 
         {/* Syllabus Cards Grid */}
         {isSoftware ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredSoftware.map((chapter) => {
               const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;
               return (

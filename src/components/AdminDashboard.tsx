@@ -23,6 +23,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   Smartphone,
   Sparkles,
   Trash2,
@@ -47,12 +48,14 @@ import {
   deleteOrderAdmin,
   deleteRefundRequestAdmin,
   deleteRemoteService,
+  deleteStoreProduct,
   deleteSupportThreadAdmin,
   deleteTrainingApplicationAdmin,
   deleteWalletAdmin,
   detachTokenDeviceAdmin,
   fetchAllCoursesAdmin,
   fetchAllRemoteServicesAdmin,
+  fetchAllStoreProductsAdmin,
   fetchCourseLessons,
   markOrderServiceFailed,
   markSupportThreadRead,
@@ -64,9 +67,11 @@ import {
   saveCourse,
   saveCourseLesson,
   saveRemoteService,
+  saveStoreProduct,
   saveStoreSettings,
   seedStarterCoursesAdmin,
   seedStarterRemoteServicesAdmin,
+  seedStarterStoreProductsAdmin,
   sendSupportMessage,
   subscribeToAdminDeviceChangeRequests,
   subscribeToAdminOrders,
@@ -77,6 +82,7 @@ import {
   subscribeToAdminWallets,
   subscribeToThreadMessages,
   toggleAccessTokenStatus,
+  updateProductOrderStatusAdmin,
   updateRemoteOrderStatus,
   updateTokenBookAccessAdmin,
   updateTrainingApplicationStatus,
@@ -97,9 +103,13 @@ import {
   type OrderCategory,
   type OrderRecord,
   type OrderStatus,
+  type ProductCategory,
+  type ProductDeliveryType,
+  type ProductStockStatus,
   type RefundRequestRecord,
   type RemotePlatform,
   type RemoteServiceRecord,
+  type StoreProductRecord,
   type StoreSettings,
   type SupportMessageRecord,
   type SupportThreadRecord,
@@ -116,6 +126,7 @@ export type AdminTab =
   | 'refunds'
   | 'courses'
   | 'remote'
+  | 'shop'
   | 'wallets'
   | 'tokens'
   | 'devices'
@@ -212,6 +223,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [remoteServices, setRemoteServices] = useState<RemoteServiceRecord[]>(
     []
   );
+  const [storeProducts, setStoreProducts] = useState<StoreProductRecord[]>([]);
   const [localTrainingApps, setLocalTrainingApps] = useState<
     TrainingApplicationRecord[]
   >([]);
@@ -323,6 +335,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [serviceAvailable, setServiceAvailable] = useState(true);
   const [savingService, setSavingService] = useState(false);
 
+  // Shop / Software & Hardware Product state
+  const [editingProductId, setEditingProductId] = useState<string | undefined>(
+    undefined
+  );
+  const [productCategory, setProductCategory] =
+    useState<ProductCategory>('software_license');
+  const [productTitle, setProductTitle] = useState('');
+  const [productSubtitle, setProductSubtitle] = useState('');
+  const [productBrand, setProductBrand] = useState('');
+  const [productDeliveryType, setProductDeliveryType] =
+    useState<ProductDeliveryType>('instant_license');
+  const [productPrice, setProductPrice] = useState('4500');
+  const [productRegularPrice, setProductRegularPrice] = useState('5500');
+  const [productStockStatus, setProductStockStatus] =
+    useState<ProductStockStatus>('in_stock');
+  const [productImageUrl, setProductImageUrl] = useState('');
+  const [uploadingProductImage, setUploadingProductImage] = useState(false);
+  const [productPublished, setProductPublished] = useState(true);
+  const [savingProduct, setSavingProduct] = useState(false);
+
   // Wallet admin controls
   const [walletDraftAmounts, setWalletDraftAmounts] = useState<
     Record<string, string>
@@ -392,6 +424,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     trainingApplications: false,
     courses: false,
     remoteServices: false,
+    storeProducts: false,
   });
   const [clearConfirmText, setClearConfirmText] = useState('');
   const [clearingDb, setClearingDb] = useState(false);
@@ -455,6 +488,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const unsubWallets = subscribeToAdminWallets(setWallets);
     void fetchAllCoursesAdmin().then(setCourses);
     void fetchAllRemoteServicesAdmin().then(setRemoteServices);
+    void fetchAllStoreProductsAdmin().then(setStoreProducts);
     return () => {
       unsubOrders?.();
       unsubRefunds?.();
@@ -528,6 +562,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       book: pendingOrders.filter((o) => o.orderCategory === 'book').length,
       course: pendingOrders.filter((o) => o.orderCategory === 'course').length,
       remote: pendingOrders.filter((o) => o.orderCategory === 'remote').length,
+      product: pendingOrders.filter((o) => o.orderCategory === 'product').length,
     };
     const totalRevenue = paidOrders.reduce(
       (sum, o) => sum + (Number(o.amountBdt) || 0),
@@ -652,6 +687,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Failed to update remote order.'
+      );
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
+  const handleProductOrderStatus = async (
+    order: OrderRecord,
+    status: 'approved' | 'in_progress' | 'completed' | 'rejected'
+  ) => {
+    setActionError('');
+    setProcessingOrderId(order.id);
+    try {
+      await updateProductOrderStatusAdmin({
+        orderId: order.id,
+        status,
+        adminNote: orderNotes[order.id] ?? '',
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update shop order.'
       );
     } finally {
       setProcessingOrderId(null);
@@ -1154,6 +1210,113 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  // ==================== SHOP & SOFTWARE PRODUCT HANDLERS ====================
+  const resetProductForm = () => {
+    setEditingProductId(undefined);
+    setProductCategory('software_license');
+    setProductTitle('');
+    setProductSubtitle('');
+    setProductBrand('');
+    setProductDeliveryType('instant_license');
+    setProductPrice('4500');
+    setProductRegularPrice('5500');
+    setProductStockStatus('in_stock');
+    setProductImageUrl('');
+    setProductPublished(true);
+  };
+
+  const handleProductImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setActionError('');
+    setUploadingProductImage(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      setProductImageUrl(compressed);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to process product image.'
+      );
+    } finally {
+      setUploadingProductImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveStoreProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setSavingProduct(true);
+    try {
+      await saveStoreProduct({
+        id: editingProductId,
+        productCategory,
+        title: productTitle,
+        subtitle: productSubtitle,
+        brand: productBrand,
+        deliveryType: productDeliveryType,
+        priceBdt: Number(productPrice),
+        regularPriceBdt: Number(productRegularPrice),
+        stockStatus: productStockStatus,
+        imageUrl: productImageUrl,
+        isPublished: productPublished,
+      });
+      resetProductForm();
+      setStoreProducts(await fetchAllStoreProductsAdmin());
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to save shop product.'
+      );
+    } finally {
+      setSavingProduct(false);
+    }
+  };
+
+  const handleEditStoreProduct = (p: StoreProductRecord) => {
+    setEditingProductId(p.id);
+    setProductCategory(p.productCategory);
+    setProductTitle(p.title);
+    setProductSubtitle(p.subtitle);
+    setProductBrand(p.brand);
+    setProductDeliveryType(p.deliveryType);
+    setProductPrice(String(p.priceBdt));
+    setProductRegularPrice(String(p.regularPriceBdt));
+    setProductStockStatus(p.stockStatus);
+    setProductImageUrl(p.imageUrl ?? '');
+    setProductPublished(p.isPublished);
+  };
+
+  const handleDeleteStoreProduct = async (productId: string) => {
+    setActionError('');
+    try {
+      await deleteStoreProduct(productId);
+      setStoreProducts(await fetchAllStoreProductsAdmin());
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to delete product.'
+      );
+    }
+  };
+
+  const handleSeedStarterStoreProducts = async () => {
+    setActionError('');
+    setSeeding(true);
+    try {
+      await seedStarterStoreProductsAdmin();
+      setStoreProducts(await fetchAllStoreProductsAdmin());
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to seed starter shop catalog.'
+      );
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   // ==================== WALLET ADMIN HANDLERS ====================
   const handleAdjustWallet = async (w: WalletRecord) => {
     const raw = walletDraftAmounts[w.uid];
@@ -1364,9 +1527,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (clearChoices.remoteServices) {
         setRemoteServices(await fetchAllRemoteServicesAdmin());
       }
+      if (clearChoices.storeProducts) {
+        setStoreProducts(await fetchAllStoreProductsAdmin());
+      }
       setClearConfirmText('');
       setClearResultMsg(
-        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.refundRequestsDeleted} refunds, ${res.trainingApplicationsDeleted} training apps, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services deleted.`
+        `Database cleared: ${res.ordersDeleted} orders, ${res.tokensDeleted} tokens, ${res.walletsDeleted} wallets, ${res.refundRequestsDeleted} refunds, ${res.trainingApplicationsDeleted} training apps, ${res.coursesDeleted} courses, ${res.remoteServicesDeleted} remote services, ${res.storeProductsDeleted} shop products deleted.`
       );
     } catch (err) {
       setActionError(
@@ -1503,7 +1669,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     `${window.location.origin}${window.location.pathname}?token=${encodeURIComponent(tokenCode)}`;
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+    <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-10">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
         <div>
@@ -1641,6 +1807,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setTab('shop')}
+            className={`min-h-[40px] shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+              tab === 'shop'
+                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Shop &amp; Software ({storeProducts.length})</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('tokens')}
             className={`min-h-[40px] shrink-0 px-3 py-2 text-xs sm:text-sm font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
               tab === 'tokens'
@@ -1772,6 +1950,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     { id: 'book', label: 'Book' },
                     { id: 'course', label: 'Video Course' },
                     { id: 'remote', label: 'Remote Service' },
+                    { id: 'product', label: 'Shop / Software' },
                   ] as const
                 ).map((cat) => {
                   const catPending = kpis.pendingByCategory[cat.id];
@@ -1870,6 +2049,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const isServiceFailed = order.status === 'service_failed';
                 const isRejected = order.status === 'rejected';
                 const isRemoteOrder = order.orderCategory === 'remote';
+                const isProductOrder = order.orderCategory === 'product';
                 const isWalletDeposit = order.orderCategory === 'wallet';
                 const refundAppUrl = buildRefundApplicationUrl(order.id);
                 const busy = processingOrderId === order.id;
@@ -1891,6 +2071,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ? 'Video Course'
                             : isRemoteOrder
                             ? 'Remote Service'
+                            : isProductOrder
+                            ? 'Shop / Software'
                             : 'PDF Book'}
                         </span>
                         <span aria-hidden="true" className="text-slate-300">
@@ -1922,6 +2104,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div>
                         <p className="text-sm font-bold text-slate-900">
                           {order.itemTitle}
+                          {order.quantity && order.quantity > 1 && (
+                            <span className="ml-2 font-mono text-xs text-blue-700 tabular-nums">
+                              × {order.quantity} pcs
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-slate-600 mt-0.5 break-words">
                           <span className="font-semibold text-slate-800">
@@ -1934,7 +2121,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {order.deviceInfo && (
                         <div className="bg-blue-50 border border-blue-200 rounded px-3 py-2 text-xs text-slate-800">
                           <strong className="font-mono text-[11px] uppercase text-blue-800">
-                            Device & AnyDesk Info:{' '}
+                            {isProductOrder
+                              ? 'Shipping / Activation Details: '
+                              : 'Device & AnyDesk Info: '}
                           </strong>
                           <span className="font-medium">{order.deviceInfo}</span>
                         </div>
@@ -2080,6 +2269,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <span>Mark Completed</span>
                             </button>
                           )}
+                        </>
+                      ) : isProductOrder ? (
+                        <>
+                          {isPending && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void handleProductOrderStatus(order, 'approved')
+                              }
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              {busy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>Verify &amp; Prepare</span>
+                            </button>
+                          )}
+                          {!isInProgress &&
+                            !isCompleted &&
+                            !isServiceFailed &&
+                            !isRejected && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleProductOrderStatus(
+                                    order,
+                                    'in_progress'
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                              >
+                                <ShoppingBag className="w-3.5 h-3.5" />
+                                <span>Mark Active / Dispatched</span>
+                              </button>
+                            )}
+                          {!isCompleted &&
+                            !isServiceFailed &&
+                            !isRejected && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleProductOrderStatus(
+                                    order,
+                                    'completed'
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Mark Completed / Delivered</span>
+                              </button>
+                            )}
                         </>
                       ) : (
                         !isApproved &&
@@ -3883,6 +4129,354 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
+      {/* TAB: E-COMMERCE SHOP & SOFTWARE LICENSE MANAGER */}
+      {tab === 'shop' && (
+        <div className="space-y-6">
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Software Licenses &amp; Repair Hardware Tools Catalog
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                UnlockTool, Borneo Schematics, Chimera, Pandora ও BGA/SMD টুলস এখান থেকে ম্যানেজ করুন। স্টার্টার ক্যাটালগ একবারে লোড করতে ডান পাশের বাটনে ক্লিক করুন।
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={handleSeedStarterStoreProducts}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+            >
+              {seeding ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span>Load Starter Software &amp; Tools</span>
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleSaveStoreProduct}
+            className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">
+                {editingProductId
+                  ? 'Edit Shop Product'
+                  : 'Add New Software License / Hardware Tool'}
+              </h2>
+              {editingProductId && (
+                <button
+                  type="button"
+                  onClick={resetProductForm}
+                  className="text-xs text-slate-600 underline cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Category *
+                </label>
+                <select
+                  value={productCategory}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as ProductCategory;
+                    setProductCategory(nextCat);
+                    setProductDeliveryType(
+                      nextCat === 'hardware_tool'
+                        ? 'courier'
+                        : 'instant_license'
+                    );
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="software_license">
+                    Software License / Activation
+                  </option>
+                  <option value="hardware_tool">
+                    Hardware &amp; Repair Tool
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Brand / Software Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={1}
+                  maxLength={SCHEMA_LIMITS.productBrand.max}
+                  value={productBrand}
+                  onChange={(e) => setProductBrand(e.target.value)}
+                  placeholder="e.g. UnlockTool / Borneo / Amaoe"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Delivery Method *
+                </label>
+                <select
+                  value={productDeliveryType}
+                  onChange={(e) =>
+                    setProductDeliveryType(e.target.value as ProductDeliveryType)
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="instant_license">
+                    Instant Digital License
+                  </option>
+                  <option value="remote_activation">
+                    Remote Account Activation
+                  </option>
+                  <option value="courier">Nationwide Courier Delivery</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Product Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={SCHEMA_LIMITS.productTitle.max}
+                  value={productTitle}
+                  onChange={(e) => setProductTitle(e.target.value)}
+                  placeholder="e.g. UnlockTool Digital License (12 Months)"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Stock Status *
+                </label>
+                <select
+                  value={productStockStatus}
+                  onChange={(e) =>
+                    setProductStockStatus(e.target.value as ProductStockStatus)
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                >
+                  <option value="in_stock">In Stock</option>
+                  <option value="pre_order">Pre-Order</option>
+                  <option value="out_of_stock">Out of Stock</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Description / Specs *
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={SCHEMA_LIMITS.productSubtitle.max}
+                  value={productSubtitle}
+                  onChange={(e) => setProductSubtitle(e.target.value)}
+                  placeholder="সাপোর্টেড মডেল, ওয়ারেন্টি বা অ্যাক্টিভেশন বিস্তারিত লিখুন..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Selling Price (৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={SCHEMA_LIMITS.productPriceBdt.min}
+                  max={SCHEMA_LIMITS.productPriceBdt.max}
+                  value={productPrice}
+                  onChange={(e) => setProductPrice(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Regular Price (৳ · optional strike-through)
+                </label>
+                <input
+                  type="number"
+                  min={SCHEMA_LIMITS.productRegularPriceBdt.min}
+                  max={SCHEMA_LIMITS.productRegularPriceBdt.max}
+                  value={productRegularPrice}
+                  onChange={(e) => setProductRegularPrice(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer pb-2">
+                  <input
+                    type="checkbox"
+                    checked={productPublished}
+                    onChange={(e) => setProductPublished(e.target.checked)}
+                    className="w-4 h-4 accent-[#0B1F4D]"
+                  />
+                  <span>Published on Storefront</span>
+                </label>
+              </div>
+
+              <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-800">
+                      Product Image (Optional — Default studio image used if blank)
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      প্রোডাক্টের ছবি আপলোড করুন অথবা HTTPS URL পেস্ট করুন।
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded cursor-pointer">
+                      {uploadingProductImage ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <ImagePlus className="w-3.5 h-3.5 text-blue-700" />
+                      )}
+                      <span>
+                        {uploadingProductImage ? 'Compressing...' : 'Upload Image'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/*"
+                        onChange={(e) => void handleProductImageUpload(e)}
+                        className="hidden"
+                      />
+                    </label>
+                    {productImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setProductImageUrl('')}
+                        className="px-2.5 py-1.5 text-xs font-medium text-rose-700 border border-rose-300 bg-white hover:bg-rose-50 rounded cursor-pointer"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  maxLength={150000}
+                  value={
+                    productImageUrl.startsWith('data:image/')
+                      ? '[Uploaded Image Ready]'
+                      : productImageUrl
+                  }
+                  onChange={(e) => {
+                    if (!e.target.value.startsWith('[Uploaded Image')) {
+                      setProductImageUrl(e.target.value);
+                    }
+                  }}
+                  readOnly={productImageUrl.startsWith('data:image/')}
+                  placeholder="Or paste HTTPS image URL (https://...)"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                />
+
+                {productImageUrl && (
+                  <div className="w-full max-w-xs aspect-[16/9] rounded border border-slate-200 overflow-hidden bg-white">
+                    <img
+                      src={productImageUrl}
+                      alt="Product preview"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:col-span-3 flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={savingProduct || uploadingProductImage}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+                >
+                  {savingProduct ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  <span>
+                    {editingProductId ? 'Update Product' : 'Save Shop Product'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {storeProducts.map((item) => (
+              <div
+                key={item.id}
+                className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+              >
+                <div className="p-5 pb-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-blue-700 font-semibold uppercase">
+                      {item.brand} ·{' '}
+                      {item.productCategory === 'software_license'
+                        ? 'Software'
+                        : 'Hardware'}
+                    </span>
+                    <span
+                      className={
+                        item.isPublished ? 'text-emerald-700' : 'text-slate-400'
+                      }
+                    >
+                      {item.isPublished ? item.stockStatus.replace('_', ' ') : 'Draft'}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 line-clamp-2">
+                    {item.subtitle}
+                  </p>
+                </div>
+
+                <div className="px-5 pb-5 flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                    ৳{item.priceBdt.toLocaleString()}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEditStoreProduct(item)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteStoreProduct(item.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* TAB 5: ACCESS TOKENS & DIRECT MINTING */}
       {tab === 'tokens' && (
         <div className="space-y-6">
@@ -4818,6 +5412,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     trainingApplications: true,
                     courses: true,
                     remoteServices: true,
+                    storeProducts: true,
                   })
                 }
                 className="px-3 py-1.5 text-xs font-semibold border border-rose-300 text-rose-700 hover:bg-rose-50 rounded cursor-pointer shrink-0"
@@ -4856,6 +5451,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {
                     key: 'remoteServices',
                     label: `Remote Service Posts (${remoteServices.length})`,
+                  },
+                  {
+                    key: 'storeProducts',
+                    label: `Shop Software & Hardware Products (${storeProducts.length})`,
                   },
                 ] as const
               ).map((item) => (

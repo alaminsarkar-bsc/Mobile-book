@@ -35,7 +35,7 @@ interface AccountPanelProps {
   onOpenCheckout: () => void;
   onOpenReaderWithToken: (tokenCode: string) => void;
   onOpenCourse: (courseId: string) => void;
-  onNavigateServices: (target: 'storefront' | 'courses' | 'remote') => void;
+  onNavigateServices: (target: 'storefront' | 'shop' | 'courses' | 'remote') => void;
   onOpenRefundForOrder?: (orderId: string) => void;
   onOpenPolicy?: (mode: 'terms' | 'refund') => void;
 }
@@ -105,7 +105,7 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   ).toUpperCase();
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
+    <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-6 sm:py-10 space-y-6">
       {/* Unified Account Banner */}
       <div className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 min-w-0">

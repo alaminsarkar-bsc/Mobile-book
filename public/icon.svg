@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1F4D" />
+      <stop offset="100%" stop-color="#132F73" />
+    </linearGradient>
+    <linearGradient id="chip" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)" />
+  <rect x="34" y="34" width="444" height="444" rx="72" fill="none" stroke="#3B82F6" stroke-opacity="0.28" stroke-width="6" />
+  <!-- IC Pins Top & Bottom -->
+  <g stroke="#93C5FD" stroke-width="14" stroke-linecap="round">
+    <line x1="176" y1="108" x2="176" y2="146" />
+    <line x1="228" y1="108" x2="228" y2="146" />
+    <line x1="284" y1="108" x2="284" y2="146" />
+    <line x1="336" y1="108" x2="336" y2="146" />
+    <line x1="176" y1="366" x2="176" y2="404" />
+    <line x1="228" y1="366" x2="228" y2="404" />
+    <line x1="284" y1="366" x2="284" y2="404" />
+    <line x1="336" y1="366" x2="336" y2="404" />
+    <!-- IC Pins Left & Right -->
+    <line x1="108" y1="176" x2="146" y2="176" />
+    <line x1="108" y1="228" x2="146" y2="228" />
+    <line x1="108" y1="284" x2="146" y2="284" />
+    <line x1="108" y1="336" x2="146" y2="336" />
+    <line x1="366" y1="176" x2="404" y2="176" />
+    <line x1="366" y1="228" x2="404" y2="228" />
+    <line x1="366" y1="284" x2="404" y2="284" />
+    <line x1="366" y1="336" x2="404" y2="336" />
+  </g>
+  <!-- Central CPU Package -->
+  <rect x="148" y="148" width="216" height="216" rx="28" fill="#0F172A" stroke="url(#chip)" stroke-width="10" />
+  <rect x="172" y="172" width="168" height="168" rx="16" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="3" />
+  <!-- Monogram A -->
+  <path d="M256 196 L310 316 H283 L272 290 H240 L229 316 H202 L256 196 Z M248 266 H264 L256 244 Z" fill="#FFFFFF" />
+  <circle cx="322" cy="190" r="9" fill="#10B981" />
+</svg>

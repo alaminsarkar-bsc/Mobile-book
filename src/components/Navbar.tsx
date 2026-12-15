@@ -10,14 +10,18 @@ import {
   MonitorSmartphone,
   ReceiptText,
   ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
   UserCircle2,
   Video,
   Wallet,
 } from 'lucide-react';
 import type { AccountTab } from './AccountPanel';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppView =
   | 'storefront'
+  | 'shop'
   | 'training'
   | 'courses'
   | 'remote'
@@ -35,6 +39,8 @@ interface NavbarProps {
   walletBalance: number | null;
   isAdmin: boolean;
   adminActionCount?: number;
+  cartCount?: number;
+  onOpenCart?: () => void;
   onSignOut: () => void;
 }
 
@@ -46,6 +52,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   walletBalance,
   isAdmin,
   adminActionCount = 0,
+  cartCount = 0,
+  onOpenCart,
   onSignOut,
 }) => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -64,7 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-6">
+        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Zone 1: Brand Wordmark */}
           <button
             type="button"
@@ -74,13 +82,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="w-8 h-8 rounded bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
               <Cpu className="w-4 h-4" />
             </span>
-            <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[130px] sm:max-w-none">
+            <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
               Al Amin Academy
             </span>
           </button>
 
           {/* Zone 2: Concise Single-Line Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+          <nav className="hidden md:flex items-center gap-5 xl:gap-7 text-sm font-medium">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
@@ -91,6 +99,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               Repair Book
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('shop')}
+              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'shop'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Shop / Software
             </button>
             <button
               type="button"
@@ -146,8 +165,24 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </nav>
 
-          {/* Zone 3: Account Dropdown + Access PDF CTA */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Zone 3: Cart, App Install, Account Dropdown + Access PDF CTA */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {onOpenCart && (
+              <button
+                type="button"
+                onClick={onOpenCart}
+                aria-label="Open Shopping Cart"
+                className="relative min-h-[38px] inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold border border-slate-300 text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ShoppingCart className="w-4 h-4 text-[#0B1F4D]" />
+                {cartCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold bg-[#0B1F4D] text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
+            <PWAInstallButton variant="compact" />
             {isAdmin && (
               <button
                 type="button"
@@ -298,11 +333,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
         >
-          <div className="grid h-14 items-center grid-cols-5">
+          <div className="grid h-14 items-center grid-cols-6">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                 activeView === 'storefront'
                   ? 'text-[#0B1F4D] font-bold'
                   : 'text-slate-500'
@@ -314,34 +349,47 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               type="button"
+              onClick={() => onNavigate('shop')}
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
+                activeView === 'shop'
+                  ? 'text-[#0B1F4D] font-bold'
+                  : 'text-slate-500'
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Shop</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => onNavigate('training')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                 activeView === 'training'
                   ? 'text-[#0B1F4D] font-bold'
                   : 'text-slate-500'
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              <span>Training</span>
+              <span>Train</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('courses')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                 activeView === 'courses'
                   ? 'text-[#0B1F4D] font-bold'
                   : 'text-slate-500'
               }`}
             >
               <Video className="w-4 h-4" />
-              <span>Courses</span>
+              <span>Course</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('remote')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                 activeView === 'remote'
                   ? 'text-[#0B1F4D] font-bold'
                   : 'text-slate-500'
@@ -354,7 +402,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onOpenAccount('wallet')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
                 activeView === 'account'
                   ? 'text-[#0B1F4D] font-bold'
                   : 'text-slate-500'

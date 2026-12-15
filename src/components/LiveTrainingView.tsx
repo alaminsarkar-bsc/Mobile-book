@@ -396,7 +396,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   };
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 space-y-12">
+    <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 lg:py-12 space-y-12">
       {/* Hero Split */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12">

@@ -25,7 +25,7 @@ interface WalletPanelProps {
   orders: OrderRecord[];
   settings: StoreSettings;
   onSignIn: () => Promise<void>;
-  onNavigateServices: (target: 'storefront' | 'courses' | 'remote') => void;
+  onNavigateServices: (target: 'storefront' | 'shop' | 'courses' | 'remote') => void;
   onOpenPolicy?: (mode: 'terms' | 'refund') => void;
   embedded?: boolean;
 }
@@ -169,7 +169,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
       className={
         embedded
           ? 'space-y-8'
-          : 'max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8'
+          : 'max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-10 space-y-8'
       }
     >
       {/* Header & Live Balance Summary */}
@@ -204,6 +204,13 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                 className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium rounded transition-colors cursor-pointer"
               >
                 Buy Book
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateServices('shop')}
+                className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white font-medium rounded transition-colors cursor-pointer"
+              >
+                Software & Tools
               </button>
               <button
                 type="button"

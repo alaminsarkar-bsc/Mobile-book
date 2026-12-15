@@ -31,6 +31,7 @@ import {
   SOFTWARE_BOOK_ITEM_ID,
   STARTER_COURSE_TEMPLATES,
   STARTER_REMOTE_SERVICES,
+  STARTER_STORE_PRODUCTS,
   TRAINING_SEAT_BOOKING_FEE_BDT,
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
@@ -47,11 +48,15 @@ import {
   type OrderRecord,
   type OrderStatus,
   type PaymentMethod,
+  type ProductCategory,
+  type ProductDeliveryType,
+  type ProductStockStatus,
   type RefundRequestRecord,
   type RefundStatus,
   type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
+  type StoreProductRecord,
   type StoreSettingId,
   type StoreSettings,
   type SupportMessageRecord,
@@ -289,6 +294,11 @@ export function parseEmbedVideoUrl(rawUrl: string): ParsedVideoSource {
 }
 
 function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
+  const rawQty = Number(data.quantity);
+  const quantity =
+    Number.isFinite(rawQty) && rawQty >= 1
+      ? Math.min(SCHEMA_LIMITS.orderQuantity.max, Math.floor(rawQty))
+      : undefined;
   return {
     id,
     buyerUid: String(data.buyerUid ?? ''),
@@ -300,6 +310,7 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
     itemTitle: String(
       data.itemTitle ?? 'Android Mobile Hardware & Schematic Repair (PDF)'
     ),
+    ...(quantity !== undefined ? { quantity } : {}),
     deviceInfo: String(data.deviceInfo ?? ''),
     paymentMethod: (data.paymentMethod ?? 'bkash') as PaymentMethod,
     senderNumber: String(data.senderNumber ?? ''),
@@ -780,6 +791,7 @@ export interface PayWithWalletInput {
   orderCategory: Exclude<OrderCategory, 'wallet'>;
   itemId: string;
   itemTitle: string;
+  quantity?: number;
   deviceInfo?: string;
   amountBdt: number;
 }
@@ -799,6 +811,17 @@ export async function payOrderWithWallet(
   const deviceInfo = (input.deviceInfo ?? '')
     .trim()
     .slice(0, SCHEMA_LIMITS.deviceInfo.max);
+  const isRemote = input.orderCategory === 'remote';
+  const isProduct = input.orderCategory === 'product';
+  const safeQty = isProduct
+    ? Math.max(
+        SCHEMA_LIMITS.orderQuantity.min,
+        Math.min(
+          SCHEMA_LIMITS.orderQuantity.max,
+          Math.floor(Number(input.quantity) || 1)
+        )
+      )
+    : 1;
   const amountBdt = Math.round(Number(input.amountBdt) || 0);
 
   if (buyerName.length < SCHEMA_LIMITS.buyerName.min) {
@@ -807,9 +830,14 @@ export async function payOrderWithWallet(
   if (buyerPhone.length < SCHEMA_LIMITS.buyerPhone.min) {
     throw new Error('Please enter a valid WhatsApp/contact phone number.');
   }
-  if (input.orderCategory === 'remote' && deviceInfo.length < 3) {
+  if (isRemote && deviceInfo.length < 3) {
     throw new Error(
       'Please enter your device model and AnyDesk/TeamViewer ID for remote servicing.'
+    );
+  }
+  if (isProduct && deviceInfo.length < 3) {
+    throw new Error(
+      'Please enter your Software Account Email/Username or Courier Delivery Address.'
     );
   }
 
@@ -843,8 +871,8 @@ export async function payOrderWithWallet(
 
     const nextBalance = Math.round(wallet.balanceBdt - amountBdt);
     const nextSpent = Math.round(wallet.totalSpentBdt + amountBdt);
-    const isRemote = input.orderCategory === 'remote';
-    const tokenCode = isRemote ? '' : generateAccessTokenCode();
+    const requiresToken = !isRemote && !isProduct;
+    const tokenCode = requiresToken ? generateAccessTokenCode() : '';
     const txRef = `WALLET-${orderRef.id.slice(0, 8).toUpperCase()}`;
 
     const batch = writeBatch(db);
@@ -865,15 +893,18 @@ export async function payOrderWithWallet(
       orderCategory: input.orderCategory,
       itemId,
       itemTitle,
+      ...(isProduct ? { quantity: safeQty } : {}),
       deviceInfo,
       paymentMethod: 'wallet',
       senderNumber: 'Wallet Balance',
       transactionId: txRef,
       amountBdt,
-      status: isRemote ? 'pending' : 'approved',
+      status: requiresToken ? 'approved' : 'pending',
       accessTokenCode: tokenCode,
       adminNote: isRemote
         ? 'Paid via Wallet Balance. Waiting for Admin remote AnyDesk session.'
+        : isProduct
+        ? 'Paid via Wallet Balance. Waiting for Admin license activation / dispatch.'
         : comboFreeBook
         ? 'Paid via Wallet Balance · Both Books (1+1 Free Offer) unlocked.'
         : 'Paid instantly via Wallet Balance & unlocked.',
@@ -882,7 +913,7 @@ export async function payOrderWithWallet(
     });
 
     // 3. Issue access token + enrollment if Book or Course
-    if (!isRemote && tokenCode) {
+    if (requiresToken && tokenCode) {
       const firstWord = buyerName.split(/\s+/)[0] || 'Student';
       const label = `${firstWord} · Wallet #${orderRef.id.slice(0, 6).toUpperCase()}`.slice(
         0,
@@ -949,6 +980,7 @@ export interface CreateOrderInput {
   orderCategory: OrderCategory;
   itemId: string;
   itemTitle: string;
+  quantity?: number;
   deviceInfo?: string;
   paymentMethod: PaymentMethod;
   senderNumber: string;
@@ -979,6 +1011,16 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
     .trim()
     .toUpperCase()
     .slice(0, SCHEMA_LIMITS.transactionId.max);
+  const isProduct = input.orderCategory === 'product';
+  const safeQty = isProduct
+    ? Math.max(
+        SCHEMA_LIMITS.orderQuantity.min,
+        Math.min(
+          SCHEMA_LIMITS.orderQuantity.max,
+          Math.floor(Number(input.quantity) || 1)
+        )
+      )
+    : 1;
 
   if (buyerName.length < SCHEMA_LIMITS.buyerName.min) {
     throw new Error('Please enter your full name (at least 2 characters).');
@@ -992,6 +1034,11 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
   if (input.orderCategory === 'remote' && deviceInfo.length < 3) {
     throw new Error(
       'Please enter your device model and AnyDesk/TeamViewer info for remote servicing.'
+    );
+  }
+  if (isProduct && deviceInfo.length < 3) {
+    throw new Error(
+      'Please enter your Software Account Email/Username or Courier Delivery Address.'
     );
   }
   if (senderNumber.length < SCHEMA_LIMITS.senderNumber.min) {
@@ -1015,6 +1062,7 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
       orderCategory: input.orderCategory,
       itemId,
       itemTitle,
+      ...(isProduct ? { quantity: safeQty } : {}),
       deviceInfo,
       paymentMethod: input.paymentMethod,
       senderNumber,
@@ -1209,6 +1257,41 @@ export async function updateRemoteOrderStatus(params: {
       ? 'Remote Android/iPhone servicing completed successfully.'
       : params.status === 'service_failed'
       ? 'Service could not be completed. Use the Refund Application Link in My Orders to request a refund or wallet credit.'
+      : 'Transaction ID could not be verified. Please contact support on WhatsApp.';
+  const cleanNote = (params.adminNote.trim() || defaultMsg).slice(
+    0,
+    SCHEMA_LIMITS.adminNote.max
+  );
+
+  try {
+    await updateDoc(doc(db, 'orders', params.orderId), {
+      status: params.status,
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateProductOrderStatusAdmin(params: {
+  orderId: string;
+  status: Extract<
+    OrderStatus,
+    'approved' | 'in_progress' | 'completed' | 'rejected' | 'service_failed'
+  >;
+  adminNote: string;
+}): Promise<void> {
+  const path = `orders/${params.orderId}`;
+  const defaultMsg =
+    params.status === 'approved'
+      ? 'Payment verified. Preparing software license activation / hardware dispatch.'
+      : params.status === 'in_progress'
+      ? 'Software activation queued / hardware courier dispatched. Check your WhatsApp or email.'
+      : params.status === 'completed'
+      ? 'Software license activated / order delivered successfully.'
+      : params.status === 'service_failed'
+      ? 'Order could not be fulfilled. Apply for refund or wallet credit via Refund Application Link in My Orders.'
       : 'Transaction ID could not be verified. Please contact support on WhatsApp.';
   const cleanNote = (params.adminNote.trim() || defaultMsg).slice(
     0,
@@ -2132,6 +2215,219 @@ export async function seedStarterRemoteServicesAdmin(): Promise<void> {
   }
 }
 
+// ======================= E-COMMERCE SOFTWARE & HARDWARE SHOP =======================
+
+function mapStoreProductDoc(
+  id: string,
+  data: Record<string, unknown>
+): StoreProductRecord {
+  const rawCategory = String(data.productCategory ?? 'software_license');
+  const productCategory: ProductCategory =
+    rawCategory === 'hardware_tool' ? 'hardware_tool' : 'software_license';
+  const rawDelivery = String(data.deliveryType ?? 'instant_license');
+  const deliveryType: ProductDeliveryType =
+    rawDelivery === 'remote_activation' || rawDelivery === 'courier'
+      ? rawDelivery
+      : 'instant_license';
+  const rawStock = String(data.stockStatus ?? 'in_stock');
+  const stockStatus: ProductStockStatus =
+    rawStock === 'pre_order' || rawStock === 'out_of_stock'
+      ? rawStock
+      : 'in_stock';
+  return {
+    id,
+    productCategory,
+    title: String(data.title ?? ''),
+    subtitle: String(data.subtitle ?? ''),
+    brand: String(data.brand ?? ''),
+    deliveryType,
+    priceBdt: Number(data.priceBdt ?? 500),
+    regularPriceBdt: Number(data.regularPriceBdt ?? 0),
+    stockStatus,
+    imageUrl: sanitizeServiceImageUrl(String(data.imageUrl ?? '')),
+    isPublished: Boolean(data.isPublished ?? true),
+    createdAt: data.createdAt as StoreProductRecord['createdAt'],
+    updatedAt: data.updatedAt as StoreProductRecord['updatedAt'],
+  };
+}
+
+export async function fetchPublishedStoreProducts(): Promise<
+  StoreProductRecord[]
+> {
+  const path = 'storeProducts';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapStoreProductDoc(d.id, d.data()));
+    list.sort((a, b) => {
+      if (a.productCategory !== b.productCategory) {
+        return a.productCategory.localeCompare(b.productCategory);
+      }
+      return a.priceBdt - b.priceBdt;
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllStoreProductsAdmin(): Promise<
+  StoreProductRecord[]
+> {
+  const path = 'storeProducts';
+  try {
+    const q = query(collection(db, path), limit(80));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapStoreProductDoc(d.id, d.data()));
+    list.sort((a, b) => {
+      if (a.productCategory !== b.productCategory) {
+        return a.productCategory.localeCompare(b.productCategory);
+      }
+      return (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0);
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveStoreProduct(params: {
+  id?: string;
+  productCategory: ProductCategory;
+  title: string;
+  subtitle: string;
+  brand: string;
+  deliveryType: ProductDeliveryType;
+  priceBdt: number;
+  regularPriceBdt: number;
+  stockStatus: ProductStockStatus;
+  imageUrl?: string;
+  isPublished: boolean;
+}): Promise<string> {
+  const productId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `prod-${params.productCategory === 'hardware_tool' ? 'hw' : 'sw'}-${Date.now().toString(36)}`;
+  const path = `storeProducts/${productId}`;
+
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.productTitle.max);
+  const subtitle = params.subtitle
+    .trim()
+    .slice(0, SCHEMA_LIMITS.productSubtitle.max);
+  const brand = params.brand.trim().slice(0, SCHEMA_LIMITS.productBrand.max);
+  const rawImg = (params.imageUrl ?? '').trim();
+  const imageUrl = sanitizeServiceImageUrl(rawImg);
+  if (rawImg && !imageUrl) {
+    throw new Error(
+      'Product image must be a valid https:// URL or uploaded JPG/PNG/WebP image under 150KB.'
+    );
+  }
+
+  const priceBdt = Math.max(
+    SCHEMA_LIMITS.productPriceBdt.min,
+    Math.min(
+      SCHEMA_LIMITS.productPriceBdt.max,
+      Math.round(Number(params.priceBdt) || 100)
+    )
+  );
+  const regularPriceBdt = Math.max(
+    SCHEMA_LIMITS.productRegularPriceBdt.min,
+    Math.min(
+      SCHEMA_LIMITS.productRegularPriceBdt.max,
+      Math.round(Number(params.regularPriceBdt) || 0)
+    )
+  );
+
+  if (title.length < SCHEMA_LIMITS.productTitle.min) {
+    throw new Error('Product title must be at least 3 characters.');
+  }
+  if (subtitle.length < SCHEMA_LIMITS.productSubtitle.min) {
+    throw new Error('Product description must be at least 3 characters.');
+  }
+  if (brand.length < SCHEMA_LIMITS.productBrand.min) {
+    throw new Error('Brand or Software name is required.');
+  }
+
+  try {
+    const existingSnap = await getDoc(doc(db, 'storeProducts', productId));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'storeProducts', productId), {
+        productCategory: params.productCategory,
+        title,
+        subtitle,
+        brand,
+        deliveryType: params.deliveryType,
+        priceBdt,
+        regularPriceBdt,
+        stockStatus: params.stockStatus,
+        imageUrl,
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'storeProducts', productId), {
+        productCategory: params.productCategory,
+        title,
+        subtitle,
+        brand,
+        deliveryType: params.deliveryType,
+        priceBdt,
+        regularPriceBdt,
+        stockStatus: params.stockStatus,
+        imageUrl,
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return productId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStoreProduct(productId: string): Promise<void> {
+  const path = `storeProducts/${productId}`;
+  try {
+    await deleteDoc(doc(db, 'storeProducts', productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function seedStarterStoreProductsAdmin(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const item of STARTER_STORE_PRODUCTS) {
+      batch.set(doc(db, 'storeProducts', item.id), {
+        productCategory: item.productCategory,
+        title: item.title,
+        subtitle: item.subtitle,
+        brand: item.brand,
+        deliveryType: item.deliveryType,
+        priceBdt: item.priceBdt,
+        regularPriceBdt: item.regularPriceBdt,
+        stockStatus: item.stockStatus,
+        imageUrl: '',
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'storeProducts (starter catalog)'
+    );
+  }
+}
+
 async function clearTopCollectionChunks(collectionName: string): Promise<number> {
   let deleted = 0;
   try {
@@ -2156,6 +2452,7 @@ export async function clearAdminDatabaseSections(options: {
   wallets?: boolean;
   courses?: boolean;
   remoteServices?: boolean;
+  storeProducts?: boolean;
   refundRequests?: boolean;
   trainingApplications?: boolean;
 }): Promise<{
@@ -2164,6 +2461,7 @@ export async function clearAdminDatabaseSections(options: {
   walletsDeleted: number;
   coursesDeleted: number;
   remoteServicesDeleted: number;
+  storeProductsDeleted: number;
   refundRequestsDeleted: number;
   trainingApplicationsDeleted: number;
 }> {
@@ -2172,6 +2470,7 @@ export async function clearAdminDatabaseSections(options: {
   let walletsDeleted = 0;
   let coursesDeleted = 0;
   let remoteServicesDeleted = 0;
+  let storeProductsDeleted = 0;
   let refundRequestsDeleted = 0;
   let trainingApplicationsDeleted = 0;
 
@@ -2209,6 +2508,9 @@ export async function clearAdminDatabaseSections(options: {
   if (options.remoteServices) {
     remoteServicesDeleted = await clearTopCollectionChunks('remoteServices');
   }
+  if (options.storeProducts) {
+    storeProductsDeleted = await clearTopCollectionChunks('storeProducts');
+  }
   if (options.refundRequests) {
     refundRequestsDeleted = await clearTopCollectionChunks('refundRequests');
   }
@@ -2224,6 +2526,7 @@ export async function clearAdminDatabaseSections(options: {
     walletsDeleted,
     coursesDeleted,
     remoteServicesDeleted,
+    storeProductsDeleted,
     refundRequestsDeleted,
     trainingApplicationsDeleted,
   };

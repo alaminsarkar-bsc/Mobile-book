@@ -191,7 +191,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
     const parsedVideo = parseEmbedVideoUrl(activeUrl);
 
     return (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-10">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <button
             type="button"
@@ -491,7 +491,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
 
   // ==================== COURSES CATALOG VIEW ====================
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14">
+    <section className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 lg:py-12">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-8 border-b border-slate-200">
         <div className="max-w-2xl">
           <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
@@ -566,7 +566,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mt-8">
           {visibleCourses.map((course) => {
             const enrolled = isAdmin || enrolledCourseIds.has(course.id);
             const discount =
