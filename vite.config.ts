@@ -5,6 +5,68 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const pwaManifest = {
+  id: './',
+  name: 'Al Amin Hardware Academy',
+  short_name: 'Al Amin App',
+  description:
+    'Mobile Repair Hardware & Software Store, Software Licenses, Online Courses & Remote Servicing by MD Al Amin Sarkar.',
+  theme_color: '#0B1F4D',
+  background_color: '#F8FAFC',
+  display: 'standalone' as const,
+  display_override: ['standalone', 'minimal-ui'] as ('standalone' | 'minimal-ui')[],
+  orientation: 'portrait' as const,
+  scope: './',
+  start_url: './',
+  categories: ['education', 'shopping', 'utilities'],
+  icons: [
+    {
+      src: './pwa-192x192.png',
+      sizes: '192x192',
+      type: 'image/png',
+      purpose: 'any',
+    },
+    {
+      src: './pwa-512x512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'any',
+    },
+    {
+      src: './pwa-maskable-512x512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
+  ],
+  shortcuts: [
+    {
+      name: 'Software & Tools Shop',
+      short_name: 'Shop',
+      url: './?view=shop',
+      icons: [{ src: './pwa-192x192.png', sizes: '192x192' }],
+    },
+    {
+      name: 'Live Training',
+      short_name: 'Training',
+      url: './?view=training',
+      icons: [{ src: './pwa-192x192.png', sizes: '192x192' }],
+    },
+    {
+      name: 'Video Courses',
+      short_name: 'Courses',
+      url: './?view=courses',
+      icons: [{ src: './pwa-192x192.png', sizes: '192x192' }],
+    },
+    {
+      name: 'My Orders & Tokens',
+      short_name: 'Orders',
+      url: './?view=orders',
+      icons: [{ src: './pwa-192x192.png', sizes: '192x192' }],
+    },
+  ],
+};
+
 export default defineConfig(() => {
   return {
     base: './',
@@ -20,37 +82,7 @@ export default defineConfig(() => {
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
         ],
-        manifest: {
-          name: 'Al Amin Hardware Academy',
-          short_name: 'Al Amin Academy',
-          description:
-            'Mobile Repair Hardware & Software Store, Software Licenses, Online Courses & Remote Servicing by MD Al Amin Sarkar.',
-          theme_color: '#0B1F4D',
-          background_color: '#F8FAFC',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          scope: './',
-          start_url: './',
-          categories: ['education', 'shopping', 'utilities'],
-          icons: [
-            {
-              src: './pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-            },
-            {
-              src: './pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-            },
-            {
-              src: './pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        manifest: pwaManifest,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
@@ -82,8 +114,21 @@ export default defineConfig(() => {
       }),
       // Copies src/assets and pdfjs-dist cmaps/standard_fonts/wasm into dist/
       // so root-relative and ./ base URLs resolve in dev and GitHub Pages builds.
+      // Also exposes manifest.webmanifest and a pass-through dev-pwa-sw.js in dev.
       {
         name: 'copy-unbundled-src-assets',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html, ctx) {
+            if (ctx.server && !html.includes('rel="manifest"')) {
+              return html.replace(
+                '</head>',
+                '    <link rel="manifest" href="./manifest.webmanifest" />\n  </head>'
+              );
+            }
+            return html;
+          },
+        },
         configureServer(server) {
           const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
           const allowedDirs = new Set(['cmaps', 'standard_fonts', 'wasm']);
@@ -99,6 +144,19 @@ export default defineConfig(() => {
           };
           server.middlewares.use((req, res, next) => {
             const urlPath = (req.url || '').split('?')[0];
+            if (urlPath.endsWith('/manifest.webmanifest')) {
+              res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+              res.end(JSON.stringify(pwaManifest));
+              return;
+            }
+            if (urlPath.endsWith('/dev-pwa-sw.js')) {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(
+                "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',(e)=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',()=>{});"
+              );
+              return;
+            }
             const idx = urlPath.indexOf('/pdfjs/');
             if (idx === -1) {
               next();

@@ -9,9 +9,13 @@ import {
   KeyRound,
   Megaphone,
   MessageCircle,
+  MonitorSmartphone,
   Phone,
+  ReceiptText,
   ShieldCheck,
   ShoppingBag,
+  Video,
+  Wallet,
   Wrench,
   X,
 } from 'lucide-react';
@@ -240,7 +244,7 @@ function AppShell() {
     };
   };
 
-  // Check ?token=, ?refundOrder=, ?cert=, and ?ref= query parameters on initial load
+  // Check ?token=, ?refundOrder=, ?cert=, ?view=, and ?ref= query parameters on initial load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlRef = params.get('ref')?.trim();
@@ -250,6 +254,7 @@ function AppShell() {
     const urlToken = params.get('token')?.trim();
     const urlRefundOrder = params.get('refundOrder')?.trim();
     const urlCert = params.get('cert')?.trim();
+    const urlView = params.get('view')?.trim().toLowerCase();
     if (urlToken) {
       setReaderToken(urlToken);
       setReaderSampleMode(false);
@@ -260,8 +265,28 @@ function AppShell() {
     } else if (urlCert) {
       setInitialCertId(urlCert.toUpperCase());
       setActiveView('certificates');
+    } else if (urlView === 'orders') {
+      setAccountTab('orders');
+      setActiveView('account');
+    } else if (
+      urlView === 'shop' ||
+      urlView === 'training' ||
+      urlView === 'courses' ||
+      urlView === 'remote' ||
+      urlView === 'tools' ||
+      urlView === 'certificates' ||
+      urlView === 'account' ||
+      urlView === 'terms' ||
+      urlView === 'refund'
+    ) {
+      setActiveView(urlView);
     }
   }, []);
+
+  // Scroll to top cleanly like a fresh Android screen whenever activeView changes
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeView]);
 
   // Complete incoming Gmail Email-Link sign-in if present in URL
   useEffect(() => {
@@ -530,6 +555,8 @@ function AppShell() {
         cartCount={cartTotalUnits}
         apkDownloadUrl={settings.apkDownloadUrl}
         brandShortName={siteContent.brandShortName}
+        supportPhone={settings.whatsappNumber}
+        onOpenSample={() => handleOpenSample(1)}
         onOpenCart={() => setCartOpen(true)}
         onSignOut={handleSignOut}
       />
@@ -718,9 +745,122 @@ function AppShell() {
         </div>
       )}
 
-      <main className="flex-1">
+      <main
+        key={activeView}
+        className={`flex-1 ${
+          activeView !== 'reader' ? 'mobile-screen-enter pb-20 md:pb-0' : ''
+        }`}
+      >
         {activeView === 'storefront' && (
           <>
+            {/* Mobile-Only Android App Dashboard & Quick Service Launcher */}
+            <section className="md:hidden bg-gradient-to-b from-[#0B1F4D] to-[#132F73] text-white px-3 pt-3 pb-5">
+              <div className="bg-white/10 border border-white/15 rounded-2xl p-3.5 backdrop-blur-sm">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-blue-200">
+                      {siteContent.brandShortName || 'Al Amin Academy'} App
+                    </p>
+                    <p className="text-sm font-bold truncate">
+                      {user
+                        ? `স্বাগতম, ${user.displayName?.split(' ')[0] || 'Student'}`
+                        : 'মোবাইল রিপেয়ার ল্যাব ও স্টোর'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountTab('wallet');
+                      setActiveView('account');
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-mono font-bold text-emerald-300 tabular-nums shrink-0 cursor-pointer"
+                  >
+                    {user
+                      ? `৳${(wallet?.balanceBdt ?? 0).toLocaleString()}`
+                      : 'Sign In'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {[
+                    {
+                      label: 'Shop',
+                      icon: ShoppingBag,
+                      color: 'bg-blue-500/25 text-blue-100',
+                      action: () => setActiveView('shop'),
+                    },
+                    {
+                      label: 'Training',
+                      icon: GraduationCap,
+                      color: 'bg-emerald-500/25 text-emerald-100',
+                      action: () => setActiveView('training'),
+                    },
+                    {
+                      label: 'Courses',
+                      icon: Video,
+                      color: 'bg-amber-500/25 text-amber-100',
+                      action: () => setActiveView('courses'),
+                    },
+                    {
+                      label: 'Remote',
+                      icon: MonitorSmartphone,
+                      color: 'bg-sky-500/25 text-sky-100',
+                      action: () => setActiveView('remote'),
+                    },
+                    {
+                      label: 'Tools',
+                      icon: Wrench,
+                      color: 'bg-indigo-500/25 text-indigo-100',
+                      action: () => setActiveView('tools'),
+                    },
+                    {
+                      label: 'Orders',
+                      icon: ReceiptText,
+                      color: 'bg-teal-500/25 text-teal-100',
+                      action: () => {
+                        setAccountTab('orders');
+                        setActiveView('account');
+                      },
+                    },
+                    {
+                      label: 'Wallet',
+                      icon: Wallet,
+                      color: 'bg-emerald-500/25 text-emerald-100',
+                      action: () => {
+                        setAccountTab('wallet');
+                        setActiveView('account');
+                      },
+                    },
+                    {
+                      label: 'Certify',
+                      icon: Award,
+                      color: 'bg-amber-500/25 text-amber-100',
+                      action: () => setActiveView('certificates'),
+                    },
+                  ].map((tile) => {
+                    const Icon = tile.icon;
+                    return (
+                      <button
+                        key={tile.label}
+                        type="button"
+                        onClick={tile.action}
+                        className="flex flex-col items-center justify-center gap-1.5 py-2 px-1 rounded-xl bg-white/10 active:bg-white/20 transition-colors cursor-pointer"
+                      >
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center ${tile.color}`}
+                        >
+                          <Icon className="w-[18px] h-[18px]" />
+                        </span>
+                        <span className="text-[11px] font-semibold leading-none text-white/95">
+                          {tile.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
             <StorefrontHero
               selectedBookId={selectedBookId}
               onSelectBook={setSelectedBookId}
@@ -739,8 +879,8 @@ function AppShell() {
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
             />
 
-            {/* Featured Software Licenses & Hardware Tools Shop Preview */}
-            <section className="bg-white py-12 lg:py-16 border-b border-slate-200">
+            {/* Featured Software Licenses & Hardware Tools Shop Preview (Desktop Only - mobile uses Shop tab) */}
+            <section className="hidden md:block bg-white py-12 lg:py-16 border-b border-slate-200">
               <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 space-y-6">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                   <div>
@@ -961,7 +1101,7 @@ function AppShell() {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                      <div className="hidden md:grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                         <button
                           type="button"
                           onClick={() => setActiveView('shop')}
@@ -1208,7 +1348,7 @@ function AppShell() {
       </main>
 
       {activeView !== 'reader' && (
-        <footer className="bg-[#0B1F4D] text-blue-100 border-t border-blue-900 pb-20 md:pb-0">
+        <footer className="hidden md:block bg-[#0B1F4D] text-blue-100 border-t border-blue-900">
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
               <p className="font-semibold text-white text-sm">

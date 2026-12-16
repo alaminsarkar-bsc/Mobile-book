@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-interface BeforeInstallPromptEvent extends Event {
+export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: string[];
   readonly userChoice: Promise<{
     outcome: 'accepted' | 'dismissed';
@@ -9,11 +9,22 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
 }
 
+declare global {
+  interface Window {
+    __deferredPWAInstallPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+    useState<BeforeInstallPromptEvent | null>(() =>
+      typeof window !== 'undefined'
+        ? window.__deferredPWAInstallPrompt ?? null
+        : null
+    );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isEmbeddedFrame, setIsEmbeddedFrame] = useState(false);
 
   useEffect(() => {
     const standalone =
@@ -22,18 +33,31 @@ export function usePWAInstall() {
         true;
     setIsInstalled(standalone);
 
+    try {
+      setIsEmbeddedFrame(window.self !== window.top);
+    } catch {
+      setIsEmbeddedFrame(true);
+    }
+
     const ios =
       /iPad|iPhone|iPod/.test(navigator.userAgent) &&
       !(window as unknown as { MSStream?: unknown }).MSStream;
     setIsIOS(ios);
 
+    if (window.__deferredPWAInstallPrompt) {
+      setDeferredPrompt(window.__deferredPWAInstallPrompt);
+    }
+
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+      const evt = e as BeforeInstallPromptEvent;
+      window.__deferredPWAInstallPrompt = evt;
+      setDeferredPrompt(evt);
     };
 
     const handleAppInstalled = () => {
       setIsInstalled(true);
+      window.__deferredPWAInstallPrompt = null;
       setDeferredPrompt(null);
     };
 
@@ -52,10 +76,12 @@ export function usePWAInstall() {
   const promptInstall = async (): Promise<
     'accepted' | 'dismissed' | 'unavailable'
   > => {
-    if (!deferredPrompt) return 'unavailable';
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
+    const activePrompt = deferredPrompt || window.__deferredPWAInstallPrompt;
+    if (!activePrompt) return 'unavailable';
+    await activePrompt.prompt();
+    const { outcome } = await activePrompt.userChoice;
     if (outcome === 'accepted') {
+      window.__deferredPWAInstallPrompt = null;
       setDeferredPrompt(null);
     }
     return outcome;
@@ -65,6 +91,7 @@ export function usePWAInstall() {
     canNativeInstall: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isEmbeddedFrame,
     promptInstall,
   };
 }

@@ -253,7 +253,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           type="button"
           onClick={() => onToggleOpen(true)}
           aria-label="Open Live Chat Support"
-          className="fixed bottom-16 right-3 md:bottom-5 md:right-5 z-40 min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md shadow-lg border border-blue-900 transition-colors cursor-pointer"
+          className="fixed bottom-[74px] right-3 md:bottom-5 md:right-5 z-40 min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-full md:rounded-md shadow-lg border border-blue-900 transition-colors cursor-pointer"
         >
           <MessageSquare className="w-4 h-4 shrink-0" />
           <span>Live Chat</span>
@@ -268,7 +268,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
       {isOpen && (
         <aside
           aria-label="Live Support Chat"
-          className="fixed bottom-16 right-3 left-3 sm:left-auto sm:w-96 md:bottom-5 md:right-5 z-50 bg-white border border-slate-300 rounded-lg shadow-2xl flex flex-col max-h-[78vh] overflow-hidden"
+          className="fixed bottom-[74px] right-3 left-3 sm:left-auto sm:w-96 md:bottom-5 md:right-5 z-50 bg-white border border-slate-300 rounded-xl md:rounded-lg shadow-2xl flex flex-col max-h-[75vh] overflow-hidden"
         >
           {/* Header */}
           <div className="bg-[#0B1F4D] text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0">

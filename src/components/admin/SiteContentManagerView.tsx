@@ -426,6 +426,24 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                     placeholder="https://your-host.com/Al-Amin-Academy.apk"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
                   />
+                  <div className="mt-2 bg-slate-50 border border-slate-200 rounded-md p-2.5 text-[11px] text-slate-600 space-y-1">
+                    <p className="font-semibold text-slate-800">
+                      Admin APK Builder Tip (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
+                    </p>
+                    <p>
+                      সাইট Publish করার পর লাইভ HTTPS লিংক{' '}
+                      <a
+                        href="https://www.pwabuilder.com/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-700 underline font-semibold"
+                      >
+                        pwabuilder.com
+                      </a>{' '}
+                      -এ দিয়ে signed <strong>.apk</strong> তৈরি করে সেই ডাউনলোড
+                      লিংক এখানে বসালে উপরের বাটন থেকে সরাসরি .apk ডাউনলোড হবে।
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

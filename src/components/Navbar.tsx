@@ -1,15 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
+  ArrowLeft,
   Award,
   BookOpen,
   ChevronDown,
+  ChevronRight,
   Cpu,
+  FileText,
   GraduationCap,
+  Home,
   KeyRound,
   LogOut,
+  Menu,
+  MessageCircle,
   MonitorSmartphone,
+  Phone,
   ReceiptText,
+  RotateCcw,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
@@ -17,9 +26,11 @@ import {
   Video,
   Wallet,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { AccountTab } from './AccountPanel';
 import { PWAInstallButton } from './PWAInstallButton';
+import { formatSupportContact } from '../types/bookStore';
 
 export type AppView =
   | 'storefront'
@@ -35,6 +46,21 @@ export type AppView =
   | 'terms'
   | 'refund';
 
+const MOBILE_VIEW_TITLES: Record<AppView, string> = {
+  storefront: 'Al Amin Academy',
+  shop: 'Software & Tools',
+  training: 'Live Training',
+  courses: 'Video Courses',
+  remote: 'Remote Service',
+  tools: 'Tools & Drivers',
+  certificates: 'Certificates',
+  account: 'My Account',
+  reader: 'PDF Reader',
+  admin: 'Seller Admin',
+  terms: 'Terms & Privacy',
+  refund: 'Refund Policy',
+};
+
 interface NavbarProps {
   activeView: AppView;
   onNavigate: (view: AppView) => void;
@@ -46,6 +72,8 @@ interface NavbarProps {
   cartCount?: number;
   apkDownloadUrl?: string;
   brandShortName?: string;
+  supportPhone?: string;
+  onOpenSample?: () => void;
   onOpenCart?: () => void;
   onSignOut: () => void;
 }
@@ -61,10 +89,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   cartCount = 0,
   apkDownloadUrl = '',
   brandShortName = 'Al Amin Academy',
+  supportPhone = '',
+  onOpenSample,
   onOpenCart,
   onSignOut,
 }) => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -77,26 +108,173 @@ export const Navbar: React.FC<NavbarProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [activeView]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [drawerOpen]);
+
+  const navigateFromDrawer = (view: AppView) => {
+    setDrawerOpen(false);
+    onNavigate(view);
+  };
+
+  const openAccountFromDrawer = (tab: AccountTab) => {
+    setDrawerOpen(false);
+    onOpenAccount(tab);
+  };
+
+  const contact = formatSupportContact(
+    supportPhone,
+    'আসসালামু আলাইকুম স্যার, Al Amin Hardware Academy অ্যাপ থেকে যোগাযোগ করছি।'
+  );
+
+  const isSubView = activeView !== 'storefront';
+  const mobileScreenTitle =
+    activeView === 'storefront'
+      ? brandShortName || 'Al Amin Academy'
+      : MOBILE_VIEW_TITLES[activeView];
+
   return (
     <>
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200">
-        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 h-14 md:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          {/* Zone 1: Brand Wordmark */}
-          <button
-            type="button"
-            onClick={() => onNavigate('storefront')}
-            className="flex items-center gap-2 text-left shrink-0 cursor-pointer whitespace-nowrap min-w-0"
-          >
-            <span className="w-8 h-8 rounded bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
-              <Cpu className="w-4 h-4" />
-            </span>
-            <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
-              {brandShortName || 'Al Amin Academy'}
-            </span>
-          </button>
+      {/* Android Native Top AppBar (Mobile Only < md) */}
+      <header className="md:hidden sticky top-0 z-40 bg-[#0B1F4D] text-white shadow-sm pt-safe select-none">
+        <div className="h-14 px-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open App Menu Bar"
+              className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <Menu className="w-[18px] h-[18px]" />
+            </button>
+
+            {isSubView && (
+              <button
+                type="button"
+                onClick={() => onNavigate('storefront')}
+                aria-label="Back to Home"
+                className="w-8 h-9 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="w-[18px] h-[18px]" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                isSubView ? onNavigate('storefront') : setDrawerOpen(true)
+              }
+              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+            >
+              {!isSubView && (
+                <span className="w-7 h-7 rounded-md bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                  <Cpu className="w-4 h-4 text-blue-200" />
+                </span>
+              )}
+              <span className="font-bold text-sm tracking-tight truncate block">
+                {mobileScreenTitle}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            {onOpenCart && (
+              <button
+                type="button"
+                onClick={onOpenCart}
+                aria-label="Open Shopping Cart"
+                className="relative w-9 h-9 rounded-full flex items-center justify-center hover:bg-white/10 active:bg-white/20 transition-colors cursor-pointer"
+              >
+                <ShoppingCart className="w-[18px] h-[18px]" />
+                {cartCount > 0 && (
+                  <span className="absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-slate-950 font-mono text-[10px] font-extrabold flex items-center justify-center tabular-nums leading-none">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <PWAInstallButton
+              variant="compact"
+              apkDownloadUrl={apkDownloadUrl}
+              mobileDark
+            />
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('admin')}
+                aria-label="Open Seller Admin Panel"
+                className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  activeView === 'admin'
+                    ? 'bg-white/20 text-white'
+                    : 'hover:bg-white/10 text-blue-100'
+                }`}
+              >
+                <ShieldCheck className="w-[18px] h-[18px]" />
+                {adminActionCount > 0 && (
+                  <span className="absolute top-0.5 right-0 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white font-mono text-[9px] font-bold flex items-center justify-center tabular-nums leading-none">
+                    +{adminActionCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onNavigate('reader')}
+              aria-label="Access PDF Reader"
+              className="ml-1 inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-white text-[#0B1F4D] text-xs font-bold active:bg-blue-50 cursor-pointer shrink-0"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>PDF</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Desktop Sticky Header (Preserved for md+ screens with Top-Left Menu Bar button) */}
+      <header className="hidden md:block sticky top-0 z-40 bg-white border-b border-slate-200">
+        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Zone 1: Top-Left Menu Bar Button + Brand Wordmark */}
+          <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open Navigation Menu Bar"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <Menu className="w-4 h-4 text-[#0B1F4D]" />
+              <span className="hidden xl:inline">Menu</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('storefront')}
+              className="flex items-center gap-2 text-left shrink-0 cursor-pointer whitespace-nowrap min-w-0"
+            >
+              <span className="w-8 h-8 rounded bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
+                <Cpu className="w-4 h-4" />
+              </span>
+              <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
+                {brandShortName || 'Al Amin Academy'}
+              </span>
+            </button>
+          </div>
 
           {/* Zone 2: Concise Single-Line Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center gap-5 xl:gap-7 text-sm font-medium">
+          <nav className="hidden md:flex items-center md:gap-3 lg:gap-5 xl:gap-7 text-xs lg:text-sm font-medium">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
@@ -206,25 +384,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               variant="compact"
               apkDownloadUrl={apkDownloadUrl}
             />
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                aria-label="Open Seller Admin Panel"
-                className={`md:hidden min-h-[38px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  activeView === 'admin'
-                    ? 'border-[#0B1F4D] bg-blue-50 text-[#0B1F4D]'
-                    : 'border-slate-300 text-slate-800 hover:bg-slate-100'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
-                {adminActionCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
-                    +{adminActionCount}
-                  </span>
-                )}
-              </button>
-            )}
             {user ? (
               <div className="relative" ref={menuRef}>
                 <button
@@ -267,7 +426,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <span className="inline-flex items-center gap-2">
                         <Wallet className="w-4 h-4 text-blue-700" />
-                        <span>My Wallet & Deposit</span>
+                        <span>My Wallet &amp; Deposit</span>
                       </span>
                       <span className="font-mono font-bold text-emerald-700 tabular-nums">
                         ৳{(walletBalance ?? 0).toLocaleString()}
@@ -283,7 +442,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <ReceiptText className="w-4 h-4 text-blue-700" />
-                      <span>My Orders & Tokens</span>
+                      <span>My Orders &amp; Tokens</span>
                     </button>
 
                     <button
@@ -362,90 +521,321 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Thumb-Zone Bottom Navigation Bar (hidden inside PDF reader for max viewport) */}
+      {/* Universal Slide-Out Left Menu Bar Drawer (Mobile & Desktop, Portaled to document.body) */}
+      {drawerOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[90] flex select-none">
+            <div
+              className="fixed inset-0 bg-slate-950/60 backdrop-blur-[1px]"
+              onClick={() => setDrawerOpen(false)}
+            />
+            <aside
+              aria-label="App Navigation Menu Bar"
+              className="relative w-[82vw] max-w-[320px] h-full bg-white shadow-2xl flex flex-col z-10 overflow-hidden"
+            >
+              {/* Drawer Header Profile */}
+              <div className="bg-[#0B1F4D] text-white px-4 pt-5 pb-4 pt-safe shrink-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                      <Cpu className="w-5 h-5 text-blue-200" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold truncate">
+                        {user
+                          ? user.displayName || 'Verified Student'
+                          : brandShortName || 'Al Amin Academy'}
+                      </p>
+                      <p className="text-[11px] text-blue-200 truncate">
+                        {user
+                          ? user.email || user.phoneNumber || 'Account Active'
+                          : 'Sign in to sync orders & wallet'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(false)}
+                    aria-label="Close Menu"
+                    className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-white/15 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2 bg-white/10 rounded-lg px-3 py-2 text-xs">
+                  <span className="text-blue-100">Wallet Balance</span>
+                  <span className="font-mono font-bold text-emerald-300 tabular-nums">
+                    ৳{(walletBalance ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {/* Scrollable Drawer Menu Items */}
+              <div className="flex-1 overflow-y-auto py-2 px-2 space-y-4">
+                <div>
+                  <PWAInstallButton
+                    variant="menuItem"
+                    apkDownloadUrl={apkDownloadUrl}
+                  />
+                </div>
+
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Academy &amp; Store
+                  </p>
+                  <div className="space-y-0.5">
+                    {[
+                      {
+                        view: 'storefront' as AppView,
+                        label: 'Home · Repair Books',
+                        icon: Home,
+                      },
+                      {
+                        view: 'shop' as AppView,
+                        label: 'Software & Tools Shop',
+                        icon: ShoppingBag,
+                      },
+                      {
+                        view: 'training' as AppView,
+                        label: 'Live Lab Training',
+                        icon: GraduationCap,
+                      },
+                      {
+                        view: 'courses' as AppView,
+                        label: 'Video Courses',
+                        icon: Video,
+                      },
+                      {
+                        view: 'remote' as AppView,
+                        label: 'Remote Servicing',
+                        icon: MonitorSmartphone,
+                      },
+                      {
+                        view: 'tools' as AppView,
+                        label: 'Tools, Drivers & Pinouts',
+                        icon: Wrench,
+                      },
+                      {
+                        view: 'certificates' as AppView,
+                        label: 'Verify Certificate',
+                        icon: Award,
+                      },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const active = activeView === item.view;
+                      return (
+                        <button
+                          key={item.view}
+                          type="button"
+                          onClick={() => navigateFromDrawer(item.view)}
+                          className={`w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between gap-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-blue-50 text-[#0B1F4D]'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            <Icon
+                              className={`w-4 h-4 ${
+                                active ? 'text-[#0B1F4D]' : 'text-slate-500'
+                              }`}
+                            />
+                            <span>{item.label}</span>
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Reader &amp; Account
+                  </p>
+                  <div className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() => navigateFromDrawer('reader')}
+                      className="w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <KeyRound className="w-4 h-4 text-blue-700" />
+                        <span>Access PDF with Token</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+
+                    {onOpenSample && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerOpen(false);
+                          onOpenSample();
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <BookOpen className="w-4 h-4 text-emerald-600" />
+                          <span>Read Free Book Sample</span>
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => openAccountFromDrawer('wallet')}
+                      className="w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <Wallet className="w-4 h-4 text-emerald-700" />
+                        <span>My Wallet &amp; Deposit</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openAccountFromDrawer('orders')}
+                      className="w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3">
+                        <ReceiptText className="w-4 h-4 text-blue-700" />
+                        <span>My Orders &amp; Licenses</span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </button>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => navigateFromDrawer('admin')}
+                        className="w-full min-h-[44px] px-3 rounded-lg flex items-center justify-between text-xs font-bold text-[#0B1F4D] bg-blue-50/70 hover:bg-blue-100 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
+                          <span>Seller Admin Panel</span>
+                        </span>
+                        {adminActionCount > 0 && (
+                          <span className="font-mono text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums">
+                            +{adminActionCount}
+                          </span>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
+                    Support &amp; Legal
+                  </p>
+                  <div className="px-3 py-1.5 grid grid-cols-2 gap-2">
+                    <a
+                      href={contact.telHref}
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0B1F4D] text-white text-xs font-semibold rounded-lg"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>Call Us</span>
+                    </a>
+                    <a
+                      href={contact.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                  <div className="space-y-0.5 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => navigateFromDrawer('refund')}
+                      className="w-full min-h-[40px] px-3 rounded-lg flex items-center gap-3 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4 text-slate-400" />
+                      <span>Refund Policy</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateFromDrawer('terms')}
+                      className="w-full min-h-[40px] px-3 rounded-lg flex items-center gap-3 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4 text-slate-400" />
+                      <span>Terms &amp; Conditions</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {user && (
+                <div className="p-3 border-t border-slate-200 pb-safe shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      onSignOut();
+                    }}
+                    className="w-full min-h-[42px] rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              )}
+            </aside>
+          </div>,
+          document.body
+        )}
+
+      {/* Material Android 5-Tab Bottom Navigation Bar (hidden inside PDF reader) */}
       {activeView !== 'reader' && (
         <nav
           aria-label="Mobile Navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-safe select-none"
         >
-          <div className="grid h-14 items-center grid-cols-6">
-            <button
-              type="button"
-              onClick={() => onNavigate('storefront')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'storefront'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>Book</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('shop')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'shop'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Shop</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('training')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'training'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <GraduationCap className="w-4 h-4" />
-              <span>Train</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('courses')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'courses'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <Video className="w-4 h-4" />
-              <span>Course</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('remote')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'remote'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <MonitorSmartphone className="w-4 h-4" />
-              <span>Remote</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onOpenAccount('wallet')}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-                activeView === 'account'
-                  ? 'text-[#0B1F4D] font-bold'
-                  : 'text-slate-500'
-              }`}
-            >
-              <UserCircle2 className="w-4 h-4" />
-              <span>Account</span>
-            </button>
+          <div className="grid h-16 items-stretch grid-cols-5">
+            {(
+              [
+                { id: 'storefront', label: 'Home', icon: Home },
+                { id: 'shop', label: 'Shop', icon: ShoppingBag },
+                { id: 'training', label: 'Training', icon: GraduationCap },
+                { id: 'courses', label: 'Courses', icon: Video },
+                { id: 'account', label: 'Account', icon: UserCircle2 },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() =>
+                    tab.id === 'account'
+                      ? onOpenAccount('wallet')
+                      : onNavigate(tab.id)
+                  }
+                  className={`relative h-full flex flex-col items-center justify-center gap-1 text-[11px] transition-colors cursor-pointer ${
+                    isActive
+                      ? 'text-[#0B1F4D] font-bold'
+                      : 'text-slate-500 font-medium active:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className={`px-3.5 py-0.5 rounded-full transition-colors ${
+                      isActive ? 'bg-blue-100 text-[#0B1F4D]' : 'bg-transparent'
+                    }`}
+                  >
+                    <Icon className="w-[18px] h-[18px]" />
+                  </span>
+                  <span className="leading-none">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </nav>
       )}
