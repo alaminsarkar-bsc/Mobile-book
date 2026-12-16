@@ -4863,7 +4863,9 @@ export function subscribeToSiteContent(
       emitMerged();
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, 'siteContent/core');
+      console.warn('siteContent/core read fallback:', error);
+      coreState = {};
+      emitMerged();
     }
   );
 
@@ -4897,7 +4899,9 @@ export function subscribeToSiteContent(
       emitMerged();
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, 'siteContent/showcase');
+      console.warn('siteContent/showcase read fallback:', error);
+      showcaseState = {};
+      emitMerged();
     }
   );
 
