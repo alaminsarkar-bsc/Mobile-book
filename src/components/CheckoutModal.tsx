@@ -5,15 +5,24 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
+  Gift,
   Loader2,
   LogIn,
+  Tag,
   Wallet,
   X,
 } from 'lucide-react';
-import { createOrder, payOrderWithWallet } from '../services/storeService';
+import {
+  computeCouponDiscount,
+  createOrder,
+  getStoredReferrerUid,
+  payOrderWithWallet,
+  validateCouponCode,
+} from '../services/storeService';
 import {
   SCHEMA_LIMITS,
   type CheckoutItem,
+  type CouponRecord,
   type PaymentMethod,
   type StoreSettings,
   type WalletRecord,
@@ -63,7 +72,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       ? Math.max(1, Math.min(SCHEMA_LIMITS.orderQuantity.max, item.quantity ?? 1))
       : 1
   );
-  const totalAmount = isProduct ? item.priceBdt * quantity : item.priceBdt;
+  const baseAmount = isProduct ? item.priceBdt * quantity : item.priceBdt;
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponRecord | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
+
+  const discountBdt =
+    appliedCoupon && baseAmount >= appliedCoupon.minOrderBdt
+      ? computeCouponDiscount(baseAmount, appliedCoupon)
+      : 0;
+  const totalAmount = Math.max(1, baseAmount - discountBdt);
 
   const walletBalance = wallet?.balanceBdt ?? 0;
   const hasEnoughBalance = walletBalance >= totalAmount;
@@ -88,6 +108,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [paidViaWallet, setPaidViaWallet] = useState(false);
 
   const isWalletMethod = paymentMethod === 'wallet';
+  const referredByUid = getStoredReferrerUid(user?.uid);
 
   useEffect(() => {
     if (user?.displayName && !buyerName) {
@@ -107,8 +128,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
       setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
       setErrorMsg('');
+    } else {
+      setCouponInput('');
+      setAppliedCoupon(null);
+      setCouponError('');
     }
-  }, [isOpen, walletBalance, item.priceBdt, item.quantity, isProduct]);
+  }, [isOpen, walletBalance, item.priceBdt, item.quantity, item.itemId, isProduct]);
 
   if (!isOpen) return null;
 
@@ -153,6 +178,40 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const isVerifiedBuyer = Boolean(user && user.emailVerified && user.email);
 
+  const handleApplyCoupon = async () => {
+    setCouponError('');
+    if (!isVerifiedBuyer) {
+      setCouponError('কুপন ব্যবহার করতে আগে ভেরিফাইড Gmail দিয়ে সাইন ইন করুন।');
+      return;
+    }
+    if (!couponInput.trim()) {
+      setCouponError('Please enter a promo coupon code.');
+      return;
+    }
+    setCheckingCoupon(true);
+    try {
+      const res = await validateCouponCode({
+        rawCode: couponInput,
+        category: item.category,
+        basePriceBdt: baseAmount,
+      });
+      if (!res.valid || !res.coupon) {
+        setAppliedCoupon(null);
+        setCouponError(res.reason || 'Coupon code is not valid.');
+      } else {
+        setAppliedCoupon(res.coupon);
+        setCouponInput(res.coupon.code);
+      }
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(
+        err instanceof Error ? err.message : 'Unable to verify coupon.'
+      );
+    } finally {
+      setCheckingCoupon(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isVerifiedBuyer || !user) {
@@ -165,6 +224,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       : isProduct
       ? productDeliveryInfo.trim().slice(0, SCHEMA_LIMITS.deviceInfo.max)
       : '';
+
+    const activeCouponCode =
+      appliedCoupon && discountBdt > 0 ? appliedCoupon.code : undefined;
 
     setErrorMsg('');
     setSubmitting(true);
@@ -181,6 +243,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           ...(isProduct ? { quantity } : {}),
           deviceInfo: composedDeviceInfo,
           amountBdt: totalAmount,
+          ...(activeCouponCode ? { couponCode: activeCouponCode, discountBdt } : {}),
+          ...(referredByUid ? { referredByUid } : {}),
         });
         setPaidViaWallet(true);
         setIssuedTokenCode(res.accessTokenCode);
@@ -200,6 +264,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           senderNumber,
           transactionId,
           amountBdt: totalAmount,
+          ...(activeCouponCode ? { couponCode: activeCouponCode, discountBdt } : {}),
+          ...(referredByUid ? { referredByUid } : {}),
         });
         setPaidViaWallet(false);
         setIssuedTokenCode('');
@@ -248,6 +314,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {item.title}
                 {isProduct && quantity > 1 ? ` × ${quantity}` : ''} · ৳
                 {totalAmount.toLocaleString()}
+                {discountBdt > 0 && ` (Saved ৳${discountBdt})`}
               </p>
             </div>
           </div>
@@ -382,6 +449,77 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </span>
               </div>
             )}
+
+            {referredByUid && (
+              <div className="bg-blue-50 border border-blue-200 rounded-md px-3.5 py-2.5 text-xs text-blue-900 flex items-center gap-2">
+                <Gift className="w-4 h-4 text-blue-700 shrink-0" />
+                <span>
+                  Friend Referral Active — অর্ডার অনুমোদিত হলে আপনার ইনভাইটকারী বন্ধু{' '}
+                  <strong>৳{(settings.referralBonusBdt ?? 50).toLocaleString()}</strong> ওয়ালেট বোনাস পাবেন।
+                </span>
+              </div>
+            )}
+
+            {/* Promo / Coupon Code Box */}
+            <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-mono uppercase text-slate-700 font-semibold">
+                  <Tag className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                  <span>Promo / Discount Coupon</span>
+                </label>
+                {discountBdt > 0 && (
+                  <span className="text-xs font-mono font-bold text-emerald-700">
+                    -৳{discountBdt.toLocaleString()} Applied!
+                  </span>
+                )}
+              </div>
+
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-mono font-bold text-emerald-900">
+                      {appliedCoupon.code}
+                    </span>
+                    <span className="text-emerald-800 ml-2">
+                      (৳{baseAmount.toLocaleString()} → ৳{totalAmount.toLocaleString()})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponInput('');
+                      setCouponError('');
+                    }}
+                    className="text-rose-700 font-semibold hover:underline cursor-pointer shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="Enter coupon code (e.g. SAVE50)"
+                    className="flex-1 min-w-0 px-3 py-2 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                  <button
+                    type="button"
+                    disabled={checkingCoupon}
+                    onClick={() => void handleApplyCoupon()}
+                    className="px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                  >
+                    {checkingCoupon ? 'Checking...' : 'Apply'}
+                  </button>
+                </div>
+              )}
+
+              {couponError && (
+                <p className="text-[11px] text-rose-700 font-medium">{couponError}</p>
+              )}
+            </div>
 
             {/* Step 2: Payment Channel Selector */}
             <div>

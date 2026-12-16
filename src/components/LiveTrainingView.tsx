@@ -14,6 +14,7 @@ import {
   IdCard,
   Loader2,
   MapPin,
+  MessageCircle,
   MessageSquare,
   Microscope,
   Phone,
@@ -30,10 +31,13 @@ import {
   submitTrainingApplicationWithWallet,
 } from '../services/storeService';
 import {
+  DEFAULT_SITE_CONTENT,
+  formatSupportContact,
   SCHEMA_LIMITS,
   TRAINING_SEAT_BOOKING_FEE_BDT,
   TRAINING_TOTAL_FEE_BDT,
   type PaymentMethod,
+  type SiteContent,
   type StoreSettings,
   type TrainingApplicationRecord,
   type TrainingExperienceLevel,
@@ -45,6 +49,7 @@ interface LiveTrainingViewProps {
   user: User | null;
   isAdmin: boolean;
   settings: StoreSettings;
+  siteContent?: SiteContent;
   wallet: WalletRecord | null;
   myApplications: TrainingApplicationRecord[];
   onSignIn: () => void;
@@ -125,6 +130,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   user,
   isAdmin,
   settings,
+  siteContent = DEFAULT_SITE_CONTENT,
   wallet,
   myApplications,
   onSignIn,
@@ -133,6 +139,10 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   onOpenChat,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [siteContent.trainingBannerUrl]);
 
   const walletBalance = wallet?.balanceBdt ?? 0;
   const hasEnoughBalance = walletBalance >= TRAINING_SEAT_BOOKING_FEE_BDT;
@@ -325,7 +335,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     ctx.fillStyle = '#475569';
     ctx.font = '14px monospace';
     ctx.fillText(
-      `Support WhatsApp: ${settings.whatsappNumber || 'Contact Admin'} · Single-Student Non-Transferable Pass`,
+      `Call & WhatsApp: ${formatSupportContact(settings.whatsappNumber).displayNumber} · Single-Student Non-Transferable Pass`,
       68,
       584
     );
@@ -403,35 +413,13 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
           <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6">
             <div>
               <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold mb-2">
-                Senior Trainer · 15+ Years Experience · Max 6 Seats / Batch
+                {siteContent.trainingEyebrow}
               </p>
               <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 leading-[1.3] mb-4">
-                সম্পূর্ণ থিওরি ও কাস্টমারের লাইভ ফোনে সরাসরি হার্ডওয়্যার প্রশিক্ষণ
+                {siteContent.trainingHeading}
               </h1>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-5">
-                বেসিক থেকে অ্যাডভান্সড পূর্ণাঙ্গ থিওরি ক্লাসের পাশাপাশি দোকানে
-                বসে কাস্টমারের আসল নষ্ট ফোন দিয়ে হাতে-কলমে প্র্যাকটিক্যাল!
-                বর্তমানে{' '}
-                <strong className="text-slate-900">
-                  দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে সিনিয়র ট্রেইনার (Senior
-                  Trainer) হিসেবে কর্মরত
-                </strong>{' '}
-                এবং{' '}
-                <strong className="text-slate-900">
-                  ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন
-                </strong>{' '}
-                MD Al Amin Sarkar-এর তত্ত্বাবধানে ১ মাসে সম্পূর্ণ কাজ শিখুন।
-                প্রতি ব্যাচে আসন সংখ্যা মাত্র{' '}
-                <strong className="text-slate-900">৬ জন</strong>। ১ মাসের
-                পূর্ণাঙ্গ কোর্স ফি{' '}
-                <strong className="text-slate-900">
-                  ৳{TRAINING_TOTAL_FEE_BDT.toLocaleString()}
-                </strong>{' '}
-                (৩০৮ পৃষ্ঠার PDF বই ও লাইফটাইম সাপোর্ট ফ্রি)—আবেদন করে সিট
-                লক করতে মাত্র <strong className="text-slate-900">৳২,০০০</strong>{' '}
-                বুকিং ফি জমা দিতে হবে এবং বাকি{' '}
-                <strong className="text-slate-900">৳১৮,০০০</strong> ক্লাস শুরু
-                হওয়ার পর দোকানে পরিশোধ করবেন।
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-5 whitespace-pre-line">
+                {siteContent.trainingSubtitle}
               </p>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700 font-medium">
@@ -487,8 +475,8 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
           <div className="lg:col-span-5 bg-slate-900 relative min-h-[240px] lg:min-h-full">
             {!imgFailed ? (
               <img
-                src={workbenchImg}
-                alt="MD Al Amin Sarkar 1-month live mobile hardware repair training workbench with microscope and DC power supply"
+                src={siteContent.trainingBannerUrl || workbenchImg}
+                alt="Live mobile hardware repair training workbench with microscope and DC power supply"
                 onError={() => setImgFailed(true)}
                 className="w-full h-full object-cover"
               />
@@ -496,7 +484,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
               <div className="w-full h-full min-h-[260px] bg-gradient-to-br from-[#0B1F4D] to-slate-900 flex flex-col items-center justify-center p-8 text-center text-white">
                 <Microscope className="w-12 h-12 text-blue-300 mb-3" />
                 <p className="text-sm font-bold">
-                  Al Amin Hardware Academy · Live Shop Desk
+                  {siteContent.brandFullName} · Live Shop Desk
                 </p>
                 <p className="text-xs text-blue-200 mt-1">
                   Trinocular Microscope · DC Power Supply · Real Customer Phones
@@ -508,7 +496,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 Senior Trainer · Live Shop Workbench
               </p>
               <p className="text-sm font-semibold mt-0.5">
-                MD Al Amin Sarkar · Diploma Engineer & Senior Trainer
+                {siteContent.trainingImageCaption}
               </p>
             </div>
           </div>
@@ -1095,22 +1083,46 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
               </div>
               <div className="flex items-start gap-2.5">
                 <Phone className="w-4 h-4 text-blue-300 mt-0.5 shrink-0" />
-                <span>
-                  <strong className="text-white">WhatsApp / কল:</strong>{' '}
-                  <span className="font-mono text-white font-semibold">
-                    {settings.whatsappNumber || 'Admin Support'}
-                  </span>
-                </span>
+                <div className="space-y-1.5">
+                  <div>
+                    <strong className="text-white">কল ও WhatsApp সাপোর্ট:</strong>{' '}
+                    <span className="font-mono text-white font-semibold">
+                      {formatSupportContact(settings.whatsappNumber).displayNumber}
+                    </span>
+                  </div>
+                  {(() => {
+                    const contact = formatSupportContact(
+                      settings.whatsappNumber,
+                      'আসসালামু আলাইকুম স্যার, ১ মাসের লাইভ প্র্যাকটিক্যাল ট্রেনিং (সিট বুকিং ৳২,০০০) সম্পর্কে জানতে চাই।'
+                    );
+                    return (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={contact.telHref}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/15 hover:bg-white/25 text-white text-xs font-mono font-semibold rounded"
+                        >
+                          <Phone className="w-3 h-3 text-blue-200" />
+                          <span>Call {contact.displayNumber}</span>
+                        </a>
+                        <a
+                          href={contact.whatsappHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-semibold rounded"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>WhatsApp</span>
+                        </a>
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
               <div className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-blue-300 mt-0.5 shrink-0" />
                 <span>
                   <strong className="text-white">লোকেশন ও Seat Admit ID:</strong>{' '}
-                  পেমেন্ট যাচাই হওয়ার পর আপনার একাউন্টে{' '}
-                  <strong className="text-white">
-                    Seat Confirmation ID (SEAT-XXXX-XXXX)
-                  </strong>{' '}
-                  চালু হবে এবং Admit Pass ডাউনলোড করতে পারবেন।
+                  {siteContent.trainingShopAddressNote}
                 </span>
               </div>
             </div>

@@ -25,19 +25,30 @@ import {
 import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
+  DEFAULT_SITE_CONTENT,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
+  formatSupportContact,
   SCHEMA_LIMITS,
+  SITE_CONTENT_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
   STARTER_COURSE_TEMPLATES,
   STARTER_REMOTE_SERVICES,
   STARTER_STORE_PRODUCTS,
+  STARTER_TECH_RESOURCES,
   TRAINING_SEAT_BOOKING_FEE_BDT,
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
+  type AnnouncementTone,
   type BookId,
+  type CertificateProgramType,
+  type CertificateRecord,
+  type CertificateStatus,
   type ChatSenderRole,
+  type CouponDiscountType,
+  type CouponRecord,
+  type CouponScope,
   type CourseLessonRecord,
   type CourseRecord,
   type DeviceChangeRequestRecord,
@@ -50,17 +61,23 @@ import {
   type PaymentMethod,
   type ProductCategory,
   type ProductDeliveryType,
+  type ProductLicenseRecord,
+  type ProductLicenseStatus,
   type ProductStockStatus,
   type RefundRequestRecord,
   type RefundStatus,
   type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
+  type SiteContent,
   type StoreProductRecord,
   type StoreSettingId,
   type StoreSettings,
   type SupportMessageRecord,
   type SupportThreadRecord,
+  type TechResourceAccessLevel,
+  type TechResourceCategory,
+  type TechResourceRecord,
   type TokenStatus,
   type TrainingApplicationRecord,
   type TrainingExperienceLevel,
@@ -90,6 +107,56 @@ export function generateSeatConfirmationId(): string {
     (byte) => TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]
   );
   return `SEAT-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}`;
+}
+
+export function generateCertificateId(): string {
+  const randomBytes = new Uint8Array(8);
+  crypto.getRandomValues(randomBytes);
+  const chars = Array.from(
+    randomBytes,
+    (byte) => TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]
+  );
+  return `CERT-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}`;
+}
+
+const REFERRER_STORAGE_KEY = 'alamin_referrer_uid';
+
+export function saveReferrerUid(uid: string): void {
+  const clean = uid.trim();
+  if (!clean || !SCHEMA_LIMITS.idPattern.test(clean)) return;
+  try {
+    window.localStorage.setItem(REFERRER_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getStoredReferrerUid(currentUserUid?: string): string {
+  try {
+    const raw = (window.localStorage.getItem(REFERRER_STORAGE_KEY) ?? '').trim();
+    if (!raw || !SCHEMA_LIMITS.idPattern.test(raw)) return '';
+    if (currentUserUid && raw === currentUserUid) return '';
+    return raw;
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeCouponCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, SCHEMA_LIMITS.couponCode.max);
+}
+
+export function computeCouponDiscount(
+  basePriceBdt: number,
+  coupon: Pick<CouponRecord, 'discountType' | 'discountValue'>
+): number {
+  const cleanBase = Math.max(1, Math.round(Number(basePriceBdt) || 0));
+  const raw =
+    coupon.discountType === 'fixed'
+      ? Math.round(Number(coupon.discountValue) || 0)
+      : Math.floor((cleanBase * (Number(coupon.discountValue) || 0)) / 100);
+  if (raw <= 0) return 0;
+  return raw >= cleanBase ? cleanBase - 1 : raw;
 }
 
 export function normalizeTokenCode(raw: string): string {
@@ -318,6 +385,13 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
     amountBdt: Number(data.amountBdt ?? 0),
     status: (data.status ?? 'pending') as OrderStatus,
     accessTokenCode: String(data.accessTokenCode ?? ''),
+    deliveredLicense: String(data.deliveredLicense ?? ''),
+    courierName: String(data.courierName ?? ''),
+    trackingNumber: String(data.trackingNumber ?? ''),
+    couponCode: String(data.couponCode ?? ''),
+    discountBdt: Number(data.discountBdt ?? 0),
+    referredByUid: String(data.referredByUid ?? ''),
+    referralCredited: Boolean(data.referralCredited ?? false),
     adminNote: String(data.adminNote ?? ''),
     createdAt: data.createdAt as OrderRecord['createdAt'],
     updatedAt: data.updatedAt as OrderRecord['updatedAt'],
@@ -332,6 +406,8 @@ function mapWalletDoc(id: string, data: Record<string, unknown>): WalletRecord {
     balanceBdt: Number(data.balanceBdt ?? 0),
     totalSpentBdt: Number(data.totalSpentBdt ?? 0),
     demoClaimed: Boolean(data.demoClaimed ?? false),
+    referralCount: Number(data.referralCount ?? 0),
+    referralBonusBdt: Number(data.referralBonusBdt ?? 0),
     createdAt: data.createdAt as WalletRecord['createdAt'],
     updatedAt: data.updatedAt as WalletRecord['updatedAt'],
   };
@@ -480,6 +556,11 @@ function mapStoreSettingsDoc(
     settingId === 'software_book'
       ? DEFAULT_SOFTWARE_BOOK_SETTINGS
       : DEFAULT_STORE_SETTINGS;
+  const rawTone = String(data.announcementTone ?? 'info');
+  const announcementTone: AnnouncementTone =
+    rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
+  const rawApkUrl = String(data.apkDownloadUrl ?? '').trim();
+  const apkDownloadUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
   return {
     bookTitle: String(data.bookTitle ?? fallback.bookTitle),
     bookSubtitle: String(data.bookSubtitle ?? fallback.bookSubtitle),
@@ -489,12 +570,17 @@ function mapStoreSettingsDoc(
     nagadNumber: String(data.nagadNumber ?? ''),
     rocketNumber: String(data.rocketNumber ?? ''),
     bankDetails: String(data.bankDetails ?? ''),
-    whatsappNumber: String(data.whatsappNumber ?? ''),
+    whatsappNumber: formatSupportContact(String(data.whatsappNumber ?? '')).displayNumber,
     paymentInstructions: String(
       data.paymentInstructions ?? fallback.paymentInstructions
     ),
     isAvailable: Boolean(data.isAvailable ?? true),
     comboFreeBookEnabled: Boolean(data.comboFreeBookEnabled ?? false),
+    announcementEnabled: Boolean(data.announcementEnabled ?? false),
+    announcementText: String(data.announcementText ?? ''),
+    announcementTone,
+    apkDownloadUrl,
+    referralBonusBdt: Number(data.referralBonusBdt ?? 50),
     updatedAt: data.updatedAt as StoreSettings['updatedAt'],
   };
 }
@@ -569,6 +655,21 @@ export async function saveStoreSettings(
     );
   }
 
+  const rawApk = (settings.apkDownloadUrl ?? '').trim().slice(0, SCHEMA_LIMITS.apkDownloadUrl.max);
+  if (rawApk && !rawApk.startsWith('https://')) {
+    throw new Error('Android APK download URL must start with https://');
+  }
+  const rawRefBonus = Number(settings.referralBonusBdt ?? 50);
+  const referralBonusBdt = Number.isFinite(rawRefBonus)
+    ? Math.max(
+        SCHEMA_LIMITS.referralBonusBdt.min,
+        Math.min(SCHEMA_LIMITS.referralBonusBdt.max, Math.round(rawRefBonus))
+      )
+    : 50;
+  const rawTone = settings.announcementTone ?? 'info';
+  const announcementTone: AnnouncementTone =
+    rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
+
   const cleanSettings: Omit<StoreSettings, 'updatedAt'> = {
     bookTitle: settings.bookTitle.trim().slice(0, SCHEMA_LIMITS.bookTitle.max),
     bookSubtitle: settings.bookSubtitle
@@ -596,6 +697,17 @@ export async function saveStoreSettings(
       .slice(0, SCHEMA_LIMITS.paymentInstructions.max),
     isAvailable: Boolean(settings.isAvailable),
     comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
+    ...(settingId === 'main'
+      ? {
+          announcementEnabled: Boolean(settings.announcementEnabled ?? false),
+          announcementText: (settings.announcementText ?? '')
+            .trim()
+            .slice(0, SCHEMA_LIMITS.announcementText.max),
+          announcementTone,
+          apkDownloadUrl: rawApk,
+          referralBonusBdt,
+        }
+      : {}),
   };
 
   if (cleanSettings.bookTitle.length < SCHEMA_LIMITS.bookTitle.min) {
@@ -794,6 +906,9 @@ export interface PayWithWalletInput {
   quantity?: number;
   deviceInfo?: string;
   amountBdt: number;
+  couponCode?: string;
+  discountBdt?: number;
+  referredByUid?: string;
 }
 
 export async function payOrderWithWallet(
@@ -823,6 +938,17 @@ export async function payOrderWithWallet(
       )
     : 1;
   const amountBdt = Math.round(Number(input.amountBdt) || 0);
+  const cleanCouponCode = normalizeCouponCode(input.couponCode ?? '');
+  const cleanDiscountBdt = cleanCouponCode
+    ? Math.max(0, Math.round(Number(input.discountBdt) || 0))
+    : 0;
+  const rawReferrer = (input.referredByUid ?? getStoredReferrerUid(input.buyerUid)).trim();
+  const cleanReferrer =
+    rawReferrer &&
+    SCHEMA_LIMITS.idPattern.test(rawReferrer) &&
+    rawReferrer !== input.buyerUid
+      ? rawReferrer
+      : '';
 
   if (buyerName.length < SCHEMA_LIMITS.buyerName.min) {
     throw new Error('Please enter your full name (at least 2 characters).');
@@ -877,6 +1003,13 @@ export async function payOrderWithWallet(
 
     const batch = writeBatch(db);
 
+    if (cleanCouponCode) {
+      batch.update(doc(db, 'coupons', cleanCouponCode), {
+        usedCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     // 1. Deduct balance atomically
     batch.update(walletRef, {
       balanceBdt: nextBalance,
@@ -899,6 +1032,8 @@ export async function payOrderWithWallet(
       senderNumber: 'Wallet Balance',
       transactionId: txRef,
       amountBdt,
+      ...(cleanCouponCode ? { couponCode: cleanCouponCode, discountBdt: cleanDiscountBdt } : {}),
+      ...(cleanReferrer ? { referredByUid: cleanReferrer, referralCredited: false } : {}),
       status: requiresToken ? 'approved' : 'pending',
       accessTokenCode: tokenCode,
       adminNote: isRemote
@@ -986,6 +1121,9 @@ export interface CreateOrderInput {
   senderNumber: string;
   transactionId: string;
   amountBdt: number;
+  couponCode?: string;
+  discountBdt?: number;
+  referredByUid?: string;
 }
 
 export async function createOrder(input: CreateOrderInput): Promise<string> {
@@ -1021,6 +1159,23 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
         )
       )
     : 1;
+  const cleanCouponCode =
+    input.orderCategory !== 'wallet'
+      ? normalizeCouponCode(input.couponCode ?? '')
+      : '';
+  const cleanDiscountBdt = cleanCouponCode
+    ? Math.max(0, Math.round(Number(input.discountBdt) || 0))
+    : 0;
+  const rawReferrer =
+    input.orderCategory !== 'wallet'
+      ? (input.referredByUid ?? getStoredReferrerUid(input.buyerUid)).trim()
+      : '';
+  const cleanReferrer =
+    rawReferrer &&
+    SCHEMA_LIMITS.idPattern.test(rawReferrer) &&
+    rawReferrer !== input.buyerUid
+      ? rawReferrer
+      : '';
 
   if (buyerName.length < SCHEMA_LIMITS.buyerName.min) {
     throw new Error('Please enter your full name (at least 2 characters).');
@@ -1054,7 +1209,15 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
   );
 
   try {
-    const docRef = await addDoc(collection(db, path), {
+    const orderRef = doc(collection(db, path));
+    const batch = writeBatch(db);
+    if (cleanCouponCode) {
+      batch.update(doc(db, 'coupons', cleanCouponCode), {
+        usedCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(orderRef, {
       buyerUid: input.buyerUid,
       buyerName,
       buyerEmail,
@@ -1068,13 +1231,16 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
       senderNumber,
       transactionId,
       amountBdt,
+      ...(cleanCouponCode ? { couponCode: cleanCouponCode, discountBdt: cleanDiscountBdt } : {}),
+      ...(cleanReferrer ? { referredByUid: cleanReferrer, referralCredited: false } : {}),
       status: 'pending',
       accessTokenCode: '',
       adminNote: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return docRef.id;
+    await batch.commit();
+    return orderRef.id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -1128,6 +1294,89 @@ export function subscribeToAdminOrders(
       handleFirestoreError(error, OperationType.LIST, path);
     }
   );
+}
+
+async function applyReferralCreditToBatch(
+  batch: ReturnType<typeof writeBatch>,
+  order: OrderRecord
+): Promise<boolean> {
+  const refUid = (order.referredByUid ?? '').trim();
+  if (
+    !refUid ||
+    order.referralCredited ||
+    refUid === order.buyerUid ||
+    order.orderCategory === 'wallet' ||
+    !SCHEMA_LIMITS.idPattern.test(refUid)
+  ) {
+    return false;
+  }
+
+  let bonusBdt = 50;
+  try {
+    const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
+    if (mainSnap.exists()) {
+      const configured = Number(mainSnap.data()?.referralBonusBdt ?? 50);
+      if (Number.isFinite(configured)) {
+        bonusBdt = Math.max(
+          SCHEMA_LIMITS.referralBonusBdt.min,
+          Math.min(SCHEMA_LIMITS.referralBonusBdt.max, Math.round(configured))
+        );
+      }
+    }
+  } catch {
+    bonusBdt = 50;
+  }
+
+  if (bonusBdt <= 0) return false;
+
+  const refWalletRef = doc(db, 'wallets', refUid);
+  const refWalletSnap = await getDoc(refWalletRef);
+  if (!refWalletSnap.exists()) {
+    batch.set(refWalletRef, {
+      uid: refUid,
+      email: 'partner@alaminacademy.local',
+      displayName: 'Academy Referrer',
+      balanceBdt: bonusBdt,
+      totalSpentBdt: 0,
+      demoClaimed: false,
+      referralCount: 1,
+      referralBonusBdt: bonusBdt,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    const current = mapWalletDoc(refWalletSnap.id, refWalletSnap.data());
+    const nextBalance = Math.min(
+      SCHEMA_LIMITS.walletBalanceBdt.max,
+      Math.round(current.balanceBdt + bonusBdt)
+    );
+    batch.update(refWalletRef, {
+      balanceBdt: nextBalance,
+      referralCount: Math.round((current.referralCount ?? 0) + 1),
+      referralBonusBdt: Math.round((current.referralBonusBdt ?? 0) + bonusBdt),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  return true;
+}
+
+export async function creditOrderReferralBonusAdmin(
+  order: OrderRecord
+): Promise<boolean> {
+  const path = `orders/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    const credited = await applyReferralCreditToBatch(batch, order);
+    if (!credited) return false;
+    batch.update(doc(db, 'orders', order.id), {
+      referralCredited: true,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 export async function approveOrderAndIssueToken(params: {
@@ -1208,9 +1457,12 @@ export async function approveOrderAndIssueToken(params: {
       updatedAt: serverTimestamp(),
     });
 
+    const creditedReferral = await applyReferralCreditToBatch(batch, order);
+
     batch.update(orderRef, {
       status: 'approved',
       accessTokenCode: tokenCode,
+      ...(creditedReferral ? { referralCredited: true } : {}),
       adminNote,
       updatedAt: serverTimestamp(),
     });
@@ -1248,6 +1500,7 @@ export async function updateRemoteOrderStatus(params: {
     'in_progress' | 'completed' | 'rejected' | 'service_failed'
   >;
   adminNote: string;
+  order?: OrderRecord;
 }): Promise<void> {
   const path = `orders/${params.orderId}`;
   const defaultMsg =
@@ -1264,11 +1517,21 @@ export async function updateRemoteOrderStatus(params: {
   );
 
   try {
-    await updateDoc(doc(db, 'orders', params.orderId), {
+    const batch = writeBatch(db);
+    let creditedReferral = false;
+    if (
+      params.order &&
+      (params.status === 'in_progress' || params.status === 'completed')
+    ) {
+      creditedReferral = await applyReferralCreditToBatch(batch, params.order);
+    }
+    batch.update(doc(db, 'orders', params.orderId), {
       status: params.status,
+      ...(creditedReferral ? { referralCredited: true } : {}),
       adminNote: cleanNote,
       updatedAt: serverTimestamp(),
     });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1281,6 +1544,7 @@ export async function updateProductOrderStatusAdmin(params: {
     'approved' | 'in_progress' | 'completed' | 'rejected' | 'service_failed'
   >;
   adminNote: string;
+  order?: OrderRecord;
 }): Promise<void> {
   const path = `orders/${params.orderId}`;
   const defaultMsg =
@@ -1299,9 +1563,55 @@ export async function updateProductOrderStatusAdmin(params: {
   );
 
   try {
-    await updateDoc(doc(db, 'orders', params.orderId), {
+    const batch = writeBatch(db);
+    let creditedReferral = false;
+    if (
+      params.order &&
+      (params.status === 'approved' ||
+        params.status === 'in_progress' ||
+        params.status === 'completed')
+    ) {
+      creditedReferral = await applyReferralCreditToBatch(batch, params.order);
+    }
+    batch.update(doc(db, 'orders', params.orderId), {
       status: params.status,
+      ...(creditedReferral ? { referralCredited: true } : {}),
       adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateOrderTrackingAdmin(params: {
+  orderId: string;
+  courierName: string;
+  trackingNumber: string;
+  markInProgress?: boolean;
+  adminNote?: string;
+}): Promise<void> {
+  const path = `orders/${params.orderId}`;
+  const courierName = params.courierName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.courierName.max);
+  const trackingNumber = params.trackingNumber
+    .trim()
+    .slice(0, SCHEMA_LIMITS.trackingNumber.max);
+  const adminNote = (
+    params.adminNote?.trim() ||
+    (trackingNumber
+      ? `Shipped via ${courierName || 'Courier'} — Tracking: ${trackingNumber}`
+      : 'Courier details updated.')
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  try {
+    await updateDoc(doc(db, 'orders', params.orderId), {
+      courierName,
+      trackingNumber,
+      ...(params.markInProgress ? { status: 'in_progress' } : {}),
+      adminNote,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -2246,6 +2556,9 @@ function mapStoreProductDoc(
     stockStatus,
     imageUrl: sanitizeServiceImageUrl(String(data.imageUrl ?? '')),
     isPublished: Boolean(data.isPublished ?? true),
+    autoDeliverEnabled: Boolean(
+      data.autoDeliverEnabled ?? deliveryType === 'instant_license'
+    ),
     createdAt: data.createdAt as StoreProductRecord['createdAt'],
     updatedAt: data.updatedAt as StoreProductRecord['updatedAt'],
   };
@@ -2307,6 +2620,7 @@ export async function saveStoreProduct(params: {
   stockStatus: ProductStockStatus;
   imageUrl?: string;
   isPublished: boolean;
+  autoDeliverEnabled?: boolean;
 }): Promise<string> {
   const productId =
     params.id && SCHEMA_LIMITS.idPattern.test(params.id)
@@ -2341,6 +2655,9 @@ export async function saveStoreProduct(params: {
       Math.round(Number(params.regularPriceBdt) || 0)
     )
   );
+  const autoDeliverEnabled = Boolean(
+    params.autoDeliverEnabled ?? params.deliveryType === 'instant_license'
+  );
 
   if (title.length < SCHEMA_LIMITS.productTitle.min) {
     throw new Error('Product title must be at least 3 characters.');
@@ -2366,6 +2683,7 @@ export async function saveStoreProduct(params: {
         stockStatus: params.stockStatus,
         imageUrl,
         isPublished: Boolean(params.isPublished),
+        autoDeliverEnabled,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -2380,6 +2698,7 @@ export async function saveStoreProduct(params: {
         stockStatus: params.stockStatus,
         imageUrl,
         isPublished: Boolean(params.isPublished),
+        autoDeliverEnabled,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -2414,6 +2733,7 @@ export async function seedStarterStoreProductsAdmin(): Promise<void> {
         stockStatus: item.stockStatus,
         imageUrl: '',
         isPublished: true,
+        autoDeliverEnabled: item.deliveryType === 'instant_license',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -2425,6 +2745,203 @@ export async function seedStarterStoreProductsAdmin(): Promise<void> {
       OperationType.WRITE,
       'storeProducts (starter catalog)'
     );
+  }
+}
+
+// ======================= DIGITAL LICENSE KEY VAULT =======================
+
+function mapProductLicenseDoc(
+  id: string,
+  data: Record<string, unknown>
+): ProductLicenseRecord {
+  const rawStatus = String(data.status ?? 'available');
+  const status: ProductLicenseStatus =
+    rawStatus === 'assigned' || rawStatus === 'revoked'
+      ? rawStatus
+      : 'available';
+  return {
+    id,
+    productId: String(data.productId ?? ''),
+    productTitle: String(data.productTitle ?? ''),
+    licenseKey: String(data.licenseKey ?? ''),
+    note: String(data.note ?? ''),
+    status,
+    assignedOrderId: String(data.assignedOrderId ?? ''),
+    assignedBuyerUid: String(data.assignedBuyerUid ?? ''),
+    assignedBuyerEmail: String(data.assignedBuyerEmail ?? ''),
+    createdByUid: String(data.createdByUid ?? ''),
+    createdAt: data.createdAt as ProductLicenseRecord['createdAt'],
+    updatedAt: data.updatedAt as ProductLicenseRecord['updatedAt'],
+    assignedAt: (data.assignedAt ?? null) as ProductLicenseRecord['assignedAt'],
+  };
+}
+
+export function subscribeToAdminProductLicenses(
+  onData: (licenses: ProductLicenseRecord[]) => void
+): Unsubscribe {
+  const path = 'productLicenses';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapProductLicenseDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function addProductLicensesBulkAdmin(params: {
+  productId: string;
+  productTitle: string;
+  rawLines: string;
+  note?: string;
+  adminUid: string;
+}): Promise<number> {
+  if (!SCHEMA_LIMITS.idPattern.test(params.productId)) {
+    throw new Error('Please choose a valid shop product for these licenses.');
+  }
+  if (!SCHEMA_LIMITS.idPattern.test(params.adminUid)) {
+    throw new Error('Admin identity missing. Please re-sign in.');
+  }
+  const productTitle = params.productTitle
+    .trim()
+    .slice(0, SCHEMA_LIMITS.itemTitle.max);
+  if (productTitle.length < 2) {
+    throw new Error('Product title is required.');
+  }
+
+  const lines = params.rawLines
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length >= SCHEMA_LIMITS.licenseKey.min)
+    .map((line) => line.slice(0, SCHEMA_LIMITS.licenseKey.max));
+
+  const uniqueKeys = Array.from(new Set(lines));
+  if (uniqueKeys.length === 0) {
+    throw new Error(
+      'Paste at least one valid license key or credential line (minimum 3 characters).'
+    );
+  }
+
+  const cleanNote = (params.note ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.licenseNote.max);
+  const path = 'productLicenses';
+
+  try {
+    for (let i = 0; i < uniqueKeys.length; i += 100) {
+      const chunk = uniqueKeys.slice(i, i + 100);
+      const batch = writeBatch(db);
+      chunk.forEach((licenseKey) => {
+        const ref = doc(collection(db, path));
+        batch.set(ref, {
+          productId: params.productId,
+          productTitle,
+          licenseKey,
+          note: cleanNote,
+          status: 'available',
+          assignedOrderId: '',
+          assignedBuyerUid: '',
+          assignedBuyerEmail: '',
+          createdByUid: params.adminUid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          assignedAt: null,
+        });
+      });
+      await batch.commit();
+    }
+    return uniqueKeys.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateProductLicenseStatusAdmin(
+  licenseId: string,
+  nextStatus: ProductLicenseStatus
+): Promise<void> {
+  const path = `productLicenses/${licenseId}`;
+  try {
+    await updateDoc(doc(db, 'productLicenses', licenseId), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteProductLicenseAdmin(licenseId: string): Promise<void> {
+  const path = `productLicenses/${licenseId}`;
+  try {
+    await deleteDoc(doc(db, 'productLicenses', licenseId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deliverProductOrderWithLicenseAdmin(params: {
+  order: OrderRecord;
+  deliveredLicense: string;
+  vaultLicenseId?: string;
+  nextStatus?: Extract<OrderStatus, 'approved' | 'completed'>;
+  adminNote?: string;
+}): Promise<void> {
+  const { order } = params;
+  const cleanLicense = params.deliveredLicense
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deliveredLicense.max);
+  if (cleanLicense.length < SCHEMA_LIMITS.licenseKey.min) {
+    throw new Error(
+      'Please paste a valid digital license key or login credentials (at least 3 characters).'
+    );
+  }
+
+  const nextStatus = params.nextStatus ?? 'completed';
+  const cleanNote = (
+    params.adminNote?.trim() ||
+    'Payment verified & digital license key delivered to your Account → My Orders.'
+  ).slice(0, SCHEMA_LIMITS.adminNote.max);
+
+  const path = params.vaultLicenseId
+    ? `orders/${order.id} & productLicenses/${params.vaultLicenseId}`
+    : `orders/${order.id}`;
+
+  try {
+    const batch = writeBatch(db);
+    const creditedReferral = await applyReferralCreditToBatch(batch, order);
+    batch.update(doc(db, 'orders', order.id), {
+      deliveredLicense: cleanLicense,
+      status: nextStatus,
+      ...(creditedReferral ? { referralCredited: true } : {}),
+      adminNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (params.vaultLicenseId) {
+      batch.update(doc(db, 'productLicenses', params.vaultLicenseId), {
+        status: 'assigned',
+        assignedOrderId: order.id,
+        assignedBuyerUid: order.buyerUid,
+        assignedBuyerEmail: order.buyerEmail.slice(
+          0,
+          SCHEMA_LIMITS.buyerEmail.max
+        ),
+        assignedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -2453,8 +2970,12 @@ export async function clearAdminDatabaseSections(options: {
   courses?: boolean;
   remoteServices?: boolean;
   storeProducts?: boolean;
+  productLicenses?: boolean;
   refundRequests?: boolean;
   trainingApplications?: boolean;
+  certificates?: boolean;
+  coupons?: boolean;
+  techResources?: boolean;
 }): Promise<{
   ordersDeleted: number;
   tokensDeleted: number;
@@ -2462,8 +2983,12 @@ export async function clearAdminDatabaseSections(options: {
   coursesDeleted: number;
   remoteServicesDeleted: number;
   storeProductsDeleted: number;
+  productLicensesDeleted: number;
   refundRequestsDeleted: number;
   trainingApplicationsDeleted: number;
+  certificatesDeleted: number;
+  couponsDeleted: number;
+  techResourcesDeleted: number;
 }> {
   let ordersDeleted = 0;
   let tokensDeleted = 0;
@@ -2471,8 +2996,12 @@ export async function clearAdminDatabaseSections(options: {
   let coursesDeleted = 0;
   let remoteServicesDeleted = 0;
   let storeProductsDeleted = 0;
+  let productLicensesDeleted = 0;
   let refundRequestsDeleted = 0;
   let trainingApplicationsDeleted = 0;
+  let certificatesDeleted = 0;
+  let couponsDeleted = 0;
+  let techResourcesDeleted = 0;
 
   if (options.orders) {
     ordersDeleted = await clearTopCollectionChunks('orders');
@@ -2511,6 +3040,9 @@ export async function clearAdminDatabaseSections(options: {
   if (options.storeProducts) {
     storeProductsDeleted = await clearTopCollectionChunks('storeProducts');
   }
+  if (options.productLicenses) {
+    productLicensesDeleted = await clearTopCollectionChunks('productLicenses');
+  }
   if (options.refundRequests) {
     refundRequestsDeleted = await clearTopCollectionChunks('refundRequests');
   }
@@ -2518,6 +3050,15 @@ export async function clearAdminDatabaseSections(options: {
     trainingApplicationsDeleted = await clearTopCollectionChunks(
       'trainingApplications'
     );
+  }
+  if (options.certificates) {
+    certificatesDeleted = await clearTopCollectionChunks('certificates');
+  }
+  if (options.coupons) {
+    couponsDeleted = await clearTopCollectionChunks('coupons');
+  }
+  if (options.techResources) {
+    techResourcesDeleted = await clearTopCollectionChunks('techResources');
   }
 
   return {
@@ -2527,8 +3068,12 @@ export async function clearAdminDatabaseSections(options: {
     coursesDeleted,
     remoteServicesDeleted,
     storeProductsDeleted,
+    productLicensesDeleted,
     refundRequestsDeleted,
     trainingApplicationsDeleted,
+    certificatesDeleted,
+    couponsDeleted,
+    techResourcesDeleted,
   };
 }
 
@@ -3646,5 +4191,828 @@ export async function deleteDeviceChangeRequestAdmin(
     await deleteDoc(doc(db, 'deviceChangeRequests', requestId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= DISCOUNT COUPON CODES =======================
+
+function mapCouponDoc(id: string, data: Record<string, unknown>): CouponRecord {
+  const rawType = String(data.discountType ?? 'fixed');
+  const discountType: CouponDiscountType =
+    rawType === 'percent' ? 'percent' : 'fixed';
+  const rawScope = String(data.appliesTo ?? 'all');
+  const appliesTo: CouponScope =
+    rawScope === 'book' ||
+    rawScope === 'course' ||
+    rawScope === 'remote' ||
+    rawScope === 'product'
+      ? rawScope
+      : 'all';
+  return {
+    id,
+    code: String(data.code ?? id),
+    discountType,
+    discountValue: Number(data.discountValue ?? 0),
+    minOrderBdt: Number(data.minOrderBdt ?? 0),
+    maxUses: Number(data.maxUses ?? 100),
+    usedCount: Number(data.usedCount ?? 0),
+    appliesTo,
+    description: String(data.description ?? ''),
+    isActive: Boolean(data.isActive ?? true),
+    createdByUid: String(data.createdByUid ?? ''),
+    createdAt: data.createdAt as CouponRecord['createdAt'],
+    updatedAt: data.updatedAt as CouponRecord['updatedAt'],
+  };
+}
+
+export interface CouponValidationResult {
+  valid: boolean;
+  reason?: string;
+  coupon?: CouponRecord;
+  discountBdt?: number;
+  finalPriceBdt?: number;
+}
+
+export async function validateCouponCode(params: {
+  rawCode: string;
+  category: Exclude<OrderCategory, 'wallet'>;
+  basePriceBdt: number;
+}): Promise<CouponValidationResult> {
+  const code = normalizeCouponCode(params.rawCode);
+  if (!SCHEMA_LIMITS.couponCodePattern.test(code)) {
+    return {
+      valid: false,
+      reason: 'Coupon code must be 3–32 letters/numbers (A-Z, 0-9, _ or -).',
+    };
+  }
+  const path = `coupons/${code}`;
+  try {
+    const snap = await getDoc(doc(db, 'coupons', code));
+    if (!snap.exists()) {
+      return { valid: false, reason: 'Coupon code not found or inactive.' };
+    }
+    const coupon = mapCouponDoc(snap.id, snap.data());
+    if (!coupon.isActive) {
+      return { valid: false, reason: 'This coupon code is currently paused.' };
+    }
+    if (coupon.usedCount >= coupon.maxUses) {
+      return {
+        valid: false,
+        reason: 'This coupon has reached its maximum usage limit.',
+      };
+    }
+    if (coupon.appliesTo !== 'all' && coupon.appliesTo !== params.category) {
+      return {
+        valid: false,
+        reason: `This coupon is valid only for "${coupon.appliesTo}" orders.`,
+      };
+    }
+    if (params.basePriceBdt < coupon.minOrderBdt) {
+      return {
+        valid: false,
+        reason: `Minimum order of ৳${coupon.minOrderBdt.toLocaleString()} required for this coupon.`,
+      };
+    }
+    const discountBdt = computeCouponDiscount(params.basePriceBdt, coupon);
+    if (discountBdt <= 0) {
+      return { valid: false, reason: 'Coupon discount is zero for this item.' };
+    }
+    return {
+      valid: true,
+      coupon,
+      discountBdt,
+      finalPriceBdt: Math.max(1, params.basePriceBdt - discountBdt),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeToAdminCoupons(
+  onData: (coupons: CouponRecord[]) => void
+): Unsubscribe {
+  const path = 'coupons';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapCouponDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function saveCouponAdmin(params: {
+  rawCode: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minOrderBdt: number;
+  maxUses: number;
+  appliesTo: CouponScope;
+  description: string;
+  isActive: boolean;
+  adminUid: string;
+}): Promise<string> {
+  const code = normalizeCouponCode(params.rawCode);
+  if (!SCHEMA_LIMITS.couponCodePattern.test(code)) {
+    throw new Error(
+      'Coupon code must be 3–32 characters using A-Z, 0-9, underscore (_) or hyphen (-).'
+    );
+  }
+  const discountType: CouponDiscountType =
+    params.discountType === 'percent' ? 'percent' : 'fixed';
+  const discountValue = Math.max(
+    1,
+    Math.min(
+      discountType === 'percent' ? 90 : 50000,
+      Math.round(Number(params.discountValue) || 0)
+    )
+  );
+  const minOrderBdt = Math.max(
+    0,
+    Math.min(100000, Math.round(Number(params.minOrderBdt) || 0))
+  );
+  const maxUses = Math.max(
+    1,
+    Math.min(100000, Math.floor(Number(params.maxUses) || 50))
+  );
+  const description = params.description
+    .trim()
+    .slice(0, SCHEMA_LIMITS.couponDescription.max);
+
+  const path = `coupons/${code}`;
+  try {
+    const existingSnap = await getDoc(doc(db, 'coupons', code));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'coupons', code), {
+        discountType,
+        discountValue,
+        minOrderBdt,
+        maxUses,
+        appliesTo: params.appliesTo,
+        description,
+        isActive: Boolean(params.isActive),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'coupons', code), {
+        code,
+        discountType,
+        discountValue,
+        minOrderBdt,
+        maxUses,
+        usedCount: 0,
+        appliesTo: params.appliesTo,
+        description,
+        isActive: Boolean(params.isActive),
+        createdByUid: params.adminUid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return code;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function toggleCouponStatusAdmin(
+  code: string,
+  nextActive: boolean
+): Promise<void> {
+  const path = `coupons/${code}`;
+  try {
+    await updateDoc(doc(db, 'coupons', code), {
+      isActive: nextActive,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCouponAdmin(code: string): Promise<void> {
+  const path = `coupons/${code}`;
+  try {
+    await deleteDoc(doc(db, 'coupons', code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= STUDENT CERTIFICATES & PUBLIC VERIFY =======================
+
+function mapCertificateDoc(
+  id: string,
+  data: Record<string, unknown>
+): CertificateRecord {
+  const rawType = String(data.programType ?? 'live_training');
+  const programType: CertificateProgramType =
+    rawType === 'video_course' || rawType === 'hardware_diploma'
+      ? rawType
+      : 'live_training';
+  const status: CertificateStatus =
+    data.status === 'revoked' ? 'revoked' : 'valid';
+  return {
+    id,
+    certificateId: String(data.certificateId ?? id),
+    studentUid: String(data.studentUid ?? ''),
+    studentName: String(data.studentName ?? ''),
+    programTitle: String(data.programTitle ?? ''),
+    programType,
+    batchOrRef: String(data.batchOrRef ?? ''),
+    gradeOrRemarks: String(data.gradeOrRemarks ?? ''),
+    issuedDateLabel: String(data.issuedDateLabel ?? ''),
+    issuedByName: String(data.issuedByName ?? 'MD Al Amin Sarkar'),
+    status,
+    createdByUid: String(data.createdByUid ?? ''),
+    createdAt: data.createdAt as CertificateRecord['createdAt'],
+    updatedAt: data.updatedAt as CertificateRecord['updatedAt'],
+  };
+}
+
+export async function lookupCertificateById(
+  rawCertId: string
+): Promise<{ found: boolean; certificate?: CertificateRecord; reason?: string }> {
+  const certId = rawCertId.trim().toUpperCase();
+  if (
+    certId.length < SCHEMA_LIMITS.certId.min ||
+    certId.length > SCHEMA_LIMITS.certId.max ||
+    !SCHEMA_LIMITS.certIdPattern.test(certId)
+  ) {
+    return {
+      found: false,
+      reason: 'Invalid Certificate ID format (e.g. CERT-XXXX-XXXX).',
+    };
+  }
+  const path = `certificates/${certId}`;
+  try {
+    const snap = await getDoc(doc(db, 'certificates', certId));
+    if (!snap.exists()) {
+      return {
+        found: false,
+        reason: 'No verified Academy certificate matches this ID.',
+      };
+    }
+    return {
+      found: true,
+      certificate: mapCertificateDoc(snap.id, snap.data()),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeToMyCertificates(
+  studentUid: string,
+  onData: (certs: CertificateRecord[]) => void
+): Unsubscribe {
+  const path = 'certificates';
+  const q = query(
+    collection(db, path),
+    where('studentUid', '==', studentUid),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) => mapCertificateDoc(d.id, d.data()));
+      items.sort(
+        (a, b) =>
+          (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+      );
+      onData(items);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export function subscribeToAdminCertificates(
+  onData: (certs: CertificateRecord[]) => void
+): Unsubscribe {
+  const path = 'certificates';
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(snapshot.docs.map((d) => mapCertificateDoc(d.id, d.data())));
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function issueCertificateAdmin(params: {
+  certificateId?: string;
+  studentUid?: string;
+  studentName: string;
+  programTitle: string;
+  programType: CertificateProgramType;
+  batchOrRef: string;
+  gradeOrRemarks: string;
+  issuedDateLabel: string;
+  issuedByName?: string;
+  adminUid: string;
+}): Promise<string> {
+  const certificateId = (
+    params.certificateId?.trim().toUpperCase() || generateCertificateId()
+  ).slice(0, SCHEMA_LIMITS.certId.max);
+  if (!SCHEMA_LIMITS.certIdPattern.test(certificateId)) {
+    throw new Error('Certificate ID must start with CERT- (e.g. CERT-XXXX-XXXX).');
+  }
+  const studentName = params.studentName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.buyerName.max);
+  const programTitle = params.programTitle
+    .trim()
+    .slice(0, SCHEMA_LIMITS.certProgramTitle.max);
+  const batchOrRef = params.batchOrRef
+    .trim()
+    .slice(0, SCHEMA_LIMITS.certBatchOrRef.max);
+  const gradeOrRemarks = params.gradeOrRemarks
+    .trim()
+    .slice(0, SCHEMA_LIMITS.certRemarks.max);
+  const issuedDateLabel = params.issuedDateLabel
+    .trim()
+    .slice(0, SCHEMA_LIMITS.certDateLabel.max);
+  const issuedByName = (params.issuedByName?.trim() || 'MD Al Amin Sarkar').slice(
+    0,
+    SCHEMA_LIMITS.buyerName.max
+  );
+  const studentUid = (params.studentUid ?? '').trim().slice(0, 128);
+
+  if (studentName.length < SCHEMA_LIMITS.buyerName.min) {
+    throw new Error('Student name must be at least 2 characters.');
+  }
+  if (programTitle.length < SCHEMA_LIMITS.certProgramTitle.min) {
+    throw new Error('Program or course title must be at least 3 characters.');
+  }
+  if (issuedDateLabel.length < SCHEMA_LIMITS.certDateLabel.min) {
+    throw new Error('Issue date label is required (e.g. 16 Dec 2025).');
+  }
+
+  const path = `certificates/${certificateId}`;
+  try {
+    await setDoc(doc(db, 'certificates', certificateId), {
+      certificateId,
+      studentUid,
+      studentName,
+      programTitle,
+      programType: params.programType,
+      batchOrRef,
+      gradeOrRemarks,
+      issuedDateLabel,
+      issuedByName,
+      status: 'valid',
+      createdByUid: params.adminUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return certificateId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function toggleCertificateStatusAdmin(
+  certificateId: string,
+  nextStatus: CertificateStatus
+): Promise<void> {
+  const path = `certificates/${certificateId}`;
+  try {
+    await updateDoc(doc(db, 'certificates', certificateId), {
+      status: nextStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCertificateAdmin(certificateId: string): Promise<void> {
+  const path = `certificates/${certificateId}`;
+  try {
+    await deleteDoc(doc(db, 'certificates', certificateId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= DRIVERS, FLASH TOOLS & ISP PINOUTS =======================
+
+function mapTechResourceDoc(
+  id: string,
+  data: Record<string, unknown>
+): TechResourceRecord {
+  const rawCat = String(data.category ?? 'driver');
+  const category: TechResourceCategory =
+    rawCat === 'flash_tool' || rawCat === 'pinout' || rawCat === 'firmware'
+      ? rawCat
+      : 'driver';
+  const accessLevel: TechResourceAccessLevel =
+    data.accessLevel === 'verified_user' ? 'verified_user' : 'free';
+  return {
+    id,
+    title: String(data.title ?? ''),
+    category,
+    brandOrCpu: String(data.brandOrCpu ?? ''),
+    versionLabel: String(data.versionLabel ?? ''),
+    description: String(data.description ?? ''),
+    downloadUrl: String(data.downloadUrl ?? ''),
+    accessLevel,
+    isPublished: Boolean(data.isPublished ?? true),
+    createdAt: data.createdAt as TechResourceRecord['createdAt'],
+    updatedAt: data.updatedAt as TechResourceRecord['updatedAt'],
+  };
+}
+
+export async function fetchPublishedTechResources(
+  isVerifiedMember: boolean
+): Promise<TechResourceRecord[]> {
+  const path = 'techResources';
+  try {
+    const q = isVerifiedMember
+      ? query(
+          collection(db, path),
+          where('isPublished', '==', true),
+          limit(80)
+        )
+      : query(
+          collection(db, path),
+          where('isPublished', '==', true),
+          where('accessLevel', '==', 'free'),
+          limit(80)
+        );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapTechResourceDoc(d.id, d.data()));
+    list.sort((a, b) => {
+      if (a.category !== b.category) {
+        return a.category.localeCompare(b.category);
+      }
+      return a.title.localeCompare(b.title);
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllTechResourcesAdmin(): Promise<TechResourceRecord[]> {
+  const path = 'techResources';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    const list = snap.docs.map((d) => mapTechResourceDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveTechResourceAdmin(params: {
+  id?: string;
+  title: string;
+  category: TechResourceCategory;
+  brandOrCpu: string;
+  versionLabel: string;
+  description: string;
+  downloadUrl: string;
+  accessLevel: TechResourceAccessLevel;
+  isPublished: boolean;
+}): Promise<string> {
+  const resourceId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `res-${params.category}-${Date.now().toString(36)}`;
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.techTitle.max);
+  const brandOrCpu = params.brandOrCpu
+    .trim()
+    .slice(0, SCHEMA_LIMITS.techBrandOrCpu.max);
+  const versionLabel = params.versionLabel
+    .trim()
+    .slice(0, SCHEMA_LIMITS.techVersionLabel.max);
+  const description = params.description
+    .trim()
+    .slice(0, SCHEMA_LIMITS.techDescription.max);
+  const downloadUrl = params.downloadUrl
+    .trim()
+    .slice(0, SCHEMA_LIMITS.techDownloadUrl.max);
+
+  if (title.length < SCHEMA_LIMITS.techTitle.min) {
+    throw new Error('Resource title must be at least 3 characters.');
+  }
+  if (brandOrCpu.length < SCHEMA_LIMITS.techBrandOrCpu.min) {
+    throw new Error('Brand or CPU / Chipset label is required.');
+  }
+  if (description.length < SCHEMA_LIMITS.techDescription.min) {
+    throw new Error('Resource description must be at least 3 characters.');
+  }
+  if (!downloadUrl.startsWith('https://')) {
+    throw new Error('Download / Pinout URL must start with https://');
+  }
+
+  const path = `techResources/${resourceId}`;
+  try {
+    const existingSnap = await getDoc(doc(db, 'techResources', resourceId));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'techResources', resourceId), {
+        title,
+        category: params.category,
+        brandOrCpu,
+        versionLabel,
+        description,
+        downloadUrl,
+        accessLevel: params.accessLevel,
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'techResources', resourceId), {
+        title,
+        category: params.category,
+        brandOrCpu,
+        versionLabel,
+        description,
+        downloadUrl,
+        accessLevel: params.accessLevel,
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return resourceId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteTechResourceAdmin(resourceId: string): Promise<void> {
+  const path = `techResources/${resourceId}`;
+  try {
+    await deleteDoc(doc(db, 'techResources', resourceId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function seedStarterTechResourcesAdmin(): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const res of STARTER_TECH_RESOURCES) {
+      batch.set(doc(db, 'techResources', res.id), {
+        title: res.title,
+        category: res.category,
+        brandOrCpu: res.brandOrCpu,
+        versionLabel: res.versionLabel,
+        description: res.description,
+        downloadUrl: res.downloadUrl,
+        accessLevel: res.accessLevel,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      'techResources (starter pack)'
+    );
+  }
+}
+
+function cleanCmsImageUrl(raw: string, label: string): string {
+  const trimmed = (raw ?? '').trim().slice(0, SITE_CONTENT_LIMITS.imageUrl);
+  if (!trimmed) return '';
+  if (
+    trimmed.startsWith('https://') ||
+    /^data:image\/(jpeg|jpg|png|webp);base64,/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  throw new Error(
+    `${label} must be an https:// URL or an uploaded JPEG/PNG/WebP image.`
+  );
+}
+
+export function subscribeToSiteContent(
+  onData: (content: SiteContent) => void
+): Unsubscribe {
+  let coreState: Partial<SiteContent> = {};
+  let showcaseState: Partial<SiteContent> = {};
+
+  const emitMerged = () => {
+    onData({
+      ...DEFAULT_SITE_CONTENT,
+      ...coreState,
+      ...showcaseState,
+    });
+  };
+
+  const unsubCore = onSnapshot(
+    doc(db, 'siteContent', 'core'),
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as Record<string, unknown>;
+        coreState = {
+          brandShortName: String(d.brandShortName ?? DEFAULT_SITE_CONTENT.brandShortName),
+          brandFullName: String(d.brandFullName ?? DEFAULT_SITE_CONTENT.brandFullName),
+          founderName: String(d.founderName ?? DEFAULT_SITE_CONTENT.founderName),
+          founderTitleBadge: String(d.founderTitleBadge ?? DEFAULT_SITE_CONTENT.founderTitleBadge),
+          founderCredentials: String(d.founderCredentials ?? DEFAULT_SITE_CONTENT.founderCredentials),
+          founderPortraitUrl: String(d.founderPortraitUrl ?? ''),
+          labBannerUrl: String(d.labBannerUrl ?? ''),
+          labBannerCaption: String(d.labBannerCaption ?? DEFAULT_SITE_CONTENT.labBannerCaption),
+          founderEyebrow: String(d.founderEyebrow ?? DEFAULT_SITE_CONTENT.founderEyebrow),
+          founderHeading: String(d.founderHeading ?? DEFAULT_SITE_CONTENT.founderHeading),
+          founderBio: String(d.founderBio ?? DEFAULT_SITE_CONTENT.founderBio),
+          founderCallPrompt: String(d.founderCallPrompt ?? DEFAULT_SITE_CONTENT.founderCallPrompt),
+          highlight1: String(d.highlight1 ?? DEFAULT_SITE_CONTENT.highlight1),
+          highlight2: String(d.highlight2 ?? DEFAULT_SITE_CONTENT.highlight2),
+          highlight3: String(d.highlight3 ?? DEFAULT_SITE_CONTENT.highlight3),
+          highlight4: String(d.highlight4 ?? DEFAULT_SITE_CONTENT.highlight4),
+          heroEyebrowHardware: String(d.heroEyebrowHardware ?? DEFAULT_SITE_CONTENT.heroEyebrowHardware),
+          heroEyebrowSoftware: String(d.heroEyebrowSoftware ?? DEFAULT_SITE_CONTENT.heroEyebrowSoftware),
+          heroAuthorTagline: String(d.heroAuthorTagline ?? DEFAULT_SITE_CONTENT.heroAuthorTagline),
+          legalNoticeHeading: String(d.legalNoticeHeading ?? DEFAULT_SITE_CONTENT.legalNoticeHeading),
+          legalNoticeSummary: String(d.legalNoticeSummary ?? DEFAULT_SITE_CONTENT.legalNoticeSummary),
+          footerTitle: String(d.footerTitle ?? DEFAULT_SITE_CONTENT.footerTitle),
+          footerTagline: String(d.footerTagline ?? DEFAULT_SITE_CONTENT.footerTagline),
+          footerCopyrightLine: String(d.footerCopyrightLine ?? DEFAULT_SITE_CONTENT.footerCopyrightLine),
+        };
+      } else {
+        coreState = {};
+      }
+      emitMerged();
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, 'siteContent/core');
+    }
+  );
+
+  const unsubShowcase = onSnapshot(
+    doc(db, 'siteContent', 'showcase'),
+    (snap) => {
+      if (snap.exists()) {
+        const d = snap.data() as Record<string, unknown>;
+        showcaseState = {
+          shopSectionEyebrow: String(d.shopSectionEyebrow ?? DEFAULT_SITE_CONTENT.shopSectionEyebrow),
+          shopSectionHeading: String(d.shopSectionHeading ?? DEFAULT_SITE_CONTENT.shopSectionHeading),
+          shopSectionSubtitle: String(d.shopSectionSubtitle ?? DEFAULT_SITE_CONTENT.shopSectionSubtitle),
+          shopSoftwareBadge: String(d.shopSoftwareBadge ?? DEFAULT_SITE_CONTENT.shopSoftwareBadge),
+          shopSoftwareTitle: String(d.shopSoftwareTitle ?? DEFAULT_SITE_CONTENT.shopSoftwareTitle),
+          shopSoftwareDesc: String(d.shopSoftwareDesc ?? DEFAULT_SITE_CONTENT.shopSoftwareDesc),
+          shopSoftwareImageUrl: String(d.shopSoftwareImageUrl ?? ''),
+          shopHardwareBadge: String(d.shopHardwareBadge ?? DEFAULT_SITE_CONTENT.shopHardwareBadge),
+          shopHardwareTitle: String(d.shopHardwareTitle ?? DEFAULT_SITE_CONTENT.shopHardwareTitle),
+          shopHardwareDesc: String(d.shopHardwareDesc ?? DEFAULT_SITE_CONTENT.shopHardwareDesc),
+          shopHardwareImageUrl: String(d.shopHardwareImageUrl ?? ''),
+          trainingEyebrow: String(d.trainingEyebrow ?? DEFAULT_SITE_CONTENT.trainingEyebrow),
+          trainingHeading: String(d.trainingHeading ?? DEFAULT_SITE_CONTENT.trainingHeading),
+          trainingSubtitle: String(d.trainingSubtitle ?? DEFAULT_SITE_CONTENT.trainingSubtitle),
+          trainingBannerUrl: String(d.trainingBannerUrl ?? ''),
+          trainingImageCaption: String(d.trainingImageCaption ?? DEFAULT_SITE_CONTENT.trainingImageCaption),
+          trainingShopAddressNote: String(d.trainingShopAddressNote ?? DEFAULT_SITE_CONTENT.trainingShopAddressNote),
+        };
+      } else {
+        showcaseState = {};
+      }
+      emitMerged();
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, 'siteContent/showcase');
+    }
+  );
+
+  return () => {
+    unsubCore();
+    unsubShowcase();
+  };
+}
+
+export async function saveSiteContent(
+  input: Omit<SiteContent, 'updatedAt'>
+): Promise<Omit<SiteContent, 'updatedAt'>> {
+  const s = (v: string | undefined, max: number, fb: string) => {
+    const t = (v ?? '').trim().slice(0, max);
+    return t || fb.slice(0, max);
+  };
+  const sOpt = (v: string | undefined, max: number) =>
+    (v ?? '').trim().slice(0, max);
+
+  const clean: Omit<SiteContent, 'updatedAt'> = {
+    brandShortName: s(input.brandShortName, SITE_CONTENT_LIMITS.brandShortName, DEFAULT_SITE_CONTENT.brandShortName),
+    brandFullName: s(input.brandFullName, SITE_CONTENT_LIMITS.brandFullName, DEFAULT_SITE_CONTENT.brandFullName),
+    founderName: s(input.founderName, SITE_CONTENT_LIMITS.founderName, DEFAULT_SITE_CONTENT.founderName),
+    founderTitleBadge: s(input.founderTitleBadge, SITE_CONTENT_LIMITS.founderTitleBadge, DEFAULT_SITE_CONTENT.founderTitleBadge),
+    founderCredentials: s(input.founderCredentials, SITE_CONTENT_LIMITS.founderCredentials, DEFAULT_SITE_CONTENT.founderCredentials),
+    founderPortraitUrl: cleanCmsImageUrl(input.founderPortraitUrl, 'Founder Portrait Image'),
+    labBannerUrl: cleanCmsImageUrl(input.labBannerUrl, 'Academy Lab Banner Image'),
+    labBannerCaption: sOpt(input.labBannerCaption, SITE_CONTENT_LIMITS.labBannerCaption),
+    founderEyebrow: s(input.founderEyebrow, SITE_CONTENT_LIMITS.founderEyebrow, DEFAULT_SITE_CONTENT.founderEyebrow),
+    founderHeading: s(input.founderHeading, SITE_CONTENT_LIMITS.founderHeading, DEFAULT_SITE_CONTENT.founderHeading),
+    founderBio: s(input.founderBio, SITE_CONTENT_LIMITS.founderBio, DEFAULT_SITE_CONTENT.founderBio),
+    founderCallPrompt: s(input.founderCallPrompt, SITE_CONTENT_LIMITS.founderCallPrompt, DEFAULT_SITE_CONTENT.founderCallPrompt),
+    highlight1: sOpt(input.highlight1, SITE_CONTENT_LIMITS.highlight),
+    highlight2: sOpt(input.highlight2, SITE_CONTENT_LIMITS.highlight),
+    highlight3: sOpt(input.highlight3, SITE_CONTENT_LIMITS.highlight),
+    highlight4: sOpt(input.highlight4, SITE_CONTENT_LIMITS.highlight),
+    heroEyebrowHardware: s(input.heroEyebrowHardware, SITE_CONTENT_LIMITS.heroEyebrow, DEFAULT_SITE_CONTENT.heroEyebrowHardware),
+    heroEyebrowSoftware: s(input.heroEyebrowSoftware, SITE_CONTENT_LIMITS.heroEyebrow, DEFAULT_SITE_CONTENT.heroEyebrowSoftware),
+    heroAuthorTagline: s(input.heroAuthorTagline, SITE_CONTENT_LIMITS.heroAuthorTagline, DEFAULT_SITE_CONTENT.heroAuthorTagline),
+    legalNoticeHeading: s(input.legalNoticeHeading, SITE_CONTENT_LIMITS.legalNoticeHeading, DEFAULT_SITE_CONTENT.legalNoticeHeading),
+    legalNoticeSummary: s(input.legalNoticeSummary, SITE_CONTENT_LIMITS.legalNoticeSummary, DEFAULT_SITE_CONTENT.legalNoticeSummary),
+    footerTitle: s(input.footerTitle, SITE_CONTENT_LIMITS.footerTitle, DEFAULT_SITE_CONTENT.footerTitle),
+    footerTagline: s(input.footerTagline, SITE_CONTENT_LIMITS.footerTagline, DEFAULT_SITE_CONTENT.footerTagline),
+    footerCopyrightLine: s(input.footerCopyrightLine, SITE_CONTENT_LIMITS.footerCopyrightLine, DEFAULT_SITE_CONTENT.footerCopyrightLine),
+    shopSectionEyebrow: s(input.shopSectionEyebrow, SITE_CONTENT_LIMITS.shopSectionEyebrow, DEFAULT_SITE_CONTENT.shopSectionEyebrow),
+    shopSectionHeading: s(input.shopSectionHeading, SITE_CONTENT_LIMITS.shopSectionHeading, DEFAULT_SITE_CONTENT.shopSectionHeading),
+    shopSectionSubtitle: s(input.shopSectionSubtitle, SITE_CONTENT_LIMITS.shopSectionSubtitle, DEFAULT_SITE_CONTENT.shopSectionSubtitle),
+    shopSoftwareBadge: s(input.shopSoftwareBadge, SITE_CONTENT_LIMITS.shopCardBadge, DEFAULT_SITE_CONTENT.shopSoftwareBadge),
+    shopSoftwareTitle: s(input.shopSoftwareTitle, SITE_CONTENT_LIMITS.shopCardTitle, DEFAULT_SITE_CONTENT.shopSoftwareTitle),
+    shopSoftwareDesc: s(input.shopSoftwareDesc, SITE_CONTENT_LIMITS.shopCardDesc, DEFAULT_SITE_CONTENT.shopSoftwareDesc),
+    shopSoftwareImageUrl: cleanCmsImageUrl(input.shopSoftwareImageUrl, 'Software Showcase Image'),
+    shopHardwareBadge: s(input.shopHardwareBadge, SITE_CONTENT_LIMITS.shopCardBadge, DEFAULT_SITE_CONTENT.shopHardwareBadge),
+    shopHardwareTitle: s(input.shopHardwareTitle, SITE_CONTENT_LIMITS.shopCardTitle, DEFAULT_SITE_CONTENT.shopHardwareTitle),
+    shopHardwareDesc: s(input.shopHardwareDesc, SITE_CONTENT_LIMITS.shopCardDesc, DEFAULT_SITE_CONTENT.shopHardwareDesc),
+    shopHardwareImageUrl: cleanCmsImageUrl(input.shopHardwareImageUrl, 'Hardware Showcase Image'),
+    trainingEyebrow: s(input.trainingEyebrow, SITE_CONTENT_LIMITS.trainingEyebrow, DEFAULT_SITE_CONTENT.trainingEyebrow),
+    trainingHeading: s(input.trainingHeading, SITE_CONTENT_LIMITS.trainingHeading, DEFAULT_SITE_CONTENT.trainingHeading),
+    trainingSubtitle: s(input.trainingSubtitle, SITE_CONTENT_LIMITS.trainingSubtitle, DEFAULT_SITE_CONTENT.trainingSubtitle),
+    trainingBannerUrl: cleanCmsImageUrl(input.trainingBannerUrl, 'Training Lab Image'),
+    trainingImageCaption: sOpt(input.trainingImageCaption, SITE_CONTENT_LIMITS.trainingImageCaption),
+    trainingShopAddressNote: sOpt(input.trainingShopAddressNote, SITE_CONTENT_LIMITS.trainingShopAddressNote),
+  };
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'siteContent', 'core'), {
+      brandShortName: clean.brandShortName,
+      brandFullName: clean.brandFullName,
+      founderName: clean.founderName,
+      founderTitleBadge: clean.founderTitleBadge,
+      founderCredentials: clean.founderCredentials,
+      founderPortraitUrl: clean.founderPortraitUrl,
+      labBannerUrl: clean.labBannerUrl,
+      labBannerCaption: clean.labBannerCaption,
+      founderEyebrow: clean.founderEyebrow,
+      founderHeading: clean.founderHeading,
+      founderBio: clean.founderBio,
+      founderCallPrompt: clean.founderCallPrompt,
+      highlight1: clean.highlight1,
+      highlight2: clean.highlight2,
+      highlight3: clean.highlight3,
+      highlight4: clean.highlight4,
+      heroEyebrowHardware: clean.heroEyebrowHardware,
+      heroEyebrowSoftware: clean.heroEyebrowSoftware,
+      heroAuthorTagline: clean.heroAuthorTagline,
+      legalNoticeHeading: clean.legalNoticeHeading,
+      legalNoticeSummary: clean.legalNoticeSummary,
+      footerTitle: clean.footerTitle,
+      footerTagline: clean.footerTagline,
+      footerCopyrightLine: clean.footerCopyrightLine,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'siteContent', 'showcase'), {
+      shopSectionEyebrow: clean.shopSectionEyebrow,
+      shopSectionHeading: clean.shopSectionHeading,
+      shopSectionSubtitle: clean.shopSectionSubtitle,
+      shopSoftwareBadge: clean.shopSoftwareBadge,
+      shopSoftwareTitle: clean.shopSoftwareTitle,
+      shopSoftwareDesc: clean.shopSoftwareDesc,
+      shopSoftwareImageUrl: clean.shopSoftwareImageUrl,
+      shopHardwareBadge: clean.shopHardwareBadge,
+      shopHardwareTitle: clean.shopHardwareTitle,
+      shopHardwareDesc: clean.shopHardwareDesc,
+      shopHardwareImageUrl: clean.shopHardwareImageUrl,
+      trainingEyebrow: clean.trainingEyebrow,
+      trainingHeading: clean.trainingHeading,
+      trainingSubtitle: clean.trainingSubtitle,
+      trainingBannerUrl: clean.trainingBannerUrl,
+      trainingImageCaption: clean.trainingImageCaption,
+      trainingShopAddressNote: clean.trainingShopAddressNote,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'siteContent (core + showcase)');
   }
 }

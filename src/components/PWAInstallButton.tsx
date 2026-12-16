@@ -12,15 +12,20 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
   variant?: 'compact' | 'banner';
+  apkDownloadUrl?: string;
 }
 
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   variant = 'compact',
+  apkDownloadUrl = '',
 }) => {
   const { canNativeInstall, isInstalled, isIOS, promptInstall } =
     usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const cleanApkUrl = apkDownloadUrl.trim();
+  const hasDirectApk = /^https?:\/\//i.test(cleanApkUrl);
 
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : '';
@@ -71,6 +76,17 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {hasDirectApk && (
+              <a
+                href={cleanApkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold rounded-md transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Android .APK</span>
+              </a>
+            )}
             {!isInstalled && (
               <button
                 type="button"
@@ -133,6 +149,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             </div>
 
             <div className="p-5 space-y-4 overflow-y-auto text-xs sm:text-sm text-slate-700 pb-safe">
+              {hasDirectApk && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-emerald-950">
+                      Direct Android .APK File Available
+                    </p>
+                    <p className="text-xs text-emerald-800">
+                      অফিসিয়াল .APK ফাইল সরাসরি ফোনে ডাউনলোড করে ইনস্টল করুন।
+                    </p>
+                  </div>
+                  <a
+                    href={cleanApkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-md shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download .APK</span>
+                  </a>
+                </div>
+              )}
+
               {canNativeInstall && !isInstalled && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 flex items-center justify-between gap-3">
                   <div>

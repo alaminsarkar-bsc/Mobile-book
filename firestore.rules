@@ -16,6 +16,14 @@ service cloud.firestore {
       return id is string && id.size() >= 8 && id.size() <= 40 && id.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isValidCertId(id) {
+      return id is string && id.size() >= 8 && id.size() <= 40 && id.matches('^CERT-[A-Z0-9\\-]+$');
+    }
+
+    function isValidCouponId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -49,7 +57,9 @@ service cloud.firestore {
       data.keys().hasOnly([
         'bookTitle', 'bookSubtitle', 'priceBdt', 'regularPriceBdt',
         'bkashNumber', 'nagadNumber', 'rocketNumber', 'bankDetails',
-        'whatsappNumber', 'paymentInstructions', 'isAvailable', 'comboFreeBookEnabled', 'updatedAt'
+        'whatsappNumber', 'paymentInstructions', 'isAvailable', 'comboFreeBookEnabled',
+        'announcementEnabled', 'announcementText', 'announcementTone',
+        'apkDownloadUrl', 'referralBonusBdt', 'updatedAt'
       ]) &&
       data.bookTitle is string && data.bookTitle.size() >= 3 && data.bookTitle.size() <= 160 &&
       data.bookSubtitle is string && data.bookSubtitle.size() >= 3 && data.bookSubtitle.size() <= 320 &&
@@ -63,6 +73,108 @@ service cloud.firestore {
       data.paymentInstructions is string && data.paymentInstructions.size() <= 800 &&
       data.isAvailable is bool &&
       (!('comboFreeBookEnabled' in data) || data.comboFreeBookEnabled is bool) &&
+      (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
+      (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&
+      (!('announcementTone' in data) || data.announcementTone in ['info', 'emerald', 'amber']) &&
+      (!('apkDownloadUrl' in data) || (
+        data.apkDownloadUrl is string &&
+        data.apkDownloadUrl.size() <= 400 &&
+        (data.apkDownloadUrl == '' || data.apkDownloadUrl.matches('^https://.*'))
+      )) &&
+      (!('referralBonusBdt' in data) || (data.referralBonusBdt is number && data.referralBonusBdt >= 0 && data.referralBonusBdt <= 5000)) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCmsImageUrl(url) {
+      return url is string &&
+        url.size() <= 150000 &&
+        (
+          url == '' ||
+          url.matches('^https://.*') ||
+          url.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        );
+    }
+
+    // Validation blueprint: SiteContentCore (siteContent/core)
+    function isValidSiteCore(data) {
+      return data.keys().hasAll([
+        'brandShortName', 'brandFullName', 'founderName', 'founderTitleBadge',
+        'founderCredentials', 'founderPortraitUrl', 'labBannerUrl', 'labBannerCaption',
+        'founderEyebrow', 'founderHeading', 'founderBio', 'founderCallPrompt',
+        'highlight1', 'highlight2', 'highlight3', 'highlight4',
+        'heroEyebrowHardware', 'heroEyebrowSoftware', 'heroAuthorTagline',
+        'legalNoticeHeading', 'legalNoticeSummary',
+        'footerTitle', 'footerTagline', 'footerCopyrightLine', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'brandShortName', 'brandFullName', 'founderName', 'founderTitleBadge',
+        'founderCredentials', 'founderPortraitUrl', 'labBannerUrl', 'labBannerCaption',
+        'founderEyebrow', 'founderHeading', 'founderBio', 'founderCallPrompt',
+        'highlight1', 'highlight2', 'highlight3', 'highlight4',
+        'heroEyebrowHardware', 'heroEyebrowSoftware', 'heroAuthorTagline',
+        'legalNoticeHeading', 'legalNoticeSummary',
+        'footerTitle', 'footerTagline', 'footerCopyrightLine', 'updatedAt'
+      ]) &&
+      data.brandShortName is string && data.brandShortName.size() <= 60 &&
+      data.brandFullName is string && data.brandFullName.size() <= 120 &&
+      data.founderName is string && data.founderName.size() <= 100 &&
+      data.founderTitleBadge is string && data.founderTitleBadge.size() <= 80 &&
+      data.founderCredentials is string && data.founderCredentials.size() <= 160 &&
+      isValidCmsImageUrl(data.founderPortraitUrl) &&
+      isValidCmsImageUrl(data.labBannerUrl) &&
+      data.labBannerCaption is string && data.labBannerCaption.size() <= 160 &&
+      data.founderEyebrow is string && data.founderEyebrow.size() <= 160 &&
+      data.founderHeading is string && data.founderHeading.size() <= 200 &&
+      data.founderBio is string && data.founderBio.size() <= 1200 &&
+      data.founderCallPrompt is string && data.founderCallPrompt.size() <= 120 &&
+      data.highlight1 is string && data.highlight1.size() <= 120 &&
+      data.highlight2 is string && data.highlight2.size() <= 120 &&
+      data.highlight3 is string && data.highlight3.size() <= 120 &&
+      data.highlight4 is string && data.highlight4.size() <= 120 &&
+      data.heroEyebrowHardware is string && data.heroEyebrowHardware.size() <= 120 &&
+      data.heroEyebrowSoftware is string && data.heroEyebrowSoftware.size() <= 120 &&
+      data.heroAuthorTagline is string && data.heroAuthorTagline.size() <= 80 &&
+      data.legalNoticeHeading is string && data.legalNoticeHeading.size() <= 180 &&
+      data.legalNoticeSummary is string && data.legalNoticeSummary.size() <= 800 &&
+      data.footerTitle is string && data.footerTitle.size() <= 140 &&
+      data.footerTagline is string && data.footerTagline.size() <= 240 &&
+      data.footerCopyrightLine is string && data.footerCopyrightLine.size() <= 300 &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: SiteContentShowcase (siteContent/showcase)
+    function isValidSiteShowcase(data) {
+      return data.keys().hasAll([
+        'shopSectionEyebrow', 'shopSectionHeading', 'shopSectionSubtitle',
+        'shopSoftwareBadge', 'shopSoftwareTitle', 'shopSoftwareDesc', 'shopSoftwareImageUrl',
+        'shopHardwareBadge', 'shopHardwareTitle', 'shopHardwareDesc', 'shopHardwareImageUrl',
+        'trainingEyebrow', 'trainingHeading', 'trainingSubtitle', 'trainingBannerUrl',
+        'trainingImageCaption', 'trainingShopAddressNote', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'shopSectionEyebrow', 'shopSectionHeading', 'shopSectionSubtitle',
+        'shopSoftwareBadge', 'shopSoftwareTitle', 'shopSoftwareDesc', 'shopSoftwareImageUrl',
+        'shopHardwareBadge', 'shopHardwareTitle', 'shopHardwareDesc', 'shopHardwareImageUrl',
+        'trainingEyebrow', 'trainingHeading', 'trainingSubtitle', 'trainingBannerUrl',
+        'trainingImageCaption', 'trainingShopAddressNote', 'updatedAt'
+      ]) &&
+      data.shopSectionEyebrow is string && data.shopSectionEyebrow.size() <= 120 &&
+      data.shopSectionHeading is string && data.shopSectionHeading.size() <= 180 &&
+      data.shopSectionSubtitle is string && data.shopSectionSubtitle.size() <= 360 &&
+      data.shopSoftwareBadge is string && data.shopSoftwareBadge.size() <= 100 &&
+      data.shopSoftwareTitle is string && data.shopSoftwareTitle.size() <= 140 &&
+      data.shopSoftwareDesc is string && data.shopSoftwareDesc.size() <= 320 &&
+      isValidCmsImageUrl(data.shopSoftwareImageUrl) &&
+      data.shopHardwareBadge is string && data.shopHardwareBadge.size() <= 100 &&
+      data.shopHardwareTitle is string && data.shopHardwareTitle.size() <= 140 &&
+      data.shopHardwareDesc is string && data.shopHardwareDesc.size() <= 320 &&
+      isValidCmsImageUrl(data.shopHardwareImageUrl) &&
+      data.trainingEyebrow is string && data.trainingEyebrow.size() <= 140 &&
+      data.trainingHeading is string && data.trainingHeading.size() <= 200 &&
+      data.trainingSubtitle is string && data.trainingSubtitle.size() <= 1200 &&
+      isValidCmsImageUrl(data.trainingBannerUrl) &&
+      data.trainingImageCaption is string && data.trainingImageCaption.size() <= 160 &&
+      data.trainingShopAddressNote is string && data.trainingShopAddressNote.size() <= 300 &&
       data.updatedAt is timestamp;
     }
 
@@ -74,7 +186,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'uid', 'email', 'displayName', 'balanceBdt', 'totalSpentBdt',
-        'demoClaimed', 'createdAt', 'updatedAt'
+        'demoClaimed', 'referralCount', 'referralBonusBdt', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
@@ -82,6 +194,8 @@ service cloud.firestore {
       data.balanceBdt is number && data.balanceBdt >= 0 && data.balanceBdt <= 500000 &&
       data.totalSpentBdt is number && data.totalSpentBdt >= 0 && data.totalSpentBdt <= 5000000 &&
       data.demoClaimed is bool &&
+      (!('referralCount' in data) || (data.referralCount is int && data.referralCount >= 0 && data.referralCount <= 100000)) &&
+      (!('referralBonusBdt' in data) || (data.referralBonusBdt is number && data.referralBonusBdt >= 0 && data.referralBonusBdt <= 500000)) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -97,7 +211,10 @@ service cloud.firestore {
         'buyerUid', 'buyerName', 'buyerEmail', 'buyerPhone',
         'orderCategory', 'itemId', 'itemTitle', 'quantity', 'deviceInfo',
         'paymentMethod', 'senderNumber', 'transactionId', 'amountBdt',
-        'status', 'accessTokenCode', 'adminNote', 'createdAt', 'updatedAt'
+        'status', 'accessTokenCode', 'deliveredLicense',
+        'courierName', 'trackingNumber', 'couponCode', 'discountBdt',
+        'referredByUid', 'referralCredited',
+        'adminNote', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.buyerUid) &&
       data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100 &&
@@ -114,32 +231,74 @@ service cloud.firestore {
       data.amountBdt is number && data.amountBdt >= 1 && data.amountBdt <= 100000 &&
       data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected', 'service_failed'] &&
       data.accessTokenCode is string && data.accessTokenCode.size() <= 40 &&
+      (!('deliveredLicense' in data) || (data.deliveredLicense is string && data.deliveredLicense.size() <= 600)) &&
+      (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 80)) &&
+      (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80)) &&
+      (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
+      (!('discountBdt' in data) || (data.discountBdt is number && data.discountBdt >= 0 && data.discountBdt <= 50000)) &&
+      (!('referredByUid' in data) || (data.referredByUid is string && data.referredByUid.size() <= 128)) &&
+      (!('referralCredited' in data) || data.referralCredited is bool) &&
       data.adminNote is string && data.adminNote.size() <= 300 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
-    function matchesCatalogPrice(data) {
-      return (data.orderCategory == 'book' && (
-          ('itemId' in data && data.itemId == 'software-repair-book' && (
-            (!exists(/databases/$(database)/documents/storeSettings/software_book) && data.amountBdt == 499) ||
-            (exists(/databases/$(database)/documents/storeSettings/software_book) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/software_book).data.priceBdt)
-          )) ||
-          ((!('itemId' in data) || data.itemId != 'software-repair-book') && (
-            (!exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == 499) ||
-            (exists(/databases/$(database)/documents/storeSettings/main) && data.amountBdt == get(/databases/$(database)/documents/storeSettings/main).data.priceBdt)
-          ))
-        )) ||
-        (data.orderCategory == 'course' &&
-          exists(/databases/$(database)/documents/courses/$(data.itemId)) &&
-          data.amountBdt == get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt) ||
-        (data.orderCategory == 'remote' &&
-          exists(/databases/$(database)/documents/remoteServices/$(data.itemId)) &&
-          data.amountBdt == get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt) ||
+    function computeBaseCatalogPrice(data) {
+      return data.orderCategory == 'book'
+        ? (
+            ('itemId' in data && data.itemId == 'software-repair-book')
+              ? (exists(/databases/$(database)/documents/storeSettings/software_book)
+                  ? get(/databases/$(database)/documents/storeSettings/software_book).data.priceBdt
+                  : 499)
+              : (exists(/databases/$(database)/documents/storeSettings/main)
+                  ? get(/databases/$(database)/documents/storeSettings/main).data.priceBdt
+                  : 499)
+          )
+        : (data.orderCategory == 'course'
+            ? get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt
+            : (data.orderCategory == 'remote'
+                ? get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt
+                : get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1)));
+    }
+
+    function isValidCatalogItemRef(data) {
+      return (data.orderCategory == 'book') ||
+        (data.orderCategory == 'course' && exists(/databases/$(database)/documents/courses/$(data.itemId))) ||
+        (data.orderCategory == 'remote' && exists(/databases/$(database)/documents/remoteServices/$(data.itemId))) ||
         (data.orderCategory == 'product' &&
           exists(/databases/$(database)/documents/storeProducts/$(data.itemId)) &&
-          (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)) &&
-          data.amountBdt == get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1));
+          (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)));
+    }
+
+    function computeExpectedCouponDiscount(basePrice, coupon) {
+      let raw = coupon.discountType == 'fixed'
+        ? coupon.discountValue
+        : math.floor((basePrice * coupon.discountValue) / 100);
+      return raw >= basePrice ? (basePrice - 1) : raw;
+    }
+
+    function matchesCatalogPriceWithOptionalCoupon(data) {
+      let hasCoupon = ('couponCode' in data && data.couponCode != '');
+      let basePrice = computeBaseCatalogPrice(data);
+      return isValidCatalogItemRef(data) && (
+        (!hasCoupon &&
+          (!('discountBdt' in data) || data.discountBdt == 0) &&
+          data.amountBdt == basePrice) ||
+        (hasCoupon &&
+          isValidCouponId(data.couponCode) &&
+          exists(/databases/$(database)/documents/coupons/$(data.couponCode)) &&
+          get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.isActive == true &&
+          get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.usedCount < get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.maxUses &&
+          (get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.appliesTo == 'all' ||
+            get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.appliesTo == data.orderCategory) &&
+          basePrice >= get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.minOrderBdt &&
+          'discountBdt' in data &&
+          data.discountBdt > 0 &&
+          data.discountBdt == computeExpectedCouponDiscount(basePrice, get(/databases/$(database)/documents/coupons/$(data.couponCode)).data) &&
+          data.amountBdt == basePrice - data.discountBdt &&
+          getAfter(/databases/$(database)/documents/coupons/$(data.couponCode)).data.usedCount ==
+            get(/databases/$(database)/documents/coupons/$(data.couponCode)).data.usedCount + 1)
+      );
     }
 
     // Validation blueprint: AccessToken (Zero PII, backward compatible, 1 mobile + 1 desktop device slots)
@@ -267,7 +426,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'productCategory', 'title', 'subtitle', 'brand', 'deliveryType',
         'priceBdt', 'regularPriceBdt', 'stockStatus', 'imageUrl', 'isPublished',
-        'createdAt', 'updatedAt'
+        'autoDeliverEnabled', 'createdAt', 'updatedAt'
       ]) &&
       data.productCategory in ['software_license', 'hardware_tool'] &&
       data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
@@ -287,8 +446,35 @@ service cloud.firestore {
         )
       )) &&
       data.isPublished is bool &&
+      (!('autoDeliverEnabled' in data) || data.autoDeliverEnabled is bool) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ProductLicense (Admin-only stock vault)
+    function isValidProductLicense(data) {
+      return data.keys().hasAll([
+        'productId', 'productTitle', 'licenseKey', 'note', 'status',
+        'assignedOrderId', 'assignedBuyerUid', 'assignedBuyerEmail',
+        'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'productId', 'productTitle', 'licenseKey', 'note', 'status',
+        'assignedOrderId', 'assignedBuyerUid', 'assignedBuyerEmail',
+        'createdByUid', 'createdAt', 'updatedAt', 'assignedAt'
+      ]) &&
+      isValidId(data.productId) &&
+      data.productTitle is string && data.productTitle.size() >= 2 && data.productTitle.size() <= 160 &&
+      data.licenseKey is string && data.licenseKey.size() >= 3 && data.licenseKey.size() <= 600 &&
+      data.note is string && data.note.size() <= 200 &&
+      data.status in ['available', 'assigned', 'revoked'] &&
+      data.assignedOrderId is string && data.assignedOrderId.size() <= 128 &&
+      data.assignedBuyerUid is string && data.assignedBuyerUid.size() <= 128 &&
+      data.assignedBuyerEmail is string && data.assignedBuyerEmail.size() <= 150 &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('assignedAt' in data) || data.assignedAt == null || data.assignedAt is timestamp);
     }
 
     // Validation blueprint: RefundRequest
@@ -422,6 +608,85 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: Certificate (No email/phone PII; public verify by CERT-XXXX-XXXX)
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+        'certificateId', 'studentUid', 'studentName', 'programTitle',
+        'programType', 'batchOrRef', 'gradeOrRemarks', 'issuedDateLabel',
+        'issuedByName', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'certificateId', 'studentUid', 'studentName', 'programTitle',
+        'programType', 'batchOrRef', 'gradeOrRemarks', 'issuedDateLabel',
+        'issuedByName', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidCertId(data.certificateId) &&
+      data.studentUid is string && data.studentUid.size() <= 128 &&
+      data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+      data.programTitle is string && data.programTitle.size() >= 3 && data.programTitle.size() <= 160 &&
+      data.programType in ['live_training', 'video_course', 'hardware_diploma'] &&
+      data.batchOrRef is string && data.batchOrRef.size() <= 80 &&
+      data.gradeOrRemarks is string && data.gradeOrRemarks.size() <= 120 &&
+      data.issuedDateLabel is string && data.issuedDateLabel.size() >= 4 && data.issuedDateLabel.size() <= 40 &&
+      data.issuedByName is string && data.issuedByName.size() >= 2 && data.issuedByName.size() <= 100 &&
+      data.status in ['valid', 'revoked'] &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Coupon
+    function isValidCoupon(data) {
+      return data.keys().hasAll([
+        'code', 'discountType', 'discountValue', 'minOrderBdt',
+        'maxUses', 'usedCount', 'appliesTo', 'description', 'isActive',
+        'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'discountType', 'discountValue', 'minOrderBdt',
+        'maxUses', 'usedCount', 'appliesTo', 'description', 'isActive',
+        'createdByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidCouponId(data.code) &&
+      data.discountType in ['fixed', 'percent'] &&
+      data.discountValue is number && data.discountValue >= 1 && data.discountValue <= 50000 &&
+      (data.discountType != 'percent' || data.discountValue <= 90) &&
+      data.minOrderBdt is number && data.minOrderBdt >= 0 && data.minOrderBdt <= 100000 &&
+      data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100000 &&
+      data.usedCount is int && data.usedCount >= 0 && data.usedCount <= 100000 &&
+      data.appliesTo in ['all', 'book', 'course', 'remote', 'product'] &&
+      data.description is string && data.description.size() <= 160 &&
+      data.isActive is bool &&
+      isValidId(data.createdByUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: TechResource
+    function isValidTechResource(data) {
+      return data.keys().hasAll([
+        'title', 'category', 'brandOrCpu', 'versionLabel',
+        'description', 'downloadUrl', 'accessLevel', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'category', 'brandOrCpu', 'versionLabel',
+        'description', 'downloadUrl', 'accessLevel', 'isPublished',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+      data.category in ['driver', 'flash_tool', 'pinout', 'firmware'] &&
+      data.brandOrCpu is string && data.brandOrCpu.size() >= 1 && data.brandOrCpu.size() <= 80 &&
+      data.versionLabel is string && data.versionLabel.size() <= 40 &&
+      data.description is string && data.description.size() >= 3 && data.description.size() <= 360 &&
+      data.downloadUrl is string && data.downloadUrl.size() >= 5 && data.downloadUrl.size() <= 500 &&
+      data.downloadUrl.matches('^https://.*') &&
+      data.accessLevel in ['free', 'verified_user'] &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book)
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -430,6 +695,25 @@ service cloud.firestore {
         isValidStoreSettings(incoming()) &&
         incoming().updatedAt == request.time &&
         isAdmin();
+      allow delete: if false;
+    }
+
+    // Front-End Website CMS Content ('core' and 'showcase')
+    match /siteContent/core {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().updatedAt == request.time &&
+        isValidSiteCore(incoming());
+      allow delete: if false;
+    }
+
+    match /siteContent/showcase {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().updatedAt == request.time &&
+        isValidSiteShowcase(incoming());
       allow delete: if false;
     }
 
@@ -456,6 +740,8 @@ service cloud.firestore {
             request.auth.uid == uid &&
             incoming().email == existing().email &&
             incoming().demoClaimed == existing().demoClaimed &&
+            (!('referralCount' in incoming()) || incoming().referralCount == (('referralCount' in existing()) ? existing().referralCount : 0)) &&
+            (!('referralBonusBdt' in incoming()) || incoming().referralBonusBdt == (('referralBonusBdt' in existing()) ? existing().referralBonusBdt : 0)) &&
             incoming().balanceBdt >= 0 &&
             incoming().balanceBdt < existing().balanceBdt &&
             incoming().totalSpentBdt == existing().totalSpentBdt + (existing().balanceBdt - incoming().balanceBdt)
@@ -476,20 +762,30 @@ service cloud.firestore {
         isVerifiedUser() &&
         isValidOrder(incoming()) &&
         incoming().buyerUid == request.auth.uid &&
+        (!('deliveredLicense' in incoming()) || incoming().deliveredLicense == '') &&
+        (!('courierName' in incoming()) || incoming().courierName == '') &&
+        (!('trackingNumber' in incoming()) || incoming().trackingNumber == '') &&
+        (!('referralCredited' in incoming()) || incoming().referralCredited == false) &&
+        (!('referredByUid' in incoming()) || incoming().referredByUid == '' || (isValidId(incoming().referredByUid) && incoming().referredByUid != request.auth.uid)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          // Manual payment flow
+          // Manual payment flow (optional coupon redemption increments coupon usedCount)
           (
             incoming().paymentMethod != 'wallet' &&
             incoming().status == 'pending' &&
             incoming().accessTokenCode == '' &&
-            incoming().adminNote == ''
+            incoming().adminNote == '' &&
+            (
+              !('couponCode' in incoming()) ||
+              incoming().couponCode == '' ||
+              matchesCatalogPriceWithOptionalCoupon(incoming())
+            )
           ) ||
-          // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price)
+          // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price + optional coupon)
           (
             incoming().paymentMethod == 'wallet' &&
             incoming().orderCategory in ['book', 'course', 'remote', 'product'] &&
-            matchesCatalogPrice(incoming()) &&
+            matchesCatalogPriceWithOptionalCoupon(incoming()) &&
             exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
               getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().amountBdt &&
@@ -515,14 +811,18 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         isAdmin() &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'accessTokenCode', 'adminNote', 'updatedAt']) && (
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'accessTokenCode', 'deliveredLicense',
+          'courierName', 'trackingNumber', 'referralCredited',
+          'adminNote', 'updatedAt'
+        ]) && (
           (incoming().status == 'rejected' && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'remote', 'product'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status in ['in_progress', 'completed'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status == 'approved' && existing().orderCategory in ['wallet', 'remote', 'product'] && incoming().accessTokenCode == '') ||
           (incoming().status == 'approved' && isValidTokenId(incoming().accessTokenCode) &&
             existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))) ||
-          (incoming().status == 'pending' && incoming().accessTokenCode == '')
+          (incoming().status == 'pending' && incoming().accessTokenCode == existing().accessTokenCode)
         );
       allow delete: if isValidId(orderId) && isAdmin();
     }
@@ -749,12 +1049,10 @@ service cloud.firestore {
         incoming().adminNote == '' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          // Manual bKash/Nagad/Rocket/Bank payment (Admin verifies TrxID)
           (
             incoming().paymentMethod != 'wallet' &&
             incoming().paymentStatus == 'pending_verification'
           ) ||
-          // Instant Wallet Balance 2000 BDT atomic deduction
           (
             incoming().paymentMethod == 'wallet' &&
             incoming().paymentStatus == 'verified' &&
@@ -828,7 +1126,7 @@ service cloud.firestore {
       }
     }
 
-    // Device Change Requests (Student applies to replace bound Mobile or Laptop/Desktop slot; Admin detaches/swaps)
+    // Device Change Requests
     match /deviceChangeRequests/{requestId} {
       allow get: if isValidId(requestId) && isVerifiedUser() && (
         existing().requesterUid == request.auth.uid || isAdmin()
@@ -868,6 +1166,97 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Product License Vault (Strictly Admin-only; customers read assigned licenses only on their own order doc)
+    match /productLicenses/{licenseId} {
+      allow get: if isValidId(licenseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(licenseId) &&
+        isAdmin() &&
+        isValidProductLicense(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(licenseId) &&
+        isAdmin() &&
+        isValidProductLicense(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(licenseId) && isAdmin();
+    }
+
+    // Verified Student Certificates (Public exact CERT-ID verification, no PII)
+    match /certificates/{certificateId} {
+      allow get: if isValidCertId(certificateId);
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().studentUid == request.auth.uid
+      );
+      allow create: if isValidCertId(certificateId) &&
+        isAdmin() &&
+        isValidCertificate(incoming()) &&
+        incoming().certificateId == certificateId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidCertId(certificateId) &&
+        isAdmin() &&
+        isValidCertificate(incoming()) &&
+        incoming().certificateId == existing().certificateId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidCertId(certificateId) && isAdmin();
+    }
+
+    // Discount Coupon Codes (Admin CRUD; verified buyers can validate active code by exact get & atomically increment usedCount on order create)
+    match /coupons/{couponId} {
+      allow get: if isValidCouponId(couponId) && (
+        isAdmin() || (isVerifiedUser() && existing().isActive == true)
+      );
+      allow list: if isAdmin();
+      allow create: if isValidCouponId(couponId) &&
+        isAdmin() &&
+        isValidCoupon(incoming()) &&
+        incoming().code == couponId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidCouponId(couponId) &&
+        isVerifiedUser() &&
+        isValidCoupon(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().isActive == true &&
+            existing().usedCount < existing().maxUses &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidCouponId(couponId) && isAdmin();
+    }
+
+    // Drivers, Flash Tools & ISP Pinouts Hub
+    match /techResources/{resourceId} {
+      allow get, list: if isAdmin() || (
+        existing().isPublished == true &&
+        (existing().accessLevel == 'free' || isVerifiedUser())
+      );
+      allow create: if isValidId(resourceId) &&
+        isAdmin() &&
+        isValidTechResource(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(resourceId) &&
+        isAdmin() &&
+        isValidTechResource(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(resourceId) && isAdmin();
     }
   }
 }

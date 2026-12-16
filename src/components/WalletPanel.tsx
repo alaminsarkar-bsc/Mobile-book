@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Gift,
   Loader2,
   LogIn,
   ShieldCheck,
@@ -62,9 +63,27 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   const [transactionId, setTransactionId] = useState('');
 
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [copiedReferral, setCopiedReferral] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const referralLink =
+    typeof window !== 'undefined' && user
+      ? `${window.location.origin}/?ref=${user.uid}`
+      : '';
+  const referralReward = settings.referralBonusBdt ?? 50;
+
+  const handleCopyReferral = async () => {
+    if (!referralLink) return;
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      setCopiedReferral(true);
+      setTimeout(() => setCopiedReferral(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   useEffect(() => {
     if (user?.displayName && !buyerName) {
@@ -270,6 +289,58 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Refer Friends & Earn Wallet Bonus */}
+      {referralReward > 0 && referralLink && (
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-xs font-mono uppercase font-bold text-emerald-800">
+              <Gift className="w-4 h-4" />
+              <span>Refer Technicians &amp; Earn ৳{referralReward} Wallet Bonus</span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+              আপনার ইনভাইট লিংক থেকে কেউ জয়েন করে বই, কোর্স, সফটওয়্যার বা রিমোট সার্ভিস অর্ডার করলেই অ্যাডমিন অনুমোদনের পর আপনার ওয়ালেটে{' '}
+              <strong>৳{referralReward}</strong> বোনাস যোগ হবে!
+            </p>
+            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-mono text-emerald-900">
+              <span>
+                Referrals: <strong>{wallet?.referralCount ?? 0}</strong>
+              </span>
+              <span>
+                Bonus Earned:{' '}
+                <strong>৳{(wallet?.referralBonusBdt ?? 0).toLocaleString()}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 md:w-[380px]">
+            <input
+              type="text"
+              readOnly
+              value={referralLink}
+              aria-label="Your referral invite URL"
+              className="flex-1 min-w-0 px-3 py-2 bg-white border border-emerald-300 rounded-md font-mono text-xs text-slate-700"
+            />
+            <button
+              type="button"
+              onClick={() => void handleCopyReferral()}
+              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+            >
+              {copiedReferral ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Copied Link</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Invite Link</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
 
       {successMsg && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md px-4 py-3 text-sm flex items-center gap-2">

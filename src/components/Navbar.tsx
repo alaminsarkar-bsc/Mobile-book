@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Award,
   BookOpen,
   ChevronDown,
   Cpu,
@@ -15,6 +16,7 @@ import {
   UserCircle2,
   Video,
   Wallet,
+  Wrench,
 } from 'lucide-react';
 import type { AccountTab } from './AccountPanel';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -25,6 +27,8 @@ export type AppView =
   | 'training'
   | 'courses'
   | 'remote'
+  | 'tools'
+  | 'certificates'
   | 'account'
   | 'reader'
   | 'admin'
@@ -40,6 +44,8 @@ interface NavbarProps {
   isAdmin: boolean;
   adminActionCount?: number;
   cartCount?: number;
+  apkDownloadUrl?: string;
+  brandShortName?: string;
   onOpenCart?: () => void;
   onSignOut: () => void;
 }
@@ -53,6 +59,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   isAdmin,
   adminActionCount = 0,
   cartCount = 0,
+  apkDownloadUrl = '',
+  brandShortName = 'Al Amin Academy',
   onOpenCart,
   onSignOut,
 }) => {
@@ -83,7 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Cpu className="w-4 h-4" />
             </span>
             <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
-              Al Amin Academy
+              {brandShortName || 'Al Amin Academy'}
             </span>
           </button>
 
@@ -144,6 +152,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Remote Service
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('tools')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'tools'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>Tools &amp; Drivers</span>
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -182,7 +202,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </button>
             )}
-            <PWAInstallButton variant="compact" />
+            <PWAInstallButton
+              variant="compact"
+              apkDownloadUrl={apkDownloadUrl}
+            />
             {isAdmin && (
               <button
                 type="button"
@@ -261,6 +284,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <ReceiptText className="w-4 h-4 text-blue-700" />
                       <span>My Orders & Tokens</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        onOpenAccount('certificates');
+                      }}
+                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <Award className="w-4 h-4 text-amber-600" />
+                      <span>My Certificates</span>
                     </button>
 
                     {isAdmin && (

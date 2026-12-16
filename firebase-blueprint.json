@@ -17,6 +17,11 @@
         "paymentInstructions": { "type": "string", "minLength": 0, "maxLength": 800 },
         "isAvailable": { "type": "boolean" },
         "comboFreeBookEnabled": { "type": "boolean" },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "announcementTone": { "type": "string", "enum": ["info", "emerald", "amber"] },
+        "apkDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "referralBonusBdt": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -34,6 +39,110 @@
         "updatedAt"
       ]
     },
+    "SiteContentCore": {
+      "title": "SiteContentCore",
+      "description": "Brand identity, hero badges, founder bio & portrait, legal notice, and footer CMS copy at siteContent/core.",
+      "type": "object",
+      "properties": {
+        "brandShortName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "brandFullName": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "founderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "founderTitleBadge": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "founderCredentials": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "founderPortraitUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "labBannerUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "labBannerCaption": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "founderEyebrow": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "founderHeading": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "founderBio": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "founderCallPrompt": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "highlight1": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "highlight2": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "highlight3": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "highlight4": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "heroEyebrowHardware": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "heroEyebrowSoftware": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "heroAuthorTagline": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "legalNoticeHeading": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "legalNoticeSummary": { "type": "string", "minLength": 10, "maxLength": 800 },
+        "footerTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "footerTagline": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "footerCopyrightLine": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "brandShortName",
+        "brandFullName",
+        "founderName",
+        "founderTitleBadge",
+        "founderCredentials",
+        "founderPortraitUrl",
+        "labBannerUrl",
+        "labBannerCaption",
+        "founderEyebrow",
+        "founderHeading",
+        "founderBio",
+        "founderCallPrompt",
+        "highlight1",
+        "highlight2",
+        "highlight3",
+        "highlight4",
+        "heroEyebrowHardware",
+        "heroEyebrowSoftware",
+        "heroAuthorTagline",
+        "legalNoticeHeading",
+        "legalNoticeSummary",
+        "footerTitle",
+        "footerTagline",
+        "footerCopyrightLine",
+        "updatedAt"
+      ]
+    },
+    "SiteContentShowcase": {
+      "title": "SiteContentShowcase",
+      "description": "Storefront shop showcase & live training hero CMS copy and images at siteContent/showcase.",
+      "type": "object",
+      "properties": {
+        "shopSectionEyebrow": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shopSectionHeading": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "shopSectionSubtitle": { "type": "string", "minLength": 3, "maxLength": 360 },
+        "shopSoftwareBadge": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "shopSoftwareTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "shopSoftwareDesc": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "shopSoftwareImageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "shopHardwareBadge": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "shopHardwareTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "shopHardwareDesc": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "shopHardwareImageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "trainingEyebrow": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "trainingHeading": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "trainingSubtitle": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "trainingBannerUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "trainingImageCaption": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "trainingShopAddressNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopSectionEyebrow",
+        "shopSectionHeading",
+        "shopSectionSubtitle",
+        "shopSoftwareBadge",
+        "shopSoftwareTitle",
+        "shopSoftwareDesc",
+        "shopSoftwareImageUrl",
+        "shopHardwareBadge",
+        "shopHardwareTitle",
+        "shopHardwareDesc",
+        "shopHardwareImageUrl",
+        "trainingEyebrow",
+        "trainingHeading",
+        "trainingSubtitle",
+        "trainingBannerUrl",
+        "trainingImageCaption",
+        "trainingShopAddressNote",
+        "updatedAt"
+      ]
+    },
     "Wallet": {
       "title": "Wallet",
       "description": "Customer digital wallet holding admin-approved deposits for purchasing books, courses, and remote services.",
@@ -45,6 +154,8 @@
         "balanceBdt": { "type": "number" },
         "totalSpentBdt": { "type": "number" },
         "demoClaimed": { "type": "boolean" },
+        "referralCount": { "type": "number" },
+        "referralBonusBdt": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -79,6 +190,13 @@
         "amountBdt": { "type": "number" },
         "status": { "type": "string", "enum": ["pending", "approved", "in_progress", "completed", "rejected", "service_failed"] },
         "accessTokenCode": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "deliveredLicense": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "courierName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "trackingNumber": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "couponCode": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "discountBdt": { "type": "number" },
+        "referredByUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "referralCredited": { "type": "boolean" },
         "adminNote": { "type": "string", "minLength": 0, "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -245,6 +363,7 @@
         "stockStatus": { "type": "string", "enum": ["in_stock", "pre_order", "out_of_stock"] },
         "imageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
         "isPublished": { "type": "boolean" },
+        "autoDeliverEnabled": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -258,6 +377,38 @@
         "regularPriceBdt",
         "stockStatus",
         "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductLicense": {
+      "title": "ProductLicense",
+      "description": "Admin-only stock of digital license keys and login credentials assigned to shop orders upon payment verification.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "licenseKey": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "note": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["available", "assigned", "revoked"] },
+        "assignedOrderId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "assignedBuyerUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "assignedBuyerEmail": { "type": "string", "minLength": 0, "maxLength": 150 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "assignedAt": { "type": ["string", "null"], "format": "date-time" }
+      },
+      "required": [
+        "productId",
+        "productTitle",
+        "licenseKey",
+        "note",
+        "status",
+        "assignedOrderId",
+        "assignedBuyerUid",
+        "assignedBuyerEmail",
+        "createdByUid",
         "createdAt",
         "updatedAt"
       ]
@@ -438,12 +589,113 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Verified student graduation or course completion certificate keyed by public CERT-XXXX-XXXX ID.",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string", "minLength": 8, "maxLength": 40, "pattern": "^CERT-[A-Z0-9\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "programTitle": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "programType": { "type": "string", "enum": ["live_training", "video_course", "hardware_diploma"] },
+        "batchOrRef": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "gradeOrRemarks": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "issuedDateLabel": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "issuedByName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "certificateId",
+        "studentUid",
+        "studentName",
+        "programTitle",
+        "programType",
+        "batchOrRef",
+        "gradeOrRemarks",
+        "issuedDateLabel",
+        "issuedByName",
+        "status",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Discount promo code applied at checkout.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "discountType": { "type": "string", "enum": ["fixed", "percent"] },
+        "discountValue": { "type": "number" },
+        "minOrderBdt": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "appliesTo": { "type": "string", "enum": ["all", "book", "course", "remote", "product"] },
+        "description": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "discountType",
+        "discountValue",
+        "minOrderBdt",
+        "maxUses",
+        "usedCount",
+        "appliesTo",
+        "description",
+        "isActive",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TechResource": {
+      "title": "TechResource",
+      "description": "Drivers, Flash Tools, Firmware, and ISP Pinout reference links.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["driver", "flash_tool", "pinout", "firmware"] },
+        "brandOrCpu": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "versionLabel": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "description": { "type": "string", "minLength": 3, "maxLength": 360 },
+        "downloadUrl": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "accessLevel": { "type": "string", "enum": ["free", "verified_user"] },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "brandOrCpu",
+        "versionLabel",
+        "description",
+        "downloadUrl",
+        "accessLevel",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Publicly readable book pricing and payment configuration ('main' for Hardware Book & merchant accounts, 'software_book' for Mobile Software Repair Book)."
+    },
+    "/siteContent/{sectionId}": {
+      "schema": { "$ref": "#/entities/SiteContentCore" },
+      "description": "Publicly readable front-end CMS content ('core' for brand/hero/founder/legal/footer, 'showcase' for shop & training sections)."
     },
     "/wallets/{uid}": {
       "schema": { "$ref": "#/entities/Wallet" },
@@ -477,6 +729,10 @@
       "schema": { "$ref": "#/entities/StoreProduct" },
       "description": "E-commerce catalog of software licenses/activations and repair hardware tools."
     },
+    "/productLicenses/{licenseId}": {
+      "schema": { "$ref": "#/entities/ProductLicense" },
+      "description": "Admin-only digital license keys & credentials stock vault."
+    },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Admin role registry."
@@ -500,6 +756,18 @@
     "/deviceChangeRequests/{requestId}": {
       "schema": { "$ref": "#/entities/DeviceChangeRequest" },
       "description": "Requests to replace a bound mobile or desktop device slot on an AccessToken."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Verified academy completion certificates keyed by CERT-XXXX-XXXX."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional discount codes keyed by uppercase code."
+    },
+    "/techResources/{resourceId}": {
+      "schema": { "$ref": "#/entities/TechResource" },
+      "description": "Mobile repair drivers, flash tools, firmware, and ISP pinout links."
     }
   }
 }

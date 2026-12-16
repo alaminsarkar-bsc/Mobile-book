@@ -5,17 +5,22 @@ import {
   Check,
   Cpu,
   KeyRound,
+  MessageCircle,
+  Phone,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { BookCoverArt } from './BookCoverArt';
 import {
   BOOK_ITEM_ID,
+  DEFAULT_SITE_CONTENT,
+  formatSupportContact,
   FREE_SAMPLE_END_PAGE,
   SOFTWARE_BOOK_ITEM_ID,
   SOFTWARE_TOTAL_BOOK_PAGES,
   TOTAL_BOOK_PAGES,
   type BookId,
+  type SiteContent,
   type StoreSettings,
 } from '../types/bookStore';
 
@@ -24,6 +29,7 @@ interface StorefrontHeroProps {
   onSelectBook: (bookId: BookId) => void;
   hardwareSettings: StoreSettings;
   softwareSettings: StoreSettings;
+  siteContent?: SiteContent;
   onBuyClick: (bookId: BookId) => void;
   onOpenSample: (bookId: BookId) => void;
   onOpenTokenReader: (bookId: BookId) => void;
@@ -34,6 +40,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   onSelectBook,
   hardwareSettings,
   softwareSettings,
+  siteContent = DEFAULT_SITE_CONTENT,
   onBuyClick,
   onOpenSample,
   onOpenTokenReader,
@@ -193,8 +200,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               }`}
             >
               {isSoftware
-                ? 'Software & iOS Edition · 2026 · Basic to Professional'
-                : 'Technical Training Edition · 2026 · বাংলা ও English'}
+                ? siteContent.heroEyebrowSoftware
+                : siteContent.heroEyebrowHardware}
             </p>
 
             <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold text-slate-900 tracking-tight leading-[1.14] mb-4">
@@ -212,14 +219,14 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   Author
                 </span>
                 <span className="font-semibold text-slate-900 block">
-                  MD Al Amin Sarkar
+                  {siteContent.founderName}
                 </span>
                 <span
                   className={`block text-[11px] font-medium ${
                     isSoftware ? 'text-emerald-700' : 'text-blue-700'
                   }`}
                 >
-                  Senior Trainer · 15+ Yrs Exp.
+                  {siteContent.heroAuthorTagline}
                 </span>
               </div>
               <div>
@@ -340,16 +347,38 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>
-                  Token-protected online reader with instant chapter jump navigation.
-                  WhatsApp{' '}
-                  <span className="font-mono font-medium text-slate-700">
-                    {hardwareSettings.whatsappNumber || 'configured in store'}
-                  </span>
-                </span>
-              </div>
+              {(() => {
+                const contact = formatSupportContact(
+                  hardwareSettings.whatsappNumber,
+                  'আসসালামু আলাইকুম স্যার, বই বা ট্রেনিং সম্পর্কে জানতে চাচ্ছি।'
+                );
+                return (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Token-protected online reader</span>
+                    </span>
+                    <span className="text-slate-300">·</span>
+                    <a
+                      href={contact.telHref}
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-blue-700 hover:underline"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>Call: {contact.displayNumber}</span>
+                    </a>
+                    <span className="text-slate-300">·</span>
+                    <a
+                      href={contact.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 hover:underline"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  </div>
+                );
+              })()}
 
               <button
                 type="button"

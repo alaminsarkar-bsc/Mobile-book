@@ -9,14 +9,22 @@ import {
   Minus,
   Plus,
   ShoppingCart,
+  Tag,
   Trash2,
   Wallet,
   X,
 } from 'lucide-react';
-import { createOrder, payOrderWithWallet } from '../services/storeService';
+import {
+  computeCouponDiscount,
+  createOrder,
+  getStoredReferrerUid,
+  payOrderWithWallet,
+  validateCouponCode,
+} from '../services/storeService';
 import {
   SCHEMA_LIMITS,
   type CartItem,
+  type CouponRecord,
   type PaymentMethod,
   type StoreSettings,
   type WalletRecord,
@@ -72,6 +80,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponRecord | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   useEffect(() => {
     if (user?.displayName && !buyerName) {
@@ -83,6 +95,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     if (!open) {
       setErrorMsg('');
       setSuccessMsg('');
+      setCouponError('');
     }
   }, [open]);
 
@@ -90,10 +103,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     () => items.reduce((sum, i) => sum + i.quantity, 0),
     [items]
   );
-  const totalAmountBdt = useMemo(
+  const subtotalAmountBdt = useMemo(
     () => items.reduce((sum, i) => sum + i.priceBdt * i.quantity, 0),
     [items]
   );
+  const discountedItem = useMemo(() => {
+    if (!appliedCoupon || items.length === 0) return null;
+    const eligible = items
+      .filter((i) => i.priceBdt * i.quantity >= appliedCoupon.minOrderBdt)
+      .sort((a, b) => b.priceBdt * b.quantity - a.priceBdt * a.quantity);
+    return eligible[0] ?? null;
+  }, [appliedCoupon, items]);
+
+  const discountBdt = useMemo(() => {
+    if (!appliedCoupon || !discountedItem) return 0;
+    return computeCouponDiscount(
+      discountedItem.priceBdt * discountedItem.quantity,
+      appliedCoupon
+    );
+  }, [appliedCoupon, discountedItem]);
+
+  const totalAmountBdt = Math.max(0, subtotalAmountBdt - discountBdt);
+
   const hasHardwareCourierItem = useMemo(
     () => items.some((i) => i.deliveryType === 'courier'),
     [items]
@@ -108,6 +139,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const isWalletPayment = paymentMethod === 'wallet';
   const walletBalance = wallet?.balanceBdt ?? 0;
   const hasEnoughWallet = walletBalance >= totalAmountBdt;
+  const referredByUid = getStoredReferrerUid(user?.uid);
 
   const getAccountNumber = (): string => {
     switch (paymentMethod) {
@@ -131,6 +163,44 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setTimeout(() => setCopiedAccount(false), 1800);
     } catch {
       // Ignore clipboard failure
+    }
+  };
+
+  const handleApplyCoupon = async () => {
+    setCouponError('');
+    if (!user || !user.emailVerified) {
+      setCouponError('Please sign in with verified Gmail first to apply a coupon.');
+      return;
+    }
+    if (!couponInput.trim()) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    const maxItemTotal = items.reduce(
+      (maxVal, it) => Math.max(maxVal, it.priceBdt * it.quantity),
+      0
+    );
+    setCheckingCoupon(true);
+    try {
+      const res = await validateCouponCode({
+        rawCode: couponInput,
+        category: 'product',
+        basePriceBdt: maxItemTotal,
+      });
+      if (!res.valid || !res.coupon) {
+        setAppliedCoupon(null);
+        setCouponError(res.reason || 'Coupon is not valid for these cart items.');
+      } else {
+        setAppliedCoupon(res.coupon);
+        setCouponInput(res.coupon.code);
+      }
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(
+        err instanceof Error ? err.message : 'Unable to validate coupon.'
+      );
+    } finally {
+      setCheckingCoupon(false);
     }
   };
 
@@ -165,7 +235,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           );
         }
         // 1 atomic batch per cart item to satisfy firestore.rules wallet-order price invariants
-        for (const item of items) {
+        for (let idx = 0; idx < items.length; idx++) {
+          const item = items[idx];
+          const rawTotal = item.priceBdt * item.quantity;
+          const applyCouponHere =
+            Boolean(appliedCoupon && discountedItem?.productId === item.productId && discountBdt > 0);
           await payOrderWithWallet({
             buyerUid: user.uid,
             buyerName,
@@ -176,14 +250,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             itemTitle: item.title,
             quantity: item.quantity,
             deviceInfo: cleanDelivery,
-            amountBdt: item.priceBdt * item.quantity,
+            amountBdt: applyCouponHere ? Math.max(1, rawTotal - discountBdt) : rawTotal,
+            ...(applyCouponHere && appliedCoupon
+              ? { couponCode: appliedCoupon.code, discountBdt }
+              : {}),
+            ...(idx === 0 && referredByUid ? { referredByUid } : {}),
           });
         }
         setSuccessMsg(
           `${items.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও ডেলিভারি My Orders-এ দেখা যাবে।`
         );
       } else {
-        for (const item of items) {
+        for (let idx = 0; idx < items.length; idx++) {
+          const item = items[idx];
+          const rawTotal = item.priceBdt * item.quantity;
+          const applyCouponHere =
+            Boolean(appliedCoupon && discountedItem?.productId === item.productId && discountBdt > 0);
           await createOrder({
             buyerUid: user.uid,
             buyerName,
@@ -197,7 +279,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             paymentMethod,
             senderNumber,
             transactionId,
-            amountBdt: item.priceBdt * item.quantity,
+            amountBdt: applyCouponHere ? Math.max(1, rawTotal - discountBdt) : rawTotal,
+            ...(applyCouponHere && appliedCoupon
+              ? { couponCode: appliedCoupon.code, discountBdt }
+              : {}),
+            ...(idx === 0 && referredByUid ? { referredByUid } : {}),
           });
         }
         setSuccessMsg(
@@ -205,6 +291,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         );
       }
       onClearCart();
+      setAppliedCoupon(null);
+      setCouponInput('');
       setTransactionId('');
       setSenderNumber('');
     } catch (err) {
@@ -360,14 +448,76 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 ))}
               </div>
 
+              {/* Promo Coupon Box */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-mono uppercase font-semibold text-slate-700">
+                    <Tag className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                    <span>Promo Coupon</span>
+                  </span>
+                  {discountBdt > 0 && (
+                    <span className="font-mono font-bold text-emerald-700">
+                      -৳{discountBdt.toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                {appliedCoupon && discountedItem ? (
+                  <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-200 rounded px-3 py-2 text-xs">
+                    <span className="text-emerald-900 truncate">
+                      <strong className="font-mono">{appliedCoupon.code}</strong> applied to{' '}
+                      {discountedItem.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponInput('');
+                        setCouponError('');
+                      }}
+                      className="text-rose-700 font-semibold hover:underline cursor-pointer shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      placeholder="Promo code (e.g. SAVE50)"
+                      className="flex-1 min-w-0 px-3 py-2 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md"
+                    />
+                    <button
+                      type="button"
+                      disabled={checkingCoupon}
+                      onClick={() => void handleApplyCoupon()}
+                      className="px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                    >
+                      {checkingCoupon ? '...' : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {couponError && (
+                  <p className="text-[11px] text-rose-700">{couponError}</p>
+                )}
+              </div>
+
               {/* Order Total */}
               <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-center justify-between">
                 <span className="text-xs font-mono uppercase text-slate-600 font-semibold">
                   Cart Total ({totalUnits} items)
                 </span>
-                <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
-                  ৳{totalAmountBdt.toLocaleString()}
-                </span>
+                <div className="text-right">
+                  {discountBdt > 0 && (
+                    <span className="block text-[11px] font-mono text-slate-400 line-through">
+                      ৳{subtotalAmountBdt.toLocaleString()}
+                    </span>
+                  )}
+                  <span className="text-lg font-extrabold font-mono text-slate-900 tabular-nums">
+                    ৳{totalAmountBdt.toLocaleString()}
+                  </span>
+                </div>
               </div>
 
               {!user || !user.emailVerified ? (

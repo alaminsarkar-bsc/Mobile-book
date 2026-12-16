@@ -7,22 +7,29 @@ import {
   Copy,
   KeyRound,
   LogIn,
+  MessageCircle,
   MonitorSmartphone,
+  Phone,
   Play,
+  Printer,
   ReceiptText,
   RefreshCcw,
+  Tag,
+  Truck,
   Wallet,
   Wrench,
   XCircle,
 } from 'lucide-react';
 import { buildRefundApplicationUrl } from '../services/storeService';
 import {
+  formatSupportContact,
   SOFTWARE_BOOK_ITEM_ID,
   SOFTWARE_TOTAL_BOOK_PAGES,
   TOTAL_BOOK_PAGES,
   type OrderRecord,
   type RefundRequestRecord,
 } from '../types/bookStore';
+import { PrintableInvoiceModal } from './PrintableInvoiceModal';
 
 interface MyOrdersPanelProps {
   user: User | null;
@@ -52,6 +59,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
   embedded = false,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
   const refundByOrderId = new Map(refundRequests.map((r) => [r.orderId, r]));
 
   const handleCopyToken = async (tokenCode: string) => {
@@ -175,6 +183,10 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
           {orders.map((order) => {
             const isApprovedToken =
               order.status === 'approved' && Boolean(order.accessTokenCode);
+            const hasDeliveredLicense =
+              order.orderCategory === 'product' &&
+              Boolean(order.deliveredLicense?.trim()) &&
+              (order.status === 'approved' || order.status === 'completed');
             const isApprovedProduct =
               order.orderCategory === 'product' && order.status === 'approved';
             const isApprovedWalletDeposit =
@@ -226,7 +238,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase">
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono font-semibold uppercase">
                     {isApprovedToken ||
                     isApprovedWalletDeposit ||
                     isApprovedProduct ||
@@ -262,6 +274,15 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                         Pending Verification
                       </span>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => setInvoiceOrder(order)}
+                      className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-700 rounded normal-case font-sans font-semibold text-xs cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                      <span>Print Receipt</span>
+                    </button>
                   </div>
                 </div>
 
@@ -308,11 +329,66 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                     <span className="block text-slate-500 font-mono uppercase text-[10px]">
                       Amount
                     </span>
-                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                      ৳{order.amountBdt}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        ৳{order.amountBdt}
+                      </span>
+                      {order.couponCode && (order.discountBdt ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded font-mono text-[10px] font-semibold">
+                          <Tag className="w-2.5 h-2.5" />
+                          {order.couponCode} (-৳{order.discountBdt})
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
+
+                {(order.courierName || order.trackingNumber) && (
+                  <div className="mb-3 bg-blue-50 border border-blue-200 rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Truck className="w-4 h-4 text-blue-700 mt-0.5 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-mono uppercase text-[10px] text-blue-800 font-bold block">
+                          Courier Dispatch &amp; Live Tracking
+                        </span>
+                        <p className="text-slate-800 font-medium break-words">
+                          Courier:{' '}
+                          <strong className="text-slate-900">
+                            {order.courierName || 'Standard Courier'}
+                          </strong>
+                          {order.trackingNumber && (
+                            <>
+                              {' '}
+                              · Tracking ID:{' '}
+                              <code className="font-mono font-bold text-[#0B1F4D]">
+                                {order.trackingNumber}
+                              </code>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    {order.trackingNumber && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopyToken(order.trackingNumber!)}
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-white border border-blue-300 rounded text-blue-800 hover:bg-blue-100 cursor-pointer shrink-0"
+                      >
+                        {copiedId === order.trackingNumber ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Tracking</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {isApprovedToken && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -376,6 +452,43 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                   </div>
                 )}
 
+                {hasDeliveredLicense && order.deliveredLicense && (
+                  <div className="mb-3 bg-emerald-50 border border-emerald-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase text-emerald-800 font-bold">
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Delivered Digital License / Credentials</span>
+                      </span>
+                      <div className="mt-2 bg-white border border-emerald-200 rounded px-3.5 py-2.5">
+                        <pre className="font-mono text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-wrap break-all">
+                          {order.deliveredLicense}
+                        </pre>
+                      </div>
+                      <p className="text-[11px] text-emerald-900 mt-1.5">
+                        পেমেন্ট ভেরিফিকেশন সম্পন্ন! উপরের লাইসেন্স কী / লগইন তথ্য কপি করে সরাসরি ব্যবহার করুন।
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleCopyToken(order.deliveredLicense!)}
+                      className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold bg-[#062E2B] hover:bg-[#0A4742] text-white rounded-md transition-colors cursor-pointer shrink-0"
+                    >
+                      {copiedId === order.deliveredLicense ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>License Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Copy License</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
                 {order.orderCategory === 'wallet' && (
                   <div className="bg-slate-50 border border-slate-200 rounded px-4 py-3 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3">
                     <span>
@@ -419,11 +532,32 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                           ? 'Waiting for admin license activation or courier dispatch update.'
                           : 'Waiting for admin verification. Keep AnyDesk & USB cable ready.')}
                     </div>
-                    {whatsappNumber && (
-                      <span className="font-mono text-slate-600 shrink-0">
-                        WhatsApp: {whatsappNumber}
-                      </span>
-                    )}
+                    {(() => {
+                      const contact = formatSupportContact(
+                        whatsappNumber,
+                        `আসসালামু আলাইকুম, আমার অর্ডার (${order.itemTitle}) নিয়ে সাহায্য চাই।`
+                      );
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <a
+                            href={contact.telHref}
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded font-mono text-slate-800"
+                          >
+                            <Phone className="w-3 h-3 text-blue-700" />
+                            <span>Call: {contact.displayNumber}</span>
+                          </a>
+                          <a
+                            href={contact.whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 rounded font-mono text-emerald-800"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            <span>WhatsApp</span>
+                          </a>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -494,6 +628,12 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
           })}
         </div>
       )}
+
+      <PrintableInvoiceModal
+        order={invoiceOrder}
+        whatsappNumber={whatsappNumber}
+        onClose={() => setInvoiceOrder(null)}
+      />
     </section>
   );
 };

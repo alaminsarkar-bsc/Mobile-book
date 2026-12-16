@@ -374,13 +374,21 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                       {product.subtitle}
                     </p>
 
-                    <div className="pt-1 flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
-                      {product.deliveryType === 'courier' ? (
-                        <Truck className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                      ) : (
-                        <Zap className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                      )}
-                      <span>{DELIVERY_LABELS[product.deliveryType]}</span>
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500 font-medium">
+                      <span className="inline-flex items-center gap-1.5">
+                        {product.deliveryType === 'courier' ? (
+                          <Truck className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                        ) : (
+                          <Zap className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                        )}
+                        <span>{DELIVERY_LABELS[product.deliveryType]}</span>
+                      </span>
+                      {product.deliveryType === 'instant_license' &&
+                        product.autoDeliverEnabled !== false && (
+                          <span className="px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded font-mono text-[10px] font-bold">
+                            Auto-Delivery
+                          </span>
+                        )}
                     </div>
                   </div>
                 </div>

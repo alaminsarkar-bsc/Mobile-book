@@ -8,16 +8,19 @@ import {
   FileText,
   Loader2,
   LogIn,
+  MessageCircle,
+  Phone,
   RefreshCcw,
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
 import { submitRefundApplication } from '../services/storeService';
-import type {
-  OrderRecord,
-  RefundRequestRecord,
-  RefundTarget,
-  StoreSettings,
+import {
+  formatSupportContact,
+  type OrderRecord,
+  type RefundRequestRecord,
+  type RefundTarget,
+  type StoreSettings,
 } from '../types/bookStore';
 
 interface PolicyPagesProps {
@@ -312,14 +315,36 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
           </div>
 
           <div className="p-5 sm:p-8 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="text-xs text-slate-600">
-              <strong className="text-slate-900 block text-sm mb-0.5">
+            <div className="text-xs text-slate-600 space-y-1.5">
+              <strong className="text-slate-900 block text-sm">
                 Need Policy Clarification or Support?
               </strong>
-              <span>
-                WhatsApp Support: {settings.whatsappNumber || 'Contact Admin'} ·{' '}
-                অথবা আমাদের রিফান্ড পলিসি দেখুন।
-              </span>
+              {(() => {
+                const contact = formatSupportContact(
+                  settings.whatsappNumber,
+                  'আসসালামু আলাইকুম স্যার, একাডেমির নীতিমালা ও সাপোর্ট সম্পর্কে জানতে চাচ্ছি।'
+                );
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={contact.telHref}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 font-mono font-semibold rounded"
+                    >
+                      <Phone className="w-3 h-3 text-blue-700" />
+                      <span>Call: {contact.displayNumber}</span>
+                    </a>
+                    <a
+                      href={contact.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-semibold rounded"
+                    >
+                      <MessageCircle className="w-3 h-3" />
+                      <span>WhatsApp: {contact.displayNumber}</span>
+                    </a>
+                  </div>
+                );
+              })()}
             </div>
             <button
               type="button"

@@ -4,16 +4,19 @@ import {
   Clock,
   Laptop,
   Loader2,
+  MessageCircle,
   MonitorSmartphone,
+  Phone,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { fetchAvailableRemoteServices } from '../services/storeService';
-import type {
-  CheckoutItem,
-  RemotePlatform,
-  RemoteServiceRecord,
-  StoreSettings,
+import {
+  formatSupportContact,
+  type CheckoutItem,
+  type RemotePlatform,
+  type RemoteServiceRecord,
+  type StoreSettings,
 } from '../types/bookStore';
 import { LegalComplianceNotice } from './LegalComplianceNotice';
 
@@ -165,8 +168,34 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
           <p className="text-sm text-slate-600 mb-5">
             {isAdmin
               ? 'Seller Admin → Remote Services ট্যাব থেকে Android ও iPhone রিমোট বাইপাস সার্ভিসগুলো যোগ করুন বা স্টার্টার সার্ভিস লোড করুন।'
-              : `কাস্টম Android বা iPhone রিমোট কাজের জন্য সরাসরি WhatsApp (${settings.whatsappNumber || 'Admin Support'})-এ যোগাযোগ করুন।`}
+              : `কাস্টম Android বা iPhone রিমোট কাজের জন্য সরাসরি কল বা WhatsApp (${formatSupportContact(settings.whatsappNumber).displayNumber})-এ যোগাযোগ করুন।`}
           </p>
+          {!isAdmin && (() => {
+            const contact = formatSupportContact(
+              settings.whatsappNumber,
+              'আসসালামু আলাইকুম, রিমোট সার্ভিস নিয়ে কথা বলতে চাই।'
+            );
+            return (
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <a
+                  href={contact.telHref}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Call {contact.displayNumber}</span>
+                </a>
+                <a
+                  href={contact.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>WhatsApp Chat</span>
+                </a>
+              </div>
+            );
+          })()}
           {isAdmin && (
             <button
               type="button"
@@ -272,11 +301,34 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
             </h3>
             <p className="text-xs text-slate-300 mt-0.5">
               Windows 10/11 PC, ভালো USB ডাটা কেবল, AnyDesk / TeamViewer এবং
-              স্থিতিশীল ইন্টারনেট সংযোগ রাখুন। সহায়তার জন্য WhatsApp:{' '}
-              <span className="font-mono text-white font-semibold">
-                {settings.whatsappNumber || 'configured in store'}
-              </span>
+              স্থিতিশীল ইন্টারনেট সংযোগ রাখুন।
             </p>
+            {(() => {
+              const contact = formatSupportContact(
+                settings.whatsappNumber,
+                'আসসালামু আলাইকুম, রিমোট AnyDesk সেশনের জন্য সাহায্য প্রয়োজন।'
+              );
+              return (
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <a
+                    href={contact.telHref}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-mono font-semibold rounded"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-blue-300" />
+                    <span>Call: {contact.displayNumber}</span>
+                  </a>
+                  <a
+                    href={contact.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-semibold rounded"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp: {contact.displayNumber}</span>
+                  </a>
+                </div>
+              );
+            })()}
           </div>
         </div>
         <div className="inline-flex items-center gap-1.5 text-xs font-mono text-emerald-300 shrink-0">

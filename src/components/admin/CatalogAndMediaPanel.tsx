@@ -1,0 +1,2103 @@
+import React, { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Download,
+  ImagePlus,
+  KeyRound,
+  ListVideo,
+  Loader2,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import {
+  SCHEMA_LIMITS,
+  SOFTWARE_PDF_ASSET_URL,
+  type CourseLessonRecord,
+  type CourseRecord,
+  type ProductCategory,
+  type ProductDeliveryType,
+  type ProductLicenseRecord,
+  type ProductStockStatus,
+  type RemotePlatform,
+  type RemoteServiceRecord,
+  type StoreProductRecord,
+  type StoreSettings,
+} from '../../types/bookStore';
+import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
+
+// ==================== 1. BOOKS & 1+1 COMBO OFFER SETTINGS ====================
+
+interface BooksSettingsViewProps {
+  settings: StoreSettings;
+  softwareSettings: StoreSettings;
+  formSettings: Omit<StoreSettings, 'updatedAt'>;
+  onChangeFormSettings: (next: Omit<StoreSettings, 'updatedAt'>) => void;
+  priceBdtInput: string;
+  onChangePriceBdtInput: (val: string) => void;
+  regularPriceBdtInput: string;
+  onChangeRegularPriceBdtInput: (val: string) => void;
+  savingSettings: boolean;
+  settingsSavedMsg: string;
+  onSaveMainBook: (e: React.FormEvent) => void;
+  swFormSettings: {
+    bookTitle: string;
+    bookSubtitle: string;
+    isAvailable: boolean;
+  };
+  onChangeSwFormSettings: (next: {
+    bookTitle: string;
+    bookSubtitle: string;
+    isAvailable: boolean;
+  }) => void;
+  swPriceInput: string;
+  onChangeSwPriceInput: (val: string) => void;
+  swRegularPriceInput: string;
+  onChangeSwRegularPriceInput: (val: string) => void;
+  savingSwSettings: boolean;
+  swSettingsSavedMsg: string;
+  onSaveSoftwareBook: (e: React.FormEvent) => void;
+}
+
+export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
+  settings,
+  softwareSettings,
+  formSettings,
+  onChangeFormSettings,
+  priceBdtInput,
+  onChangePriceBdtInput,
+  regularPriceBdtInput,
+  onChangeRegularPriceBdtInput,
+  savingSettings,
+  settingsSavedMsg,
+  onSaveMainBook,
+  swFormSettings,
+  onChangeSwFormSettings,
+  swPriceInput,
+  onChangeSwPriceInput,
+  swRegularPriceInput,
+  onChangeSwRegularPriceInput,
+  savingSwSettings,
+  swSettingsSavedMsg,
+  onSaveSoftwareBook,
+}) => {
+  return (
+    <div className="space-y-6">
+      <AdminSubjectHeader
+        subjectGroup="Catalog · Repair Books"
+        title="PDF Books Catalog & 1+1 Free Combo Offer"
+        description="হার্ডওয়্যার ৩০৮ পৃষ্ঠার বই ও সফটওয়্যার ২৬ পৃষ্ঠার বইয়ের শিরোনাম, মূল্য এবং ১টি কিনলে আরেকটি ফ্রি অফার আলাদাভাবে নিয়ন্ত্রণ করুন।"
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+        {/* Book 01: Hardware Repair Book */}
+        <form
+          onSubmit={onSaveMainBook}
+          className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
+        >
+          <div>
+            <span className="text-[11px] font-mono uppercase text-blue-700 font-semibold">
+              Book 01 · Hardware &amp; Schematics (308 Pages)
+            </span>
+            <h3 className="text-base font-bold text-slate-900 mt-0.5">
+              Hardware Repair PDF Book Settings
+            </h3>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Book Title
+              </label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                maxLength={160}
+                value={formSettings.bookTitle}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    bookTitle: e.target.value,
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Book Subtitle / Description
+              </label>
+              <textarea
+                rows={2}
+                required
+                minLength={3}
+                maxLength={320}
+                value={formSettings.bookSubtitle}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    bookSubtitle: e.target.value,
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Selling Price (৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={SCHEMA_LIMITS.priceBdt.min}
+                  max={SCHEMA_LIMITS.priceBdt.max}
+                  value={priceBdtInput}
+                  onChange={(e) => onChangePriceBdtInput(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+                <span className="block text-[11px] text-slate-500 mt-1">
+                  Live: ৳{settings.priceBdt.toLocaleString()}
+                </span>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Regular Price (৳)
+                </label>
+                <input
+                  type="number"
+                  min={SCHEMA_LIMITS.regularPriceBdt.min}
+                  max={SCHEMA_LIMITS.regularPriceBdt.max}
+                  value={regularPriceBdtInput}
+                  onChange={(e) => onChangeRegularPriceBdtInput(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3.5 space-y-1">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formSettings.comboFreeBookEnabled)}
+                  onChange={(e) =>
+                    onChangeFormSettings({
+                      ...formSettings,
+                      comboFreeBookEnabled: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 mt-0.5 accent-emerald-700"
+                />
+                <span className="text-xs font-bold text-emerald-950 leading-snug">
+                  ১টি বইয়ের সাথে অপর বইটি ফ্রি দিন (1+1 Combo Offer)
+                </span>
+              </label>
+              <p className="text-[11px] text-emerald-900 pl-6 leading-relaxed">
+                চালু করলে কাস্টমার Hardware বা Software যেকোনো ১টি বই কিনলেই
+                অটোমেটিক ২টি বই-ই আনলক হবে।
+              </p>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formSettings.isAvailable}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    isAvailable: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 accent-[#0B1F4D]"
+              />
+              <span>Accept online orders for Book 01</span>
+            </label>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            {settingsSavedMsg ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <ShieldCheck className="w-4 h-4" />
+                {settingsSavedMsg}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500">
+                Reflects immediately on storefront
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save Book 01 Settings</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Book 02: Software Repair Book */}
+        <form
+          onSubmit={onSaveSoftwareBook}
+          className="bg-white border border-emerald-200 rounded-lg p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-mono uppercase text-emerald-700 font-semibold">
+                Book 02 · Mobile Software &amp; iOS PDF (26 Pages)
+              </span>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">
+                Software Repair PDF Book Settings
+              </h3>
+            </div>
+            <a
+              href={SOFTWARE_PDF_ASSET_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold rounded-md shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Open PDF</span>
+            </a>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Software Book Title
+              </label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                maxLength={160}
+                value={swFormSettings.bookTitle}
+                onChange={(e) =>
+                  onChangeSwFormSettings({
+                    ...swFormSettings,
+                    bookTitle: e.target.value,
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Software Book Subtitle / Description
+              </label>
+              <textarea
+                rows={2}
+                required
+                minLength={3}
+                maxLength={320}
+                value={swFormSettings.bookSubtitle}
+                onChange={(e) =>
+                  onChangeSwFormSettings({
+                    ...swFormSettings,
+                    bookSubtitle: e.target.value,
+                  })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Selling Price (৳) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={SCHEMA_LIMITS.priceBdt.min}
+                  max={SCHEMA_LIMITS.priceBdt.max}
+                  value={swPriceInput}
+                  onChange={(e) => onChangeSwPriceInput(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+                <span className="block text-[11px] text-slate-500 mt-1">
+                  Live: ৳{softwareSettings.priceBdt.toLocaleString()}
+                </span>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Regular Price (৳)
+                </label>
+                <input
+                  type="number"
+                  min={SCHEMA_LIMITS.regularPriceBdt.min}
+                  max={SCHEMA_LIMITS.regularPriceBdt.max}
+                  value={swRegularPriceInput}
+                  onChange={(e) => onChangeSwRegularPriceInput(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                />
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={swFormSettings.isAvailable}
+                onChange={(e) =>
+                  onChangeSwFormSettings({
+                    ...swFormSettings,
+                    isAvailable: e.target.checked,
+                  })
+                }
+                className="w-4 h-4 accent-[#062E2B]"
+              />
+              <span>Accept online orders for Book 02 (Software PDF)</span>
+            </label>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            {swSettingsSavedMsg ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <ShieldCheck className="w-4 h-4" />
+                {swSettingsSavedMsg}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
+                12 Chapters · Any-CPU IMEI &amp; Locks
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={savingSwSettings}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingSwSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save Book 02 Settings</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// ==================== 2. MERCHANT PAYMENT ACCOUNTS SETTINGS ====================
+
+interface PaymentSettingsViewProps {
+  formSettings: Omit<StoreSettings, 'updatedAt'>;
+  onChangeFormSettings: (next: Omit<StoreSettings, 'updatedAt'>) => void;
+  savingSettings: boolean;
+  settingsSavedMsg: string;
+  onSave: (e: React.FormEvent) => void;
+}
+
+export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
+  formSettings,
+  onChangeFormSettings,
+  savingSettings,
+  settingsSavedMsg,
+  onSave,
+}) => {
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <AdminSubjectHeader
+        subjectGroup="Overview & Merchant"
+        title="Merchant Payment Accounts & Checkout Guide"
+        description="এখানে সেভ করা bKash, Nagad, Rocket, Bank ও WhatsApp নম্বর একযোগে Books, Shop & Software, Courses, Wallet Deposits ও Remote Service চেকআউটে ব্যবহৃত হবে।"
+      />
+
+      <form
+        onSubmit={onSave}
+        className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-5"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              bKash Number
+            </label>
+            <input
+              type="text"
+              maxLength={30}
+              value={formSettings.bkashNumber}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  bkashNumber: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nagad Number
+            </label>
+            <input
+              type="text"
+              maxLength={30}
+              value={formSettings.nagadNumber}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  nagadNumber: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Rocket Number
+            </label>
+            <input
+              type="text"
+              maxLength={30}
+              value={formSettings.rocketNumber}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  rocketNumber: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Support Call &amp; WhatsApp Number
+            </label>
+            <input
+              type="text"
+              maxLength={30}
+              placeholder="01411170955"
+              value={formSettings.whatsappNumber}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  whatsappNumber: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              শিক্ষার্থীরা এই নম্বরে সরাসরি ফোন কল এবং WhatsApp মেসেজ করতে পারবে।
+            </p>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Bank Transfer Details
+            </label>
+            <input
+              type="text"
+              maxLength={400}
+              value={formSettings.bankDetails}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  bankDetails: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Checkout Payment Instructions
+            </label>
+            <textarea
+              rows={4}
+              maxLength={800}
+              value={formSettings.paymentInstructions}
+              onChange={(e) =>
+                onChangeFormSettings({
+                  ...formSettings,
+                  paymentInstructions: e.target.value,
+                })
+              }
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+        </div>
+
+        {/* Storefront Announcement Bar, Android APK Link & Referral Bonus */}
+        <div className="pt-5 border-t border-slate-200 space-y-4">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Storefront Announcement Bar, Android APK &amp; Referral Bonus
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              হোমপেজের একদম উপরে লাইভ নোটিশ বার, সরাসরি Android .APK ডাউনলোড লিংক এবং ফ্রেন্ড রেফারেল ওয়ালেট বোনাস নির্ধারণ করুন।
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5">
+              <label className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(formSettings.announcementEnabled)}
+                  onChange={(e) =>
+                    onChangeFormSettings({
+                      ...formSettings,
+                      announcementEnabled: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 accent-[#0B1F4D]"
+                />
+                <span>Enable Homepage Announcement Banner</span>
+              </label>
+
+              <select
+                value={formSettings.announcementTone ?? 'info'}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    announcementTone: e.target.value as
+                      | 'info'
+                      | 'emerald'
+                      | 'amber',
+                  })
+                }
+                className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded bg-white"
+              >
+                <option value="info">Navy Blue Banner</option>
+                <option value="emerald">Emerald Offer Banner</option>
+                <option value="amber">Amber Urgent Notice</option>
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Announcement Notice Text (Max 240 chars)
+              </label>
+              <input
+                type="text"
+                maxLength={SCHEMA_LIMITS.announcementText.max}
+                value={formSettings.announcementText ?? ''}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    announcementText: e.target.value,
+                  })
+                }
+                placeholder="e.g. ঈদ স্পেশাল অফার! ১টি বই কিনলে আরেকটি বই ফ্রি + ALAMIN50 কুপনে ৳৫০ ছাড়।"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Direct Android .APK Download URL (Optional)
+              </label>
+              <input
+                type="url"
+                maxLength={SCHEMA_LIMITS.apkDownloadUrl.max}
+                value={formSettings.apkDownloadUrl ?? ''}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    apkDownloadUrl: e.target.value,
+                  })
+                }
+                placeholder="https://your-host.com/Al-Amin-Academy.apk"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Friend Referral Bonus per Order (৳ BDT)
+              </label>
+              <input
+                type="number"
+                min={SCHEMA_LIMITS.referralBonusBdt.min}
+                max={SCHEMA_LIMITS.referralBonusBdt.max}
+                value={formSettings.referralBonusBdt ?? 50}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    referralBonusBdt: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200">
+          {settingsSavedMsg ? (
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+              <ShieldCheck className="w-4 h-4" />
+              {settingsSavedMsg}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500">
+              Applies across all checkout modals, banner &amp; referral wallet credits.
+            </span>
+          )}
+          <button
+            type="submit"
+            disabled={savingSettings}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+          >
+            {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Save Merchant &amp; Platform Settings</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+// ==================== 3. SHOP PRODUCTS CATALOG ====================
+
+interface ShopProductsViewProps {
+  storeProducts: StoreProductRecord[];
+  productLicenses: ProductLicenseRecord[];
+  seeding: boolean;
+  onSeedStarterProducts: () => void;
+  editingProductId?: string;
+  productCategory: ProductCategory;
+  onChangeProductCategory: (c: ProductCategory) => void;
+  productBrand: string;
+  onChangeProductBrand: (v: string) => void;
+  productDeliveryType: ProductDeliveryType;
+  onChangeProductDeliveryType: (v: ProductDeliveryType) => void;
+  productTitle: string;
+  onChangeProductTitle: (v: string) => void;
+  productStockStatus: ProductStockStatus;
+  onChangeProductStockStatus: (v: ProductStockStatus) => void;
+  productSubtitle: string;
+  onChangeProductSubtitle: (v: string) => void;
+  productPrice: string;
+  onChangeProductPrice: (v: string) => void;
+  productRegularPrice: string;
+  onChangeProductRegularPrice: (v: string) => void;
+  productPublished: boolean;
+  onChangeProductPublished: (v: boolean) => void;
+  productAutoDeliver: boolean;
+  onChangeProductAutoDeliver: (v: boolean) => void;
+  productImageUrl: string;
+  onChangeProductImageUrl: (v: string) => void;
+  uploadingProductImage: boolean;
+  onProductImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  savingProduct: boolean;
+  onSaveStoreProduct: (e: React.FormEvent) => void;
+  onResetProductForm: () => void;
+  onEditStoreProduct: (p: StoreProductRecord) => void;
+  onDeleteStoreProduct: (id: string) => void;
+  onOpenLicenseVault: () => void;
+}
+
+export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
+  storeProducts,
+  productLicenses,
+  seeding,
+  onSeedStarterProducts,
+  editingProductId,
+  productCategory,
+  onChangeProductCategory,
+  productBrand,
+  onChangeProductBrand,
+  productDeliveryType,
+  onChangeProductDeliveryType,
+  productTitle,
+  onChangeProductTitle,
+  productStockStatus,
+  onChangeProductStockStatus,
+  productSubtitle,
+  onChangeProductSubtitle,
+  productPrice,
+  onChangeProductPrice,
+  productRegularPrice,
+  onChangeProductRegularPrice,
+  productPublished,
+  onChangeProductPublished,
+  productAutoDeliver,
+  onChangeProductAutoDeliver,
+  productImageUrl,
+  onChangeProductImageUrl,
+  uploadingProductImage,
+  onProductImageUpload,
+  savingProduct,
+  onSaveStoreProduct,
+  onResetProductForm,
+  onEditStoreProduct,
+  onDeleteStoreProduct,
+  onOpenLicenseVault,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const availableLicenseCountByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const lic of productLicenses) {
+      if (lic.status === 'available') {
+        map.set(lic.productId, (map.get(lic.productId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [productLicenses]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return storeProducts;
+    return storeProducts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.subtitle.toLowerCase().includes(q) ||
+        p.productCategory.toLowerCase().includes(q) ||
+        p.deliveryType.toLowerCase().includes(q)
+    );
+  }, [storeProducts, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <AdminSubjectHeader
+        subjectGroup="E-Commerce · Storefront Catalog"
+        title="Software Licenses & Repair Hardware Products"
+        description="UnlockTool, Borneo Schematics, Chimera, Pandora ও BGA/SMD হার্ডওয়্যার টুলস যোগ/এডিট করুন। ডিজিটাল লাইসেন্স কী স্টকে রাখতে License Vault খুলুন।"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={onOpenLicenseVault}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-md cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Manage License Vault</span>
+            </button>
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={onSeedStarterProducts}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+            >
+              {seeding ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>Load Starter Software &amp; Tools</span>
+            </button>
+          </>
+        }
+      />
+
+      {/* Add / Edit Product Form */}
+      <form
+        onSubmit={onSaveStoreProduct}
+        className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-slate-900">
+            {editingProductId
+              ? 'Edit Shop Product'
+              : 'Add New Software License / Hardware Tool'}
+          </h3>
+          {editingProductId && (
+            <button
+              type="button"
+              onClick={onResetProductForm}
+              className="text-xs text-slate-600 underline cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Category *
+            </label>
+            <select
+              value={productCategory}
+              onChange={(e) => {
+                const nextCat = e.target.value as ProductCategory;
+                onChangeProductCategory(nextCat);
+                onChangeProductDeliveryType(
+                  nextCat === 'hardware_tool' ? 'courier' : 'instant_license'
+                );
+              }}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+            >
+              <option value="software_license">
+                Software License / Activation
+              </option>
+              <option value="hardware_tool">Hardware &amp; Repair Tool</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Brand / Software Name *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={1}
+              maxLength={SCHEMA_LIMITS.productBrand.max}
+              value={productBrand}
+              onChange={(e) => onChangeProductBrand(e.target.value)}
+              placeholder="e.g. UnlockTool / Borneo / Amaoe"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Delivery Method *
+            </label>
+            <select
+              value={productDeliveryType}
+              onChange={(e) =>
+                onChangeProductDeliveryType(
+                  e.target.value as ProductDeliveryType
+                )
+              }
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+            >
+              <option value="instant_license">Instant Digital License</option>
+              <option value="remote_activation">
+                Remote Account Activation
+              </option>
+              <option value="courier">Nationwide Courier Delivery</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Product Title *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={3}
+              maxLength={SCHEMA_LIMITS.productTitle.max}
+              value={productTitle}
+              onChange={(e) => onChangeProductTitle(e.target.value)}
+              placeholder="e.g. UnlockTool Digital License (12 Months)"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Stock Status *
+            </label>
+            <select
+              value={productStockStatus}
+              onChange={(e) =>
+                onChangeProductStockStatus(e.target.value as ProductStockStatus)
+              }
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+            >
+              <option value="in_stock">In Stock</option>
+              <option value="pre_order">Pre-Order</option>
+              <option value="out_of_stock">Out of Stock</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Description / Specs *
+            </label>
+            <textarea
+              rows={2}
+              required
+              minLength={3}
+              maxLength={SCHEMA_LIMITS.productSubtitle.max}
+              value={productSubtitle}
+              onChange={(e) => onChangeProductSubtitle(e.target.value)}
+              placeholder="সাপোর্টেড মডেল, ওয়ারেন্টি বা অ্যাক্টিভেশন বিস্তারিত লিখুন..."
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Selling Price (৳) *
+            </label>
+            <input
+              type="number"
+              required
+              min={SCHEMA_LIMITS.productPriceBdt.min}
+              max={SCHEMA_LIMITS.productPriceBdt.max}
+              value={productPrice}
+              onChange={(e) => onChangeProductPrice(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Regular Price (৳ · optional)
+            </label>
+            <input
+              type="number"
+              min={SCHEMA_LIMITS.productRegularPriceBdt.min}
+              max={SCHEMA_LIMITS.productRegularPriceBdt.max}
+              value={productRegularPrice}
+              onChange={(e) => onChangeProductRegularPrice(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+            />
+          </div>
+
+          <div className="flex flex-col justify-end gap-2 pb-1">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={productPublished}
+                onChange={(e) => onChangeProductPublished(e.target.checked)}
+                className="w-4 h-4 accent-[#0B1F4D]"
+              />
+              <span>Published on Storefront</span>
+            </label>
+            {productDeliveryType === 'instant_license' && (
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={productAutoDeliver}
+                  onChange={(e) => onChangeProductAutoDeliver(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-700"
+                />
+                <span>Auto-deliver matching Vault Key on paid Wallet orders</span>
+              </label>
+            )}
+          </div>
+
+          <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-800">
+                  Product Image (Optional)
+                </label>
+                <p className="text-[11px] text-slate-500">
+                  ছবি আপলোড করুন অথবা HTTPS URL পেস্ট করুন।
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded cursor-pointer">
+                  {uploadingProductImage ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5 text-blue-700" />
+                  )}
+                  <span>
+                    {uploadingProductImage ? 'Compressing...' : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    onChange={onProductImageUpload}
+                    className="hidden"
+                  />
+                </label>
+                {productImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeProductImageUrl('')}
+                    className="px-2.5 py-1.5 text-xs font-medium text-rose-700 border border-rose-300 bg-white hover:bg-rose-50 rounded cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <input
+              type="text"
+              maxLength={150000}
+              value={
+                productImageUrl.startsWith('data:image/')
+                  ? '[Uploaded Image Ready]'
+                  : productImageUrl
+              }
+              onChange={(e) => {
+                if (!e.target.value.startsWith('[Uploaded Image')) {
+                  onChangeProductImageUrl(e.target.value);
+                }
+              }}
+              readOnly={productImageUrl.startsWith('data:image/')}
+              placeholder="Or paste HTTPS image URL (https://...)"
+              className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3 flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={savingProduct || uploadingProductImage}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingProduct ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>
+                {editingProductId ? 'Update Product' : 'Save Shop Product'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <AdminSearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search shop products by title, brand, category, or delivery method..."
+        totalCount={storeProducts.length}
+        filteredCount={filteredProducts.length}
+      />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {filteredProducts.map((item) => {
+          const vaultCount = availableLicenseCountByProduct.get(item.id) ?? 0;
+          return (
+            <div
+              key={item.id}
+              className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+            >
+              <div className="p-5 pb-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <span className="text-blue-700 font-semibold uppercase">
+                    {item.brand} ·{' '}
+                    {item.productCategory === 'software_license'
+                      ? 'Software'
+                      : 'Hardware'}
+                  </span>
+                  <span
+                    className={
+                      item.isPublished ? 'text-emerald-700' : 'text-slate-400'
+                    }
+                  >
+                    {item.isPublished ? item.stockStatus.replace('_', ' ') : 'Draft'}
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-slate-600 line-clamp-2">
+                  {item.subtitle}
+                </p>
+                {item.productCategory === 'software_license' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="text-[11px] font-mono text-emerald-700 font-semibold tabular-nums">
+                      Vault Keys Ready: {vaultCount}
+                    </span>
+                    {item.deliveryType === 'instant_license' &&
+                      item.autoDeliverEnabled !== false && (
+                        <span className="text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded">
+                          Auto-Deliver
+                        </span>
+                      )}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 pb-5 flex items-center justify-between pt-3 border-t border-slate-100">
+                <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                  ৳{item.priceBdt.toLocaleString()}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onEditStoreProduct(item)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteStoreProduct(item.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// ==================== 4. VIDEO COURSES & PLAYLIST BUILDER ====================
+
+interface VideoCoursesViewProps {
+  courses: CourseRecord[];
+  seeding: boolean;
+  onSeedStarterCourses: () => void;
+  editingCourseId?: string;
+  courseTitle: string;
+  onChangeCourseTitle: (v: string) => void;
+  courseCategory: string;
+  onChangeCourseCategory: (v: string) => void;
+  courseSubtitle: string;
+  onChangeCourseSubtitle: (v: string) => void;
+  coursePrice: string;
+  onChangeCoursePrice: (v: string) => void;
+  courseRegularPrice: string;
+  onChangeCourseRegularPrice: (v: string) => void;
+  courseDuration: string;
+  onChangeCourseDuration: (v: string) => void;
+  coursePreviewUrl: string;
+  onChangeCoursePreviewUrl: (v: string) => void;
+  courseSummariesText: string;
+  onChangeCourseSummariesText: (v: string) => void;
+  coursePublished: boolean;
+  onChangeCoursePublished: (v: boolean) => void;
+  savingCourse: boolean;
+  onSaveCourse: (e: React.FormEvent) => void;
+  onResetCourseForm: () => void;
+  onEditCourse: (c: CourseRecord) => void;
+  onDeleteCourse: (id: string) => void;
+  selectedCourseForLessons: CourseRecord | null;
+  onCloseCourseLessons: () => void;
+  onOpenCourseLessons: (c: CourseRecord) => void;
+  courseLessons: CourseLessonRecord[];
+  loadingLessons: boolean;
+  playlistMode: 'single' | 'bulk';
+  onChangePlaylistMode: (m: 'single' | 'bulk') => void;
+  lessonOrder: string;
+  onChangeLessonOrder: (v: string) => void;
+  lessonTitle: string;
+  onChangeLessonTitle: (v: string) => void;
+  lessonDuration: string;
+  onChangeLessonDuration: (v: string) => void;
+  lessonVideoUrl: string;
+  onChangeLessonVideoUrl: (v: string) => void;
+  lessonFreePreview: boolean;
+  onChangeLessonFreePreview: (v: boolean) => void;
+  bulkPlaylistLines: string;
+  onChangeBulkPlaylistLines: (v: string) => void;
+  savingLesson: boolean;
+  onSaveLesson: (e: React.FormEvent) => void;
+  onBulkImportPlaylist: (e: React.FormEvent) => void;
+  onDeleteLesson: (lessonId: string) => void;
+}
+
+export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
+  courses,
+  seeding,
+  onSeedStarterCourses,
+  editingCourseId,
+  courseTitle,
+  onChangeCourseTitle,
+  courseCategory,
+  onChangeCourseCategory,
+  courseSubtitle,
+  onChangeCourseSubtitle,
+  coursePrice,
+  onChangeCoursePrice,
+  courseRegularPrice,
+  onChangeCourseRegularPrice,
+  courseDuration,
+  onChangeCourseDuration,
+  coursePreviewUrl,
+  onChangeCoursePreviewUrl,
+  courseSummariesText,
+  onChangeCourseSummariesText,
+  coursePublished,
+  onChangeCoursePublished,
+  savingCourse,
+  onSaveCourse,
+  onResetCourseForm,
+  onEditCourse,
+  onDeleteCourse,
+  selectedCourseForLessons,
+  onCloseCourseLessons,
+  onOpenCourseLessons,
+  courseLessons,
+  loadingLessons,
+  playlistMode,
+  onChangePlaylistMode,
+  lessonOrder,
+  onChangeLessonOrder,
+  lessonTitle,
+  onChangeLessonTitle,
+  lessonDuration,
+  onChangeLessonDuration,
+  lessonVideoUrl,
+  onChangeLessonVideoUrl,
+  lessonFreePreview,
+  onChangeLessonFreePreview,
+  bulkPlaylistLines,
+  onChangeBulkPlaylistLines,
+  savingLesson,
+  onSaveLesson,
+  onBulkImportPlaylist,
+  onDeleteLesson,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredCourses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return courses;
+    return courses.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.subtitle.toLowerCase().includes(q) ||
+        c.durationLabel.toLowerCase().includes(q)
+    );
+  }, [courses, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <AdminSubjectHeader
+        subjectGroup="Courses & Media"
+        title="Video Courses & Playlist Builder"
+        description="প্র্যাকটিক্যাল মোবাইল রিপেয়ার ভিডিও কোর্স তৈরি করুন এবং প্রতিটি কোর্সের ভেতরে YouTube Unlisted বা Google Drive ভিডিও প্লেলিস্ট যোগ করুন।"
+        actions={
+          courses.length === 0 ? (
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={onSeedStarterCourses}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+            >
+              {seeding ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span>Load Starter Courses</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      <form
+        onSubmit={onSaveCourse}
+        className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-slate-900">
+            {editingCourseId ? 'Edit Video Course' : 'Add New Video Course'}
+          </h3>
+          {editingCourseId && (
+            <button
+              type="button"
+              onClick={onResetCourseForm}
+              className="text-xs text-slate-600 underline cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Course Title *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={3}
+              maxLength={160}
+              value={courseTitle}
+              onChange={(e) => onChangeCourseTitle(e.target.value)}
+              placeholder="e.g. Dead Boot & PMIC Repair Video Course"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Category *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={60}
+              value={courseCategory}
+              onChange={(e) => onChangeCourseCategory(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Course Description *
+            </label>
+            <textarea
+              rows={2}
+              required
+              minLength={3}
+              maxLength={320}
+              value={courseSubtitle}
+              onChange={(e) => onChangeCourseSubtitle(e.target.value)}
+              placeholder="কোর্সটির বিষয়বস্তু সংক্ষেপে লিখুন..."
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Selling Price (৳) *
+            </label>
+            <input
+              type="number"
+              required
+              min={50}
+              max={50000}
+              value={coursePrice}
+              onChange={(e) => onChangeCoursePrice(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Regular Price (৳) *
+            </label>
+            <input
+              type="number"
+              required
+              min={50}
+              max={100000}
+              value={courseRegularPrice}
+              onChange={(e) => onChangeCourseRegularPrice(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Duration Label *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={1}
+              maxLength={60}
+              value={courseDuration}
+              onChange={(e) => onChangeCourseDuration(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Free Demo / Intro Video URL (Optional HTTPS)
+            </label>
+            <input
+              type="url"
+              maxLength={400}
+              value={coursePreviewUrl}
+              onChange={(e) => onChangeCoursePreviewUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... or Google Drive link"
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Public Syllabus Highlights (one topic per line)
+            </label>
+            <textarea
+              rows={3}
+              value={courseSummariesText}
+              onChange={(e) => onChangeCourseSummariesText(e.target.value)}
+              placeholder={'01. DC Power Supply Reading\n02. Short Killer & Leakage Detection'}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-4 pt-2">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={coursePublished}
+                onChange={(e) => onChangeCoursePublished(e.target.checked)}
+                className="w-4 h-4 accent-[#0B1F4D]"
+              />
+              <span>Publish course publicly on storefront</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={savingCourse}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingCourse ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>{editingCourseId ? 'Update Course' : 'Save Video Course'}</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <AdminSearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search video courses by title, category, or syllabus..."
+        totalCount={courses.length}
+        filteredCount={filteredCourses.length}
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {filteredCourses.map((c) => (
+          <div
+            key={c.id}
+            className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between gap-4"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 text-xs font-mono mb-1">
+                <span className="text-blue-700 font-semibold uppercase">
+                  {c.category} · {c.durationLabel}
+                </span>
+                <span
+                  className={
+                    c.isPublished
+                      ? 'text-emerald-700 font-semibold'
+                      : 'text-slate-500'
+                  }
+                >
+                  {c.isPublished ? 'Published' : 'Draft'}
+                </span>
+              </div>
+              <h3 className="text-base font-bold text-slate-900">{c.title}</h3>
+              <p className="text-xs text-slate-600 mt-1">{c.subtitle}</p>
+              <p className="text-sm font-mono font-bold text-slate-900 mt-2 tabular-nums">
+                ৳{c.priceBdt}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => onOpenCourseLessons(c)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded cursor-pointer"
+              >
+                <ListVideo className="w-3.5 h-3.5" />
+                <span>Manage Playlist / Lessons</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onEditCourse(c)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onDeleteCourse(c.id)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {selectedCourseForLessons && (
+        <div className="bg-white border border-slate-300 rounded-lg p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+            <div>
+              <span className="text-xs font-mono uppercase text-blue-700 font-semibold">
+                Course Playlist Builder
+              </span>
+              <h3 className="text-lg font-bold text-slate-900">
+                {selectedCourseForLessons.title}
+              </h3>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded border border-slate-200 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onChangePlaylistMode('single')}
+                  className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                    playlistMode === 'single'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Single Lesson
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangePlaylistMode('bulk')}
+                  className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                    playlistMode === 'bulk'
+                      ? 'bg-white text-slate-900'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Bulk Import
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={onCloseCourseLessons}
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {playlistMode === 'single' ? (
+            <form
+              onSubmit={onSaveLesson}
+              className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end bg-slate-50 border border-slate-200 rounded-md p-4"
+            >
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Lesson #
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={200}
+                  value={lessonOrder}
+                  onChange={(e) => onChangeLessonOrder(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Lesson Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={lessonTitle}
+                  onChange={(e) => onChangeLessonTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Duration *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={40}
+                  value={lessonDuration}
+                  onChange={(e) => onChangeLessonDuration(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  HTTPS Video Link *
+                </label>
+                <input
+                  type="url"
+                  required
+                  maxLength={500}
+                  value={lessonVideoUrl}
+                  onChange={(e) => onChangeLessonVideoUrl(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="sm:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lessonFreePreview}
+                    onChange={(e) => onChangeLessonFreePreview(e.target.checked)}
+                    className="w-4 h-4 accent-[#0B1F4D]"
+                  />
+                  <span>Allow as Free Demo lesson</span>
+                </label>
+
+                <button
+                  type="submit"
+                  disabled={savingLesson}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                >
+                  {savingLesson ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  <span>Add to Playlist</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form
+              onSubmit={onBulkImportPlaylist}
+              className="bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-slate-800 mb-1">
+                  Paste Multiple Playlist Videos (One per line: Title | 18 min | https://...)
+                </label>
+                <textarea
+                  rows={5}
+                  required
+                  value={bulkPlaylistLines}
+                  onChange={(e) => onChangeBulkPlaylistLines(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingLesson}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                >
+                  {savingLesson ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ListVideo className="w-3.5 h-3.5" />
+                  )}
+                  <span>Import Playlist Lessons</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {loadingLessons ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              Loading playlist...
+            </div>
+          ) : courseLessons.length === 0 ? (
+            <p className="text-xs text-slate-500 text-center py-4">
+              No video lessons in this playlist yet.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-200 border border-slate-200 rounded-md">
+              {courseLessons.map((lesson) => (
+                <div
+                  key={lesson.id}
+                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-slate-900">
+                      {lesson.orderIndex}. {lesson.title}{' '}
+                      <span className="font-mono text-slate-500 font-normal">
+                        ({lesson.duration})
+                      </span>
+                      {lesson.isFreePreview && (
+                        <span className="ml-2 font-mono text-emerald-700 uppercase">
+                          · Free Demo
+                        </span>
+                      )}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500 truncate">
+                      {lesson.videoUrl}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteLesson(lesson.id)}
+                    className="px-2.5 py-1 border border-rose-300 text-rose-700 hover:bg-rose-50 rounded cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ==================== 5. REMOTE SERVICES CATALOG ====================
+
+interface RemoteServicesViewProps {
+  remoteServices: RemoteServiceRecord[];
+  seeding: boolean;
+  onSeedStarterServices: () => void;
+  editingServiceId?: string;
+  servicePlatform: RemotePlatform;
+  onChangeServicePlatform: (p: RemotePlatform) => void;
+  serviceTitle: string;
+  onChangeServiceTitle: (v: string) => void;
+  serviceDesc: string;
+  onChangeServiceDesc: (v: string) => void;
+  serviceModels: string;
+  onChangeServiceModels: (v: string) => void;
+  servicePrice: string;
+  onChangeServicePrice: (v: string) => void;
+  serviceTime: string;
+  onChangeServiceTime: (v: string) => void;
+  serviceImageUrl: string;
+  onChangeServiceImageUrl: (v: string) => void;
+  uploadingServiceImage: boolean;
+  onRemoteImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  serviceAvailable: boolean;
+  onChangeServiceAvailable: (v: boolean) => void;
+  savingService: boolean;
+  onSaveRemoteService: (e: React.FormEvent) => void;
+  onResetServiceForm: () => void;
+  onEditRemoteService: (svc: RemoteServiceRecord) => void;
+  onDeleteRemoteService: (id: string) => void;
+}
+
+export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
+  remoteServices,
+  seeding,
+  onSeedStarterServices,
+  editingServiceId,
+  servicePlatform,
+  onChangeServicePlatform,
+  serviceTitle,
+  onChangeServiceTitle,
+  serviceDesc,
+  onChangeServiceDesc,
+  serviceModels,
+  onChangeServiceModels,
+  servicePrice,
+  onChangeServicePrice,
+  serviceTime,
+  onChangeServiceTime,
+  serviceImageUrl,
+  onChangeServiceImageUrl,
+  uploadingServiceImage,
+  onRemoteImageUpload,
+  serviceAvailable,
+  onChangeServiceAvailable,
+  savingService,
+  onSaveRemoteService,
+  onResetServiceForm,
+  onEditRemoteService,
+  onDeleteRemoteService,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return remoteServices;
+    return remoteServices.filter(
+      (svc) =>
+        svc.title.toLowerCase().includes(q) ||
+        svc.platform.toLowerCase().includes(q) ||
+        svc.supportedModels.toLowerCase().includes(q) ||
+        svc.description.toLowerCase().includes(q)
+    );
+  }, [remoteServices, searchQuery]);
+
+  return (
+    <div className="space-y-5">
+      <AdminSubjectHeader
+        subjectGroup="Courses, Remote & Live Training"
+        title="Android & iPhone Remote Servicing Catalog"
+        description="AnyDesk / TeamViewer রিমোট আনলক ও ফ্ল্যাশিং সার্ভিস প্যাকেজগুলো যোগ বা কাস্টমাইজ করুন।"
+        actions={
+          remoteServices.length === 0 ? (
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={onSeedStarterServices}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+            >
+              {seeding ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              <span>Load Starter Remote Services</span>
+            </button>
+          ) : undefined
+        }
+      />
+
+      <form
+        onSubmit={onSaveRemoteService}
+        className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-slate-900">
+            {editingServiceId
+              ? 'Edit Remote Service Package'
+              : 'Add Android / iPhone Remote Service'}
+          </h3>
+          {editingServiceId && (
+            <button
+              type="button"
+              onClick={onResetServiceForm}
+              className="text-xs text-slate-600 underline cursor-pointer"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Platform *
+            </label>
+            <select
+              value={servicePlatform}
+              onChange={(e) =>
+                onChangeServicePlatform(e.target.value as RemotePlatform)
+              }
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+            >
+              <option value="android">Android</option>
+              <option value="iphone">iPhone / iOS</option>
+            </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Service Title *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={3}
+              maxLength={140}
+              value={serviceTitle}
+              onChange={(e) => onChangeServiceTitle(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Service Description *
+            </label>
+            <textarea
+              rows={2}
+              required
+              minLength={3}
+              maxLength={360}
+              value={serviceDesc}
+              onChange={(e) => onChangeServiceDesc(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Supported Models *
+            </label>
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={180}
+              value={serviceModels}
+              onChange={(e) => onChangeServiceModels(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Price (৳) *
+              </label>
+              <input
+                type="number"
+                required
+                min={50}
+                max={50000}
+                value={servicePrice}
+                onChange={(e) => onChangeServicePrice(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Est. Time *
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={60}
+                value={serviceTime}
+                onChange={(e) => onChangeServiceTime(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-semibold text-slate-800">
+                Service Banner Image (Optional)
+              </label>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded cursor-pointer">
+                  {uploadingServiceImage ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5 text-blue-700" />
+                  )}
+                  <span>
+                    {uploadingServiceImage ? 'Compressing...' : 'Upload Image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    onChange={onRemoteImageUpload}
+                    className="hidden"
+                  />
+                </label>
+                {serviceImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeServiceImageUrl('')}
+                    className="px-2.5 py-1.5 text-xs font-medium text-rose-700 border border-rose-300 bg-white hover:bg-rose-50 rounded cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              type="text"
+              maxLength={150000}
+              value={
+                serviceImageUrl.startsWith('data:image/')
+                  ? '[Uploaded Image Ready]'
+                  : serviceImageUrl
+              }
+              onChange={(e) => {
+                if (!e.target.value.startsWith('[Uploaded Image')) {
+                  onChangeServiceImageUrl(e.target.value);
+                }
+              }}
+              readOnly={serviceImageUrl.startsWith('data:image/')}
+              placeholder="Or paste HTTPS image URL (https://...)"
+              className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+            />
+          </div>
+
+          <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-4 pt-2">
+            <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={serviceAvailable}
+                onChange={(e) => onChangeServiceAvailable(e.target.checked)}
+                className="w-4 h-4 accent-[#0B1F4D]"
+              />
+              <span>Service currently accepting remote orders</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={savingService || uploadingServiceImage}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingService ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              <span>
+                {editingServiceId ? 'Update Service' : 'Save Remote Service'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <AdminSearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search remote services by title, Android/iPhone platform, or supported models..."
+        totalCount={remoteServices.length}
+        filteredCount={filteredServices.length}
+      />
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filteredServices.map((svc) => (
+          <div
+            key={svc.id}
+            className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+          >
+            <div>
+              {svc.imageUrl && (
+                <div className="aspect-[16/9] w-full bg-slate-100 border-b border-slate-200 overflow-hidden">
+                  <img
+                    src={svc.imageUrl}
+                    alt={svc.title}
+                    className="w-full h-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+              )}
+              <div className="p-5 pb-3">
+                <div className="flex items-center justify-between text-xs font-mono mb-1">
+                  <span className="text-blue-700 font-semibold uppercase">
+                    {svc.platform === 'iphone' ? 'iPhone / iOS' : 'Android'} ·{' '}
+                    {svc.estimatedTime}
+                  </span>
+                  <span
+                    className={
+                      svc.isAvailable ? 'text-emerald-700' : 'text-slate-400'
+                    }
+                  >
+                    {svc.isAvailable ? 'Active' : 'Paused'}
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {svc.title}
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">{svc.description}</p>
+                <p className="text-xs text-slate-500 mt-2">
+                  <strong>Models:</strong> {svc.supportedModels}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 pb-5 flex items-center justify-between pt-3 border-t border-slate-100">
+              <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                ৳{svc.priceBdt}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onEditRemoteService(svc)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteRemoteService(svc.id)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 border border-rose-300 text-rose-700 hover:bg-rose-50 text-xs font-medium rounded cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};

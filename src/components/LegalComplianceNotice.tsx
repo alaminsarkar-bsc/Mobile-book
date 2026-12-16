@@ -1,13 +1,16 @@
 import React from 'react';
 import { FileCheck2, ShieldAlert } from 'lucide-react';
+import { DEFAULT_SITE_CONTENT, type SiteContent } from '../types/bookStore';
 
 interface LegalComplianceNoticeProps {
   variant?: 'full' | 'compact';
+  siteContent?: SiteContent;
   onOpenTerms?: () => void;
 }
 
 export const LegalComplianceNotice: React.FC<LegalComplianceNoticeProps> = ({
   variant = 'full',
+  siteContent = DEFAULT_SITE_CONTENT,
   onOpenTerms,
 }) => {
   if (variant === 'compact') {
@@ -40,16 +43,10 @@ export const LegalComplianceNotice: React.FC<LegalComplianceNoticeProps> = ({
               Legal Compliance &amp; Lock Removal Policy · আইনগত নীতিমালা
             </p>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
-              বৈধ মালিকানা যাচাই ছাড়া কোনো লক রিমুভ সার্ভিস প্রদান করা হয় না
+              {siteContent.legalNoticeHeading}
             </h3>
-            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
-              Al Amin Hardware Academy-তে সকল{' '}
-              <strong>
-                FRP, Screen Lock, Mi Account, Samsung KG/MDM ও iPhone iCloud/MDM
-              </strong>{' '}
-              রিমোট সাপোর্ট এবং সফটওয়্যার টুল কেবল ডিভাইসের প্রকৃত মালিক বা অনুমোদিত টেকনিশিয়ানের বৈধ সার্ভিসিংয়ের জন্য নির্ধারিত। প্রতিটি লক রিমুভ অর্ডারের পূর্বে হোয়াটসঅ্যাপে{' '}
-              <strong>ক্রয়ের ইনভয়েস/বক্স মেমো অথবা মালিকের জাতীয় পরিচয়পত্র (NID)</strong>{' '}
-              প্রদর্শন বাধ্যতামূলক।
+            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">
+              {siteContent.legalNoticeSummary}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1 text-xs">
               <div className="bg-white/80 border border-amber-200 rounded px-3 py-2 flex items-start gap-2">

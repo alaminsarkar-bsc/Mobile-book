@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import {
   Loader2,
   LogIn,
+  MessageCircle,
   MessageSquare,
   Phone,
   Send,
@@ -18,6 +19,7 @@ import {
   syncSupportThreadPhoto,
 } from '../services/storeService';
 import {
+  formatSupportContact,
   SCHEMA_LIMITS,
   type SupportMessageRecord,
   type SupportThreadRecord,
@@ -122,6 +124,10 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
   whatsappNumber,
   bookPriceBdt = 499,
 }) => {
+  const contact = formatSupportContact(
+    whatsappNumber,
+    'আসসালামু আলাইকুম স্যার, Al Amin Hardware Academy সম্পর্কে জানতে চাচ্ছি।'
+  );
   const quickGreetings = buildStudentQuickGreetings(bookPriceBdt);
   const [thread, setThread] = useState<SupportThreadRecord | null>(null);
   const [messages, setMessages] = useState<SupportMessageRecord[]>([]);
@@ -317,12 +323,29 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                 <LogIn className="w-4 h-4" />
                 <span>{user ? 'Verify / Link Gmail' : 'Sign In with Gmail to Chat'}</span>
               </button>
-              {whatsappNumber && (
-                <p className="text-[11px] font-mono text-slate-500 flex items-center justify-center gap-1.5 pt-1">
-                  <Phone className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>WhatsApp: {whatsappNumber}</span>
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <p className="text-[11px] font-medium text-slate-600">
+                  অথবা সরাসরি কল বা WhatsApp-এ যোগাযোগ করুন:
                 </p>
-              )}
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={contact.telHref}
+                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 text-xs font-mono font-semibold rounded-md"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-blue-700" />
+                    <span>Call {contact.displayNumber}</span>
+                  </a>
+                  <a
+                    href={contact.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-semibold rounded-md"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+                </div>
+              </div>
             </div>
           ) : isAdmin ? (
             <div className="p-5 space-y-4 text-center">
@@ -451,8 +474,8 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                 <div ref={messagesEndRef} />
               </div>
 
-              {messages.length > 0 && (
-                <div className="px-3.5 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="px-3.5 py-1.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                {messages.length > 0 ? (
                   <button
                     type="button"
                     onClick={() => setShowQuickPrompts((prev) => !prev)}
@@ -462,16 +485,33 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                     <span>
                       {showQuickPrompts
                         ? 'Hide Quick Greetings'
-                        : 'Quick Greetings / Questions'}
+                        : 'Quick Prompts'}
                     </span>
                   </button>
-                  {whatsappNumber && (
-                    <span className="text-[10px] font-mono text-slate-500">
-                      {whatsappNumber}
-                    </span>
-                  )}
+                ) : (
+                  <span className="text-[10px] font-mono text-slate-500">
+                    Direct Helpline:
+                  </span>
+                )}
+                <div className="flex items-center gap-2">
+                  <a
+                    href={contact.telHref}
+                    className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-blue-700 hover:underline"
+                  >
+                    <Phone className="w-3 h-3" />
+                    <span>{contact.displayNumber}</span>
+                  </a>
+                  <a
+                    href={contact.whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-emerald-700 hover:underline"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    <span>WhatsApp</span>
+                  </a>
                 </div>
-              )}
+              </div>
 
               {errorMsg && (
                 <div className="px-3.5 py-2 bg-rose-50 border-t border-rose-200 text-[11px] text-rose-800">

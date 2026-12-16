@@ -53,6 +53,20 @@ export type TrainingPaymentStatus =
   | 'verified'
   | 'refunded';
 export type ChatSenderRole = 'student' | 'admin';
+export type AnnouncementTone = 'info' | 'emerald' | 'amber';
+export type CertificateProgramType =
+  | 'live_training'
+  | 'video_course'
+  | 'hardware_diploma';
+export type CertificateStatus = 'valid' | 'revoked';
+export type CouponDiscountType = 'fixed' | 'percent';
+export type CouponScope = 'all' | 'book' | 'course' | 'remote' | 'product';
+export type TechResourceCategory =
+  | 'driver'
+  | 'flash_tool'
+  | 'pinout'
+  | 'firmware';
+export type TechResourceAccessLevel = 'free' | 'verified_user';
 
 export interface CheckoutItem {
   category: Exclude<OrderCategory, 'wallet'>;
@@ -75,6 +89,7 @@ export interface StoreProductRecord {
   stockStatus: ProductStockStatus;
   imageUrl?: string;
   isPublished: boolean;
+  autoDeliverEnabled?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -103,6 +118,56 @@ export interface StoreSettings {
   paymentInstructions: string;
   isAvailable: boolean;
   comboFreeBookEnabled?: boolean;
+  announcementEnabled?: boolean;
+  announcementText?: string;
+  announcementTone?: AnnouncementTone;
+  apkDownloadUrl?: string;
+  referralBonusBdt?: number;
+  updatedAt?: Timestamp;
+}
+
+export interface SiteContent {
+  brandShortName: string;
+  brandFullName: string;
+  founderName: string;
+  founderTitleBadge: string;
+  founderCredentials: string;
+  founderPortraitUrl: string;
+  labBannerUrl: string;
+  labBannerCaption: string;
+  founderEyebrow: string;
+  founderHeading: string;
+  founderBio: string;
+  founderCallPrompt: string;
+  highlight1: string;
+  highlight2: string;
+  highlight3: string;
+  highlight4: string;
+  heroEyebrowHardware: string;
+  heroEyebrowSoftware: string;
+  heroAuthorTagline: string;
+  legalNoticeHeading: string;
+  legalNoticeSummary: string;
+  footerTitle: string;
+  footerTagline: string;
+  footerCopyrightLine: string;
+  shopSectionEyebrow: string;
+  shopSectionHeading: string;
+  shopSectionSubtitle: string;
+  shopSoftwareBadge: string;
+  shopSoftwareTitle: string;
+  shopSoftwareDesc: string;
+  shopSoftwareImageUrl: string;
+  shopHardwareBadge: string;
+  shopHardwareTitle: string;
+  shopHardwareDesc: string;
+  shopHardwareImageUrl: string;
+  trainingEyebrow: string;
+  trainingHeading: string;
+  trainingSubtitle: string;
+  trainingBannerUrl: string;
+  trainingImageCaption: string;
+  trainingShopAddressNote: string;
   updatedAt?: Timestamp;
 }
 
@@ -113,6 +178,8 @@ export interface WalletRecord {
   balanceBdt: number;
   totalSpentBdt: number;
   demoClaimed: boolean;
+  referralCount?: number;
+  referralBonusBdt?: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -134,9 +201,34 @@ export interface OrderRecord {
   amountBdt: number;
   status: OrderStatus;
   accessTokenCode: string;
+  deliveredLicense?: string;
+  courierName?: string;
+  trackingNumber?: string;
+  couponCode?: string;
+  discountBdt?: number;
+  referredByUid?: string;
+  referralCredited?: boolean;
   adminNote: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export type ProductLicenseStatus = 'available' | 'assigned' | 'revoked';
+
+export interface ProductLicenseRecord {
+  id: string;
+  productId: string;
+  productTitle: string;
+  licenseKey: string;
+  note: string;
+  status: ProductLicenseStatus;
+  assignedOrderId: string;
+  assignedBuyerUid: string;
+  assignedBuyerEmail: string;
+  createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+  assignedAt?: Timestamp | null;
 }
 
 export interface AccessTokenRecord {
@@ -289,10 +381,59 @@ export interface SupportMessageRecord {
   createdAt?: Timestamp;
 }
 
+export interface CertificateRecord {
+  id: string;
+  certificateId: string;
+  studentUid: string;
+  studentName: string;
+  programTitle: string;
+  programType: CertificateProgramType;
+  batchOrRef: string;
+  gradeOrRemarks: string;
+  issuedDateLabel: string;
+  issuedByName: string;
+  status: CertificateStatus;
+  createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface CouponRecord {
+  id: string;
+  code: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minOrderBdt: number;
+  maxUses: number;
+  usedCount: number;
+  appliesTo: CouponScope;
+  description: string;
+  isActive: boolean;
+  createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface TechResourceRecord {
+  id: string;
+  title: string;
+  category: TechResourceCategory;
+  brandOrCpu: string;
+  versionLabel: string;
+  description: string;
+  downloadUrl: string;
+  accessLevel: TechResourceAccessLevel;
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 // Synchronized verbatim with firebase-blueprint.json bounds & patterns
 export const SCHEMA_LIMITS = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
   tokenPattern: /^[A-Z0-9-]+$/,
+  certIdPattern: /^CERT-[A-Z0-9-]+$/,
+  couponCodePattern: /^[A-Z0-9_-]{3,32}$/,
   bookTitle: { min: 3, max: 160 },
   bookSubtitle: { min: 3, max: 320 },
   priceBdt: { min: 1, max: 50000 },
@@ -334,6 +475,9 @@ export const SCHEMA_LIMITS = {
   productBrand: { min: 1, max: 60 },
   productPriceBdt: { min: 1, max: 100000 },
   productRegularPriceBdt: { min: 0, max: 150000 },
+  deliveredLicense: { max: 600 },
+  licenseKey: { min: 3, max: 600 },
+  licenseNote: { max: 200 },
   refundAccountDetails: { min: 4, max: 160 },
   refundReason: { min: 5, max: 400 },
   districtAddress: { min: 2, max: 160 },
@@ -346,7 +490,81 @@ export const SCHEMA_LIMITS = {
   deviceId: { min: 4, max: 128 },
   deviceName: { max: 120 },
   deviceChangeReason: { min: 5, max: 400 },
+  announcementText: { max: 240 },
+  apkDownloadUrl: { max: 400 },
+  referralBonusBdt: { min: 0, max: 5000 },
+  courierName: { max: 80 },
+  trackingNumber: { max: 80 },
+  couponCode: { min: 3, max: 32 },
+  couponDescription: { max: 160 },
+  certId: { min: 8, max: 40 },
+  certProgramTitle: { min: 3, max: 160 },
+  certBatchOrRef: { max: 80 },
+  certRemarks: { max: 120 },
+  certDateLabel: { min: 4, max: 40 },
+  techTitle: { min: 3, max: 140 },
+  techBrandOrCpu: { min: 1, max: 80 },
+  techVersionLabel: { max: 40 },
+  techDescription: { min: 3, max: 360 },
+  techDownloadUrl: { min: 5, max: 500 },
 } as const;
+
+export const DEFAULT_SUPPORT_PHONE = '01411170955';
+
+const LEGACY_PLACEHOLDER_PHONES = new Set([
+  '+8801700000000',
+  '8801700000000',
+  '01700000000',
+  '01700-000000',
+]);
+
+export interface SupportContactLinks {
+  displayNumber: string;
+  telHref: string;
+  whatsappHref: string;
+}
+
+export function formatSupportContact(
+  rawPhone?: string,
+  prefilledMessage?: string
+): SupportContactLinks {
+  const trimmed = (rawPhone ?? '').trim();
+  const normalizedInput = trimmed.replace(/[\s()-]/g, '');
+  const activeRaw =
+    !normalizedInput || LEGACY_PLACEHOLDER_PHONES.has(normalizedInput) || LEGACY_PLACEHOLDER_PHONES.has(trimmed)
+      ? DEFAULT_SUPPORT_PHONE
+      : trimmed;
+
+  const digits = activeRaw.replace(/\D/g, '');
+  let displayNumber = activeRaw;
+  let telHref = `tel:${activeRaw.replace(/[^\d+]/g, '')}`;
+  let waDigits = digits;
+
+  if (/^01\d{9}$/.test(digits)) {
+    displayNumber = digits;
+    telHref = `tel:+88${digits}`;
+    waDigits = `88${digits}`;
+  } else if (/^8801\d{9}$/.test(digits)) {
+    displayNumber = `0${digits.slice(3)}`;
+    telHref = `tel:+${digits}`;
+    waDigits = digits;
+  } else if (digits) {
+    telHref = activeRaw.startsWith('+') ? `tel:+${digits}` : `tel:${digits}`;
+  }
+
+  const query = prefilledMessage
+    ? `?text=${encodeURIComponent(prefilledMessage)}`
+    : '';
+  const whatsappHref = waDigits
+    ? `https://wa.me/${waDigits}${query}`
+    : 'https://wa.me/8801411170955';
+
+  return {
+    displayNumber,
+    telHref,
+    whatsappHref,
+  };
+}
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   bookTitle: 'Android Mobile Hardware & Schematic Repair',
@@ -359,11 +577,16 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   rocketNumber: '01700-000000',
   bankDetails:
     'Dutch-Bangla Bank / Islami Bank — Seller updates account details in Admin Panel',
-  whatsappNumber: '+8801700000000',
+  whatsappNumber: DEFAULT_SUPPORT_PHONE,
   paymentInstructions:
     '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank) or pay instantly with Wallet Balance.\n2. For bKash/Nagad/Rocket/Bank, Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the form below.\n4. Once verified by MD Al Amin Sarkar, your balance, book token, video course, or remote service updates automatically in My Orders.',
   isAvailable: true,
   comboFreeBookEnabled: false,
+  announcementEnabled: false,
+  announcementText: '',
+  announcementTone: 'info',
+  apkDownloadUrl: '',
+  referralBonusBdt: 50,
 };
 
 export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
@@ -380,6 +603,92 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
   isAvailable: true,
   comboFreeBookEnabled: false,
+};
+
+export const SITE_CONTENT_LIMITS = {
+  brandShortName: 60,
+  brandFullName: 120,
+  founderName: 100,
+  founderTitleBadge: 80,
+  founderCredentials: 160,
+  imageUrl: 150000,
+  labBannerCaption: 160,
+  founderEyebrow: 160,
+  founderHeading: 200,
+  founderBio: 1200,
+  founderCallPrompt: 120,
+  highlight: 120,
+  heroEyebrow: 120,
+  heroAuthorTagline: 80,
+  legalNoticeHeading: 180,
+  legalNoticeSummary: 800,
+  footerTitle: 140,
+  footerTagline: 240,
+  footerCopyrightLine: 300,
+  shopSectionEyebrow: 120,
+  shopSectionHeading: 180,
+  shopSectionSubtitle: 360,
+  shopCardBadge: 100,
+  shopCardTitle: 140,
+  shopCardDesc: 320,
+  trainingEyebrow: 140,
+  trainingHeading: 200,
+  trainingSubtitle: 1200,
+  trainingImageCaption: 160,
+  trainingShopAddressNote: 300,
+} as const;
+
+export const DEFAULT_SITE_CONTENT: Omit<SiteContent, 'updatedAt'> = {
+  brandShortName: 'Al Amin Academy',
+  brandFullName: 'Al Amin Hardware Academy',
+  founderName: 'MD Al Amin Sarkar',
+  founderTitleBadge: 'Founder & Lead Instructor',
+  founderCredentials: 'Diploma Engineer (Computer) · Senior Trainer · 15+ Yrs Exp.',
+  founderPortraitUrl: '',
+  labBannerUrl: '',
+  labBannerCaption: 'Live Repair Lab · Trinocular Microscopes & BGA Station',
+  founderEyebrow: 'Founder & Senior Trainer (Renowned Institute) · 15+ Years Experience',
+  founderHeading: 'MD Al Amin Sarkar · দোকানে ১ মাসের লাইভ প্র্যাকটিক্যাল প্রশিক্ষণ',
+  founderBio:
+    'Diploma Engineer (Computer Technology), দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে কর্মরত সিনিয়র ট্রেইনার এবং ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন MD Al Amin Sarkar-এর তত্ত্বাবধানে পূর্ণাঙ্গ থিওরি ক্লাস ও দোকানে প্রতিদিন আসা কাস্টমারের লাইভ ফোন দিয়ে ১ মাসের প্র্যাকটিক্যাল কাজ শিখুন (প্রতি ব্যাচে আসন সংখ্যা মাত্র ৬ জন, মোট ফি ৳২০,০০০ — সিট বুকিং ৳২,০০০ ও PDF বই ফ্রি)। পাশাপাশি ওয়ালেটে ব্যালেন্স ডিপোজিট করে বই, ভিডিও কোর্স, সফটওয়্যার লাইসেন্স, টুলস ও রিমোট সার্ভিস নিতে পারবেন।',
+  founderCallPrompt: 'সরাসরি কথা বলতে কল বা WhatsApp করুন:',
+  highlight1: 'Full Theory + Live Shop Practical (6 Seats/Batch)',
+  highlight2: 'Wallet Deposit & Instant Direct Pay',
+  highlight3: 'Unique Access Token Delivery',
+  highlight4: 'Hardware 308 Pages + Software & iOS Editions',
+  heroEyebrowHardware: 'Technical Training Edition · 2026 · বাংলা ও English',
+  heroEyebrowSoftware: 'Software & iOS Edition · 2026 · Basic to Professional',
+  heroAuthorTagline: 'Senior Trainer · 15+ Yrs Exp.',
+  legalNoticeHeading: 'বৈধ মালিকানা যাচাই ছাড়া কোনো লক রিমুভ সার্ভিস প্রদান করা হয় না',
+  legalNoticeSummary:
+    'Al Amin Hardware Academy-তে সকল FRP, Screen Lock, Mi Account, Samsung KG/MDM ও iPhone iCloud/MDM রিমোট সাপোর্ট এবং সফটওয়্যার টুল কেবল ডিভাইসের প্রকৃত মালিক বা অনুমোদিত টেকনিশিয়ানের বৈধ সার্ভিসিংয়ের জন্য নির্ধারিত। প্রতিটি লক রিমুভ অর্ডারের পূর্বে হোয়াটসঅ্যাপে ক্রয়ের ইনভয়েস/বক্স মেমো অথবা মালিকের জাতীয় পরিচয়পত্র (NID) প্রদর্শন বাধ্যতামূলক।',
+  footerTitle: 'MD Al Amin Sarkar · Al Amin Hardware Academy',
+  footerTagline:
+    'Repair Books · Software & Tools Shop · Live Training · Video Courses · Wallet · Remote Servicing',
+  footerCopyrightLine:
+    'বই, ভিডিও কোর্স ও ওয়েবসাইটের সকল কনটেন্ট কপিরাইট আইনে সংরক্ষিত — বৈধ মালিকানা যাচাই ছাড়া লক রিমুভ ও অবৈধ কাজ সম্পূর্ণ নিষিদ্ধ।',
+  shopSectionEyebrow: 'Al Amin E-Commerce · Software Licenses & Repair Tools',
+  shopSectionHeading: 'সফটওয়্যার অ্যাক্টিভেশন ও হার্ডওয়্যার ল্যাব টুলস স্টোর',
+  shopSectionSubtitle:
+    'UnlockTool, Borneo Schematics, Chimera অরিজিনাল লাইসেন্স এবং মাইক্রোস্কোপ, DC পাওয়ার সাপ্লাই ও BGA স্টেনসিল সরাসরি অর্ডার করুন।',
+  shopSoftwareBadge: 'Instant Digital License · 3–12 Months',
+  shopSoftwareTitle: 'UnlockTool, Borneo & Chimera Activations',
+  shopSoftwareDesc:
+    'হান্ড্রেড পার্সেন্ট জেনুইন রিসেলার অ্যাক্টিভেশন ও ডঙ্গল ক্রেডিট—ওয়ালেট অথবা bKash/Nagad পেমেন্টে দ্রুত ইস্যু।',
+  shopSoftwareImageUrl: '',
+  shopHardwareBadge: 'Technician Tested · Nationwide Courier',
+  shopHardwareTitle: 'Microscopes, BGA Stencils & Lab Equipment',
+  shopHardwareDesc:
+    'MD Al Amin Sarkar কর্তৃক পরীক্ষিত প্রফেশনাল হার্ডওয়্যার টুলস—সারা দেশে কুরিয়ার ডেলিভারি সুবিধা।',
+  shopHardwareImageUrl: '',
+  trainingEyebrow: 'Senior Trainer · 15+ Years Experience · Max 6 Seats / Batch',
+  trainingHeading: 'সম্পূর্ণ থিওরি ও কাস্টমারের লাইভ ফোনে সরাসরি হার্ডওয়্যার প্রশিক্ষণ',
+  trainingSubtitle:
+    'বেসিক থেকে অ্যাডভান্সড পূর্ণাঙ্গ থিওরি ক্লাসের পাশাপাশি দোকানে বসে কাস্টমারের আসল নষ্ট ফোন দিয়ে হাতে-কলমে প্র্যাকটিক্যাল! দেশের স্বনামধন্য ট্রেনিং ইনস্টিটিউটে সিনিয়র ট্রেইনার হিসেবে কর্মরত ও ১৫+ বছরের বাস্তব সার্ভিসিং অভিজ্ঞতাসম্পন্ন MD Al Amin Sarkar-এর তত্ত্বাবধানে ১ মাসে সম্পূর্ণ কাজ শিখুন।',
+  trainingBannerUrl: '',
+  trainingImageCaption: 'MD Al Amin Sarkar · Diploma Engineer & Senior Trainer',
+  trainingShopAddressNote:
+    'পেমেন্ট যাচাই হওয়ার পর আপনার একাউন্টে Seat Confirmation ID (SEAT-XXXX-XXXX) চালু হবে এবং Admit Pass ডাউনলোড করতে পারবেন।',
 };
 
 export interface ChapterItem {
@@ -992,3 +1301,82 @@ export const STARTER_STORE_PRODUCTS: Array<{
     stockStatus: 'in_stock',
   },
 ];
+
+export const STARTER_TECH_RESOURCES: Array<{
+  id: string;
+  title: string;
+  category: TechResourceCategory;
+  brandOrCpu: string;
+  versionLabel: string;
+  description: string;
+  downloadUrl: string;
+  accessLevel: TechResourceAccessLevel;
+}> = [
+  {
+    id: 'res-driver-mtk-vcom',
+    title: 'MediaTek MTK USB VCOM & Preloader Official Driver Pack',
+    category: 'driver',
+    brandOrCpu: 'MediaTek (MTK) · Win 10/11',
+    versionLabel: 'v5.2307 WHQL',
+    description:
+      'SP Flash Tool, BROM, META Mode এবং UnlockTool-এর জন্য স্থিতিশীল ৬৪-বিট MediaTek USB VCOM ও CDC ড্রাইভার।',
+    downloadUrl: 'https://developer.mediatek.com/',
+    accessLevel: 'free',
+  },
+  {
+    id: 'res-driver-qcom-9008',
+    title: 'Qualcomm HS-USB QDLoader 9008 & Diag 901D Driver',
+    category: 'driver',
+    brandOrCpu: 'Qualcomm Snapdragon · Win 10/11',
+    versionLabel: 'v2.1.3.7',
+    description:
+      'EDL 9008 মোড ফ্ল্যাশিং, QFIL/QPST এবং Diag পোর্ট QCN ব্যাকআপ-রিস্টোরের জন্য অফিসিয়াল কোয়ালকম ড্রাইভার।',
+    downloadUrl: 'https://developer.qualcomm.com/',
+    accessLevel: 'free',
+  },
+  {
+    id: 'res-tool-platform-tools',
+    title: 'Android SDK Platform-Tools (Latest ADB & Fastboot)',
+    category: 'flash_tool',
+    brandOrCpu: 'Universal Android · Windows / Linux',
+    versionLabel: 'r35.0.2',
+    description:
+      'Google অফিসিয়াল সর্বশেষ ADB ও Fastboot কমান্ড-লাইন বাইনারি — বুটলোডার, সাইডলোড ও ডায়াগনস্টিকস কাজের জন্য।',
+    downloadUrl: 'https://developer.android.com/tools/releases/platform-tools',
+    accessLevel: 'free',
+  },
+  {
+    id: 'res-tool-3utools-ios',
+    title: '3uTools & Apple Mobile Device Support Portal',
+    category: 'flash_tool',
+    brandOrCpu: 'Apple iPhone / iPad (iOS)',
+    versionLabel: 'v3.x Official',
+    description:
+      'iOS IPSW ফার্মওয়্যার ফ্ল্যাশিং, DFU/Recovery ডায়াগনোসিস এবং হার্ডওয়্যার সিরিয়াল ভেরিফিকেশনের অফিসিয়াল টুল।',
+    downloadUrl: 'https://www.3u.com/',
+    accessLevel: 'free',
+  },
+  {
+    id: 'res-pinout-emmc-ufs-guide',
+    title: 'Samsung & Xiaomi Universal eMMC / UFS ISP Pinout Pack',
+    category: 'pinout',
+    brandOrCpu: 'CLK / CMD / DAT0 / VCCQ ISP',
+    versionLabel: '2025 Reference',
+    description:
+      'ডেড-বুট রিকভারি, Dump ব্যাকআপ ও KG/FRP রিসেটের জন্য সর্বাধিক প্রচলিত মডেলের ISP Pinout ও ভোল্টেজ পয়েন্ট।',
+    downloadUrl: 'https://gsmarena.com/',
+    accessLevel: 'verified_user',
+  },
+  {
+    id: 'res-fw-samfw-official',
+    title: 'Samsung Official Firmware & CSC Archive Portal',
+    category: 'firmware',
+    brandOrCpu: 'Samsung Galaxy (All Binary / Bit)',
+    versionLabel: 'Latest Binary',
+    description:
+      'Odin দিয়ে ফ্ল্যাশ করার আগে সঠিক মডেল, CSC এবং Binary (U/S Bit) যাচাই করে স্টক ফার্মওয়্যার ডাউনলোডের রেফারেন্স।',
+    downloadUrl: 'https://samfw.com/',
+    accessLevel: 'verified_user',
+  },
+];
+
