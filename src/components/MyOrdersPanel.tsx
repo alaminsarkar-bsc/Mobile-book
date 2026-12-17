@@ -206,6 +206,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 ? 'Wallet Deposit'
                 : order.orderCategory === 'course'
                 ? 'Video Course'
+                : order.orderCategory === 'bundle'
+                ? 'Combo Bundle Pack'
                 : order.orderCategory === 'remote'
                 ? 'Remote Service'
                 : order.orderCategory === 'product'
@@ -429,6 +431,27 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                         <Play className="w-4 h-4" />
                         <span>Watch Video Course</span>
                       </button>
+                    ) : order.orderCategory === 'bundle' ? (
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onOpenCourse('')}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          <Play className="w-4 h-4" />
+                          <span>Watch Video Courses</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenReaderWithToken(order.accessTokenCode)
+                          }
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#062E2B] hover:bg-[#0A4742] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                        >
+                          <BookOpen className="w-4 h-4" />
+                          <span>Open Token Reader</span>
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"

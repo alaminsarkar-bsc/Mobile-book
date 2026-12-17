@@ -342,7 +342,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                     className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-mono font-semibold rounded-md"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
-                    <span>WhatsApp</span>
+                    <span>WhatsApp {contact.displayNumber}</span>
                   </a>
                 </div>
               </div>
@@ -508,7 +508,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                     className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-emerald-700 hover:underline"
                   >
                     <MessageCircle className="w-3 h-3" />
-                    <span>WhatsApp</span>
+                    <span>WhatsApp {contact.displayNumber}</span>
                   </a>
                 </div>
               </div>

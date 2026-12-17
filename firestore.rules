@@ -220,7 +220,7 @@ service cloud.firestore {
       data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 100 &&
       data.buyerEmail is string && data.buyerEmail.size() >= 5 && data.buyerEmail.size() <= 150 &&
       data.buyerPhone is string && data.buyerPhone.size() >= 6 && data.buyerPhone.size() <= 25 &&
-      (!('orderCategory' in data) || data.orderCategory in ['book', 'course', 'remote', 'wallet', 'product']) &&
+      (!('orderCategory' in data) || data.orderCategory in ['book', 'course', 'remote', 'wallet', 'product', 'bundle']) &&
       (!('itemId' in data) || (data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 128)) &&
       (!('itemTitle' in data) || (data.itemTitle is string && data.itemTitle.size() >= 2 && data.itemTitle.size() <= 160)) &&
       (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)) &&
@@ -258,12 +258,15 @@ service cloud.firestore {
             ? get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt
             : (data.orderCategory == 'remote'
                 ? get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt
-                : get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1)));
+                : (data.orderCategory == 'bundle'
+                    ? get(/databases/$(database)/documents/comboBundles/$(data.itemId)).data.priceBdt
+                    : get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1))));
     }
 
     function isValidCatalogItemRef(data) {
       return (data.orderCategory == 'book') ||
         (data.orderCategory == 'course' && exists(/databases/$(database)/documents/courses/$(data.itemId))) ||
+        (data.orderCategory == 'bundle' && exists(/databases/$(database)/documents/comboBundles/$(data.itemId))) ||
         (data.orderCategory == 'remote' && exists(/databases/$(database)/documents/remoteServices/$(data.itemId))) ||
         (data.orderCategory == 'product' &&
           exists(/databases/$(database)/documents/storeProducts/$(data.itemId)) &&
@@ -345,8 +348,8 @@ service cloud.firestore {
       data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
       data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
       data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
-      data.priceBdt is number && data.priceBdt >= 50 && data.priceBdt <= 50000 &&
-      data.regularPriceBdt is number && data.regularPriceBdt >= 50 && data.regularPriceBdt <= 100000 &&
+      data.priceBdt is number && data.priceBdt >= 0 && data.priceBdt <= 50000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 100000 &&
       data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 60 &&
       data.previewVideoUrl is string && data.previewVideoUrl.size() <= 400 &&
       data.lessonSummaries is list && data.lessonSummaries.size() <= 30 &&
@@ -654,7 +657,7 @@ service cloud.firestore {
       data.minOrderBdt is number && data.minOrderBdt >= 0 && data.minOrderBdt <= 100000 &&
       data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100000 &&
       data.usedCount is int && data.usedCount >= 0 && data.usedCount <= 100000 &&
-      data.appliesTo in ['all', 'book', 'course', 'remote', 'product'] &&
+      data.appliesTo in ['all', 'book', 'course', 'remote', 'product', 'bundle'] &&
       data.description is string && data.description.size() <= 160 &&
       data.isActive is bool &&
       isValidId(data.createdByUid) &&
@@ -682,6 +685,119 @@ service cloud.firestore {
       data.downloadUrl is string && data.downloadUrl.size() >= 5 && data.downloadUrl.size() <= 500 &&
       data.downloadUrl.matches('^https://.*') &&
       data.accessLevel in ['free', 'verified_user'] &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: CourseQuiz
+    function isValidCourseQuiz(data, courseId) {
+      return data.keys().hasAll(['courseId', 'isEnabled', 'passPercent', 'questions', 'updatedAt']) &&
+      data.keys().hasOnly(['courseId', 'isEnabled', 'passPercent', 'questions', 'updatedAt']) &&
+      data.courseId == courseId &&
+      data.isEnabled is bool &&
+      data.passPercent is int && data.passPercent >= 40 && data.passPercent <= 100 &&
+      data.questions is list && data.questions.size() <= 20 &&
+      (data.questions.size() == 0 || data.questions[0] is map) &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: CourseProgress
+    function isValidCourseProgress(data) {
+      return data.keys().hasAll([
+        'buyerUid', 'courseId', 'completedLessonIds', 'quizPassed',
+        'quizScorePercent', 'quizAttempts', 'certificateId', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'buyerUid', 'courseId', 'completedLessonIds', 'quizPassed',
+        'quizScorePercent', 'quizAttempts', 'certificateId', 'updatedAt'
+      ]) &&
+      isValidId(data.buyerUid) &&
+      isValidId(data.courseId) &&
+      data.completedLessonIds is list && data.completedLessonIds.size() <= 200 &&
+      (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
+      data.quizPassed is bool &&
+      data.quizScorePercent is number && data.quizScorePercent >= 0 && data.quizScorePercent <= 100 &&
+      data.quizAttempts is int && data.quizAttempts >= 0 && data.quizAttempts <= 1000 &&
+      data.certificateId is string && data.certificateId.size() <= 40 &&
+      (data.certificateId == '' || isValidCertId(data.certificateId)) &&
+      data.updatedAt is timestamp;
+    }
+
+    function canAccessCourseProgress(uid, courseId) {
+      return (
+        exists(/databases/$(database)/documents/courses/$(courseId)) &&
+        get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true &&
+        get(/databases/$(database)/documents/courses/$(courseId)).data.priceBdt == 0
+      ) || exists(/databases/$(database)/documents/enrollments/$(uid + '_' + courseId));
+    }
+
+    // Validation blueprint: Review
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'targetType', 'targetId', 'targetTitle', 'reviewerUid', 'reviewerName',
+        'rating', 'comment', 'adminReply', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'targetType', 'targetId', 'targetTitle', 'reviewerUid', 'reviewerName',
+        'rating', 'comment', 'adminReply', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.targetType in ['book', 'course', 'product', 'bundle'] &&
+      data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+      data.targetTitle is string && data.targetTitle.size() >= 2 && data.targetTitle.size() <= 160 &&
+      isValidId(data.reviewerUid) &&
+      data.reviewerName is string && data.reviewerName.size() >= 2 && data.reviewerName.size() <= 100 &&
+      data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+      data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 500 &&
+      data.adminReply is string && data.adminReply.size() <= 300 &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ComboBundle
+    function isValidComboBundle(data) {
+      return data.keys().hasAll([
+        'title', 'subtitle', 'badgeLabel', 'includedBookTarget',
+        'includedCourseIds', 'includedBonusNote', 'priceBdt', 'regularPriceBdt',
+        'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'subtitle', 'badgeLabel', 'includedBookTarget',
+        'includedCourseIds', 'includedBonusNote', 'priceBdt', 'regularPriceBdt',
+        'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+      data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
+      data.badgeLabel is string && data.badgeLabel.size() <= 40 &&
+      data.includedBookTarget in ['', 'main-hardware-book', 'software-repair-book', 'both-books'] &&
+      data.includedCourseIds is list && data.includedCourseIds.size() <= 10 &&
+      (data.includedCourseIds.size() == 0 || data.includedCourseIds[0] is string) &&
+      data.includedBonusNote is string && data.includedBonusNote.size() <= 240 &&
+      data.priceBdt is number && data.priceBdt >= 1 && data.priceBdt <= 100000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 150000 &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: NoticeItem
+    function isValidNoticeItem(data) {
+      return data.keys().hasAll([
+        'title', 'message', 'tone', 'ctaLabel', 'ctaView',
+        'offerEndsAtMs', 'isPinned', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'message', 'tone', 'ctaLabel', 'ctaView',
+        'offerEndsAtMs', 'isPinned', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+      data.message is string && data.message.size() >= 3 && data.message.size() <= 400 &&
+      data.tone in ['info', 'emerald', 'amber'] &&
+      data.ctaLabel is string && data.ctaLabel.size() <= 40 &&
+      data.ctaView in ['', 'storefront', 'shop', 'training', 'courses', 'remote', 'tools', 'certificates', 'account'] &&
+      data.offerEndsAtMs is number && data.offerEndsAtMs >= 0 &&
+      data.isPinned is bool &&
       data.isPublished is bool &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -784,14 +900,14 @@ service cloud.firestore {
           // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price + optional coupon)
           (
             incoming().paymentMethod == 'wallet' &&
-            incoming().orderCategory in ['book', 'course', 'remote', 'product'] &&
+            incoming().orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] &&
             matchesCatalogPriceWithOptionalCoupon(incoming()) &&
             exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
               getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().amountBdt &&
             (
               (
-                incoming().orderCategory in ['book', 'course'] &&
+                incoming().orderCategory in ['book', 'course', 'bundle'] &&
                 incoming().status == 'approved' &&
                 isValidTokenId(incoming().accessTokenCode) &&
                 existsAfter(/databases/$(database)/documents/accessTokens/$(incoming().accessTokenCode))
@@ -817,7 +933,7 @@ service cloud.firestore {
           'adminNote', 'updatedAt'
         ]) && (
           (incoming().status == 'rejected' && incoming().accessTokenCode == existing().accessTokenCode) ||
-          (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'remote', 'product'] && incoming().accessTokenCode == existing().accessTokenCode) ||
+          (incoming().status == 'service_failed' && existing().orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status in ['in_progress', 'completed'] && incoming().accessTokenCode == existing().accessTokenCode) ||
           (incoming().status == 'approved' && existing().orderCategory in ['wallet', 'remote', 'product'] && incoming().accessTokenCode == '') ||
           (incoming().status == 'approved' && isValidTokenId(incoming().accessTokenCode) &&
@@ -905,10 +1021,15 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
       allow delete: if isValidId(courseId) && isAdmin();
 
-      // Protected Video Lessons Subcollection (Master Gate via parent course + Enrollment)
+      // Protected Video Lessons Subcollection (Master Gate via parent course + Enrollment, or Free Published Course)
       match /lessons/{lessonId} {
         allow get, list: if isAdmin() ||
           existing().isFreePreview == true ||
+          (
+            exists(/databases/$(database)/documents/courses/$(courseId)) &&
+            get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true &&
+            get(/databases/$(database)/documents/courses/$(courseId)).data.priceBdt == 0
+          ) ||
           (isVerifiedUser() && exists(/databases/$(database)/documents/enrollments/$(request.auth.uid + '_' + courseId)));
         allow create: if isValidId(courseId) && isValidId(lessonId) &&
           isAdmin() &&
@@ -1016,7 +1137,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/orders/$(requestId)) &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.buyerUid == request.auth.uid &&
-        get(/databases/$(database)/documents/orders/$(requestId)).data.orderCategory in ['book', 'course', 'remote', 'product'] &&
+        get(/databases/$(database)/documents/orders/$(requestId)).data.orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.status == 'service_failed' &&
         get(/databases/$(database)/documents/orders/$(requestId)).data.amountBdt == incoming().amountBdt;
       allow update: if isValidId(requestId) &&
@@ -1194,12 +1315,23 @@ service cloud.firestore {
         isAdmin() || existing().studentUid == request.auth.uid
       );
       allow create: if isValidCertId(certificateId) &&
-        isAdmin() &&
         isValidCertificate(incoming()) &&
         incoming().certificateId == certificateId &&
-        incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().createdByUid == request.auth.uid) ||
+          (
+            isVerifiedUser() &&
+            incoming().studentUid == request.auth.uid &&
+            incoming().createdByUid == request.auth.uid &&
+            incoming().programType == 'video_course' &&
+            incoming().status == 'valid' &&
+            isValidId(incoming().batchOrRef) &&
+            existsAfter(/databases/$(database)/documents/courseProgress/$(request.auth.uid + '_' + incoming().batchOrRef)) &&
+            getAfter(/databases/$(database)/documents/courseProgress/$(request.auth.uid + '_' + incoming().batchOrRef)).data.quizPassed == true &&
+            getAfter(/databases/$(database)/documents/courseProgress/$(request.auth.uid + '_' + incoming().batchOrRef)).data.certificateId == certificateId
+          )
+        );
       allow update: if isValidCertId(certificateId) &&
         isAdmin() &&
         isValidCertificate(incoming()) &&
@@ -1257,6 +1389,117 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(resourceId) && isAdmin();
+    }
+
+    // Video Course MCQ Quizzes
+    match /courseQuizzes/{courseId} {
+      allow get: if isValidId(courseId) && (
+        isAdmin() || (
+          exists(/databases/$(database)/documents/courses/$(courseId)) &&
+          get(/databases/$(database)/documents/courses/$(courseId)).data.isPublished == true
+        )
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(courseId) &&
+        isAdmin() &&
+        isValidCourseQuiz(incoming(), courseId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(courseId) && isAdmin();
+    }
+
+    // Per-Student Course Lesson Progress & Quiz Score (Keyed by uid_courseId)
+    match /courseProgress/{progressId} {
+      allow get: if isValidId(progressId) && isVerifiedUser() && (
+        isAdmin() || existing().buyerUid == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() || existing().buyerUid == request.auth.uid
+      );
+      allow create: if isValidId(progressId) &&
+        isVerifiedUser() &&
+        isValidCourseProgress(incoming()) &&
+        incoming().buyerUid == request.auth.uid &&
+        progressId == (request.auth.uid + '_' + incoming().courseId) &&
+        incoming().updatedAt == request.time &&
+        canAccessCourseProgress(request.auth.uid, incoming().courseId);
+      allow update: if isValidId(progressId) &&
+        isVerifiedUser() &&
+        isValidCourseProgress(incoming()) &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().courseId == existing().courseId &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().buyerUid == request.auth.uid &&
+            canAccessCourseProgress(request.auth.uid, existing().courseId) &&
+            (existing().certificateId == '' || incoming().certificateId == existing().certificateId)
+          )
+        );
+      allow delete: if isValidId(progressId) && isAdmin();
+    }
+
+    // Verified Student Reviews & Ratings (1 deterministic review per user per target)
+    match /reviews/{reviewId} {
+      allow get, list: if isAdmin() || existing().isPublished == true || (
+        isVerifiedUser() && existing().reviewerUid == request.auth.uid
+      );
+      allow create: if isValidId(reviewId) &&
+        isVerifiedUser() &&
+        isValidReview(incoming()) &&
+        incoming().reviewerUid == request.auth.uid &&
+        incoming().adminReply == '' &&
+        incoming().isPublished == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reviewId) &&
+        isVerifiedUser() &&
+        isValidReview(incoming()) &&
+        incoming().targetType == existing().targetType &&
+        incoming().targetId == existing().targetId &&
+        incoming().reviewerUid == existing().reviewerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().reviewerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rating', 'comment', 'reviewerName', 'targetTitle', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(reviewId) && isVerifiedUser() && (
+        isAdmin() || existing().reviewerUid == request.auth.uid
+      );
+    }
+
+    // Combo Bundle Packs (Book + Video Course + Bonus Resources)
+    match /comboBundles/{bundleId} {
+      allow get, list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(bundleId) &&
+        isAdmin() &&
+        isValidComboBundle(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bundleId) &&
+        isAdmin() &&
+        isValidComboBundle(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(bundleId) && isAdmin();
+    }
+
+    // Smart Notice Board & Live Offer Countdowns
+    match /notices/{noticeId} {
+      allow get, list: if isAdmin() || existing().isPublished == true;
+      allow create: if isValidId(noticeId) &&
+        isAdmin() &&
+        isValidNoticeItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId) &&
+        isAdmin() &&
+        isValidNoticeItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(noticeId) && isAdmin();
     }
   }
 }

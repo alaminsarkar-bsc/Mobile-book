@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
   BookOpen,
+  CheckCircle2,
   Download,
   ImagePlus,
   KeyRound,
@@ -13,9 +15,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  fetchCourseQuiz,
+  saveCourseQuizAdmin,
+} from '../../services/storeService';
+import {
   SCHEMA_LIMITS,
   SOFTWARE_PDF_ASSET_URL,
   type CourseLessonRecord,
+  type CourseQuizQuestion,
   type CourseRecord,
   type ProductCategory,
   type ProductDeliveryType,
@@ -471,19 +478,34 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Support Call &amp; WhatsApp Number
             </label>
-            <input
-              type="text"
-              maxLength={30}
-              placeholder="01411170955"
-              value={formSettings.whatsappNumber}
-              onChange={(e) =>
-                onChangeFormSettings({
-                  ...formSettings,
-                  whatsappNumber: e.target.value,
-                })
-              }
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                maxLength={30}
+                placeholder="01411170955"
+                value={formSettings.whatsappNumber}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    whatsappNumber: e.target.value,
+                  })
+                }
+                className="flex-1 px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    whatsappNumber: '01411170955',
+                  })
+                }
+                className="px-3 py-2 text-xs font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-md cursor-pointer shrink-0"
+                title="ডিফল্ট 01411170955 বসান"
+              >
+                01411170955
+              </button>
+            </div>
             <p className="text-[11px] text-slate-500 mt-1">
               শিক্ষার্থীরা এই নম্বরে সরাসরি ফোন কল এবং WhatsApp মেসেজ করতে পারবে।
             </p>
@@ -1189,6 +1211,7 @@ interface VideoCoursesViewProps {
   onSaveLesson: (e: React.FormEvent) => void;
   onBulkImportPlaylist: (e: React.FormEvent) => void;
   onDeleteLesson: (lessonId: string) => void;
+  onError?: (msg: string) => void;
 }
 
 export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
@@ -1242,8 +1265,124 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   onSaveLesson,
   onBulkImportPlaylist,
   onDeleteLesson,
+  onError,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [quizCourse, setQuizCourse] = useState<CourseRecord | null>(null);
+  const [quizLoading, setQuizLoading] = useState(false);
+  const [quizEnabled, setQuizEnabled] = useState(true);
+  const [quizPassPercent, setQuizPassPercent] = useState('70');
+  const [quizQuestions, setQuizQuestions] = useState<CourseQuizQuestion[]>([]);
+  const [savingQuiz, setSavingQuiz] = useState(false);
+  const [quizMsg, setQuizMsg] = useState('');
+
+  const handleOpenCourseQuiz = async (course: CourseRecord) => {
+    setQuizCourse(course);
+    setQuizMsg('');
+    setQuizLoading(true);
+    try {
+      const existing = await fetchCourseQuiz(course.id);
+      if (existing) {
+        setQuizEnabled(existing.isEnabled);
+        setQuizPassPercent(String(existing.passPercent));
+        setQuizQuestions(existing.questions);
+      } else {
+        setQuizEnabled(true);
+        setQuizPassPercent('70');
+        setQuizQuestions([
+          {
+            id: `q-${Date.now().toString(36)}`,
+            question: '',
+            options: ['', '', '', ''],
+            correctIndex: 0,
+          },
+        ]);
+      }
+    } catch (err) {
+      onError?.(
+        err instanceof Error ? err.message : 'Failed to load course quiz.'
+      );
+    } finally {
+      setQuizLoading(false);
+    }
+  };
+
+  const handleAddQuizQuestion = () => {
+    if (quizQuestions.length >= SCHEMA_LIMITS.quizQuestionsMax) return;
+    setQuizQuestions((prev) => [
+      ...prev,
+      {
+        id: `q-${Date.now().toString(36)}-${prev.length + 1}`,
+        question: '',
+        options: ['', '', '', ''],
+        correctIndex: 0,
+      },
+    ]);
+  };
+
+  const handleLoadSampleQuestions = () => {
+    setQuizQuestions([
+      {
+        id: 'q-sample-1',
+        question:
+          'Before injecting voltage on VBAT or VPH_PWR line, what is the first safety check on DC Power Supply?',
+        options: [
+          'Set voltage to 12V immediately',
+          'Check for short/leakage current at low voltage with ampere limit',
+          'Remove the CPU before testing',
+          'Heat the board to 400°C first',
+        ],
+        correctIndex: 1,
+      },
+      {
+        id: 'q-sample-2',
+        question:
+          'A phone takes 0.08A on power press and drops to 0A immediately on release. Which area should you diagnose first?',
+        options: [
+          'Speaker coil only',
+          'Display backlight glass',
+          'PMIC secondary buck/LDO rails or crystal/oscillator',
+          'SIM tray pin',
+        ],
+        correctIndex: 2,
+      },
+      {
+        id: 'q-sample-3',
+        question:
+          'When checking diode mode (GR) on a board connector, red probe is normally placed on:',
+        options: [
+          'Ground (GND) shield',
+          'Any data line',
+          'Battery positive pin',
+          'Ringer pad',
+        ],
+        correctIndex: 0,
+      },
+    ]);
+  };
+
+  const handleSaveQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quizCourse) return;
+    onError?.('');
+    setQuizMsg('');
+    setSavingQuiz(true);
+    try {
+      await saveCourseQuizAdmin({
+        courseId: quizCourse.id,
+        isEnabled: quizEnabled,
+        passPercent: Number(quizPassPercent) || 70,
+        questions: quizQuestions,
+      });
+      setQuizMsg('MCQ Final Exam & Auto-Certificate saved for this course!');
+    } catch (err) {
+      onError?.(
+        err instanceof Error ? err.message : 'Failed to save course quiz.'
+      );
+    } finally {
+      setSavingQuiz(false);
+    }
+  };
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1349,6 +1488,59 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             />
           </div>
 
+          <div className="sm:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              Course Pricing Type *
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if ((Number(coursePrice) || 0) <= 0) {
+                    onChangeCoursePrice('1200');
+                  }
+                  if ((Number(courseRegularPrice) || 0) <= 0) {
+                    onChangeCourseRegularPrice('2500');
+                  }
+                }}
+                className={`px-3.5 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                  (Number(coursePrice) || 0) > 0
+                    ? 'border-[#0B1F4D] bg-blue-50/70 text-[#0B1F4D]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="block text-xs font-bold">
+                  Paid Course (৳)
+                </span>
+                <span className="block text-[11px] opacity-80">
+                  পেমেন্ট ভেরিফাই ও টোকেন দিয়ে আনলক হবে
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeCoursePrice('0');
+                  if (!courseRegularPrice.trim()) {
+                    onChangeCourseRegularPrice('0');
+                  }
+                }}
+                className={`px-3.5 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                  (Number(coursePrice) || 0) === 0
+                    ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="block text-xs font-bold">
+                  Free Course (৳0 · Free for Everyone)
+                </span>
+                <span className="block text-[11px] opacity-80">
+                  সব শিক্ষার্থী কোনো পেমেন্ট ছাড়াই সব লেসন দেখতে পারবে
+                </span>
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Selling Price (৳) *
@@ -1356,12 +1548,17 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             <input
               type="number"
               required
-              min={50}
+              min={0}
               max={50000}
               value={coursePrice}
               onChange={(e) => onChangeCoursePrice(e.target.value)}
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
+            {(Number(coursePrice) || 0) === 0 && (
+              <p className="text-[11px] font-medium text-emerald-700 mt-1">
+                Free Course (৳0) — শিক্ষার্থীরা সরাসরি সব ভিডিও প্লে করতে পারবে
+              </p>
+            )}
           </div>
 
           <div>
@@ -1371,7 +1568,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             <input
               type="number"
               required
-              min={50}
+              min={0}
               max={100000}
               value={courseRegularPrice}
               onChange={(e) => onChangeCourseRegularPrice(e.target.value)}
@@ -1479,9 +1676,22 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
               </div>
               <h3 className="text-base font-bold text-slate-900">{c.title}</h3>
               <p className="text-xs text-slate-600 mt-1">{c.subtitle}</p>
-              <p className="text-sm font-mono font-bold text-slate-900 mt-2 tabular-nums">
-                ৳{c.priceBdt}
-              </p>
+              <div className="mt-2 flex items-center gap-2">
+                {c.priceBdt <= 0 ? (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-xs font-mono font-bold text-emerald-700 uppercase">
+                    FREE COURSE (৳0)
+                  </span>
+                ) : (
+                  <p className="text-sm font-mono font-bold text-slate-900 tabular-nums">
+                    ৳{c.priceBdt}
+                  </p>
+                )}
+                {c.regularPriceBdt > c.priceBdt && (
+                  <span className="text-xs font-mono text-slate-400 line-through tabular-nums">
+                    ৳{c.regularPriceBdt}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
@@ -1491,7 +1701,15 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded cursor-pointer"
               >
                 <ListVideo className="w-3.5 h-3.5" />
-                <span>Manage Playlist / Lessons</span>
+                <span>Playlist / Lessons</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleOpenCourseQuiz(c)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded cursor-pointer"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>MCQ Quiz &amp; Cert</span>
               </button>
               <button
                 type="button"
@@ -1524,6 +1742,11 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
               <h3 className="text-lg font-bold text-slate-900">
                 {selectedCourseForLessons.title}
               </h3>
+              {selectedCourseForLessons.priceBdt <= 0 && (
+                <p className="text-xs text-emerald-700 font-medium mt-0.5">
+                  এই কোর্সটি Free (৳0) হিসেবে সেট করা আছে — এখানে যোগ করা সব ভিডিও লেসন সবার জন্য সরাসরি ওপেন থাকবে।
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-3">
@@ -1723,6 +1946,217 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* Course MCQ Final Quiz & Auto-Certificate Builder */}
+      {quizCourse && (
+        <form
+          onSubmit={handleSaveQuiz}
+          className="bg-white border border-emerald-300 rounded-lg p-5 sm:p-6 space-y-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+            <div>
+              <span className="text-xs font-mono uppercase text-emerald-700 font-semibold">
+                Final MCQ Exam &amp; Auto-Certificate Builder
+              </span>
+              <h3 className="text-lg font-bold text-slate-900">
+                {quizCourse.title}
+              </h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLoadSampleQuestions}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-800 rounded cursor-pointer"
+              >
+                Load 3 Sample Questions
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuizCourse(null)}
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 underline cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {quizLoading ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              Loading quiz settings...
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-md p-4">
+                <label className="inline-flex items-center gap-2.5 text-sm font-semibold text-slate-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={quizEnabled}
+                    onChange={(e) => setQuizEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-700"
+                  />
+                  <span>Enable MCQ Final Exam &amp; Instant Certificate</span>
+                </label>
+
+                <div className="flex items-center gap-3">
+                  <label className="text-xs font-medium text-slate-700 shrink-0">
+                    Pass Score (%) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={SCHEMA_LIMITS.quizPassPercent.min}
+                    max={SCHEMA_LIMITS.quizPassPercent.max}
+                    value={quizPassPercent}
+                    onChange={(e) => setQuizPassPercent(e.target.value)}
+                    className="w-24 px-3 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-md tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {quizQuestions.map((q, qIdx) => (
+                  <div
+                    key={q.id || qIdx}
+                    className="border border-slate-200 rounded-md p-4 space-y-3 bg-slate-50/50"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-bold text-[#0B1F4D]">
+                        Question #{qIdx + 1}
+                      </span>
+                      {quizQuestions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuizQuestions((prev) =>
+                              prev.filter((_, i) => i !== qIdx)
+                            )
+                          }
+                          className="text-xs text-rose-700 hover:underline cursor-pointer"
+                        >
+                          Remove Question
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="text"
+                      required
+                      maxLength={SCHEMA_LIMITS.quizQuestionText.max}
+                      value={q.question}
+                      onChange={(e) =>
+                        setQuizQuestions((prev) =>
+                          prev.map((item, i) =>
+                            i === qIdx
+                              ? { ...item, question: e.target.value }
+                              : item
+                          )
+                        )
+                      }
+                      placeholder="Write technical exam question..."
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {([0, 1, 2, 3] as const).map((optIdx) => (
+                        <div
+                          key={optIdx}
+                          className={`flex items-center gap-2 p-2 rounded border bg-white ${
+                            q.correctIndex === optIdx
+                              ? 'border-emerald-400 ring-1 ring-emerald-200'
+                              : 'border-slate-200'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={`correct-${qIdx}`}
+                            checked={q.correctIndex === optIdx}
+                            onChange={() =>
+                              setQuizQuestions((prev) =>
+                                prev.map((item, i) =>
+                                  i === qIdx
+                                    ? { ...item, correctIndex: optIdx }
+                                    : item
+                                )
+                              )
+                            }
+                            aria-label={`Mark option ${optIdx + 1} as correct`}
+                            className="w-4 h-4 accent-emerald-700 shrink-0"
+                          />
+                          <input
+                            type="text"
+                            required
+                            maxLength={SCHEMA_LIMITS.quizOptionText.max}
+                            value={q.options[optIdx]}
+                            onChange={(e) =>
+                              setQuizQuestions((prev) =>
+                                prev.map((item, i) => {
+                                  if (i !== qIdx) return item;
+                                  const nextOpts: [
+                                    string,
+                                    string,
+                                    string,
+                                    string
+                                  ] = [...item.options] as [
+                                    string,
+                                    string,
+                                    string,
+                                    string
+                                  ];
+                                  nextOpts[optIdx] = e.target.value;
+                                  return { ...item, options: nextOpts };
+                                })
+                              )
+                            }
+                            placeholder={`Option ${String.fromCharCode(65 + optIdx)}`}
+                            className="flex-1 min-w-0 text-xs focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {quizMsg && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded px-3.5 py-2 text-xs font-medium flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>{quizMsg}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  disabled={
+                    quizQuestions.length >= SCHEMA_LIMITS.quizQuestionsMax
+                  }
+                  onClick={handleAddQuizQuestion}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-800 rounded-md cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>
+                    Add Question ({quizQuestions.length}/
+                    {SCHEMA_LIMITS.quizQuestionsMax})
+                  </span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={savingQuiz}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-md cursor-pointer"
+                >
+                  {savingQuiz ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Award className="w-4 h-4" />
+                  )}
+                  <span>Save Quiz Settings</span>
+                </button>
+              </div>
+            </>
+          )}
+        </form>
       )}
     </div>
   );

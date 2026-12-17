@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
   ArrowDownLeft,
@@ -6,13 +7,20 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Gift,
   Loader2,
   LogIn,
   ShieldCheck,
   Wallet,
+  X,
 } from 'lucide-react';
-import { submitWalletDepositOrder } from '../services/storeService';
+import {
+  applyManualReferrerInput,
+  clearStoredReferrerUid,
+  getStoredReferrerUid,
+  submitWalletDepositOrder,
+} from '../services/storeService';
 import type {
   OrderRecord,
   PaymentMethod,
@@ -62,11 +70,36 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
 
+  const [depositModalOpen, setDepositModalOpen] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [friendRefInput, setFriendRefInput] = useState('');
+  const [savedReferrerUid, setSavedReferrerUid] = useState(() =>
+    getStoredReferrerUid(user?.uid)
+  );
+  const [friendRefMsg, setFriendRefMsg] = useState('');
+  const [friendRefErr, setFriendRefErr] = useState('');
+
+  useEffect(() => {
+    setSavedReferrerUid(getStoredReferrerUid(user?.uid));
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!depositModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDepositModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [depositModalOpen]);
 
   const referralLink =
     typeof window !== 'undefined' && user
@@ -148,6 +181,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
       setSuccessMsg(
         `৳${amount} ডিপোজিট রিকোয়েস্ট জমা হয়েছে। অ্যাডমিন Approve করলেই ব্যালেন্স অটোমেটিক আপনার ওয়ালেটে যোগ হয়ে যাবে।`
       );
+      setDepositModalOpen(false);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Could not submit deposit request.'
@@ -195,12 +229,27 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-7 bg-[#0B1F4D] text-white rounded-lg p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-200 font-semibold mb-2">
-              Account Wallet Balance
-            </p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight">
-              ৳{(wallet?.balanceBdt ?? 0).toLocaleString()}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono uppercase tracking-[0.14em] text-blue-200 font-semibold mb-2">
+                  Account Wallet Balance
+                </p>
+                <h2 className="text-3xl sm:text-4xl font-extrabold font-mono tabular-nums tracking-tight">
+                  ৳{(wallet?.balanceBdt ?? 0).toLocaleString()}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setDepositModalOpen(true);
+                }}
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 bg-white text-[#0B1F4D] hover:bg-blue-50 text-xs sm:text-sm font-bold rounded-md transition-colors cursor-pointer shrink-0"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>Add Balance / Deposit</span>
+              </button>
+            </div>
             <p className="text-sm text-blue-100 mt-2 max-w-lg">
               এই ব্যালেন্স দিয়ে আপনি Repair Book, Online Video Courses এবং Android /
               iPhone Remote Bypass সার্ভিস সরাসরি অর্ডার করতে পারবেন।
@@ -292,52 +341,127 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
 
       {/* Refer Friends & Earn Wallet Bonus */}
       {referralReward > 0 && referralLink && (
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase font-bold text-emerald-800">
-              <Gift className="w-4 h-4" />
-              <span>Refer Technicians &amp; Earn ৳{referralReward} Wallet Bonus</span>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs font-mono uppercase font-bold text-emerald-800">
+                <Gift className="w-4 h-4" />
+                <span>Refer Technicians &amp; Earn ৳{referralReward} Wallet Bonus</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                আপনার ইনভাইট লিংক থেকে কেউ জয়েন করে বই, কোর্স, কম্বো প্যাক, সফটওয়্যার বা রিমোট সার্ভিস অর্ডার করলেই অ্যাডমিন অনুমোদনের পর আপনার ওয়ালেটে{' '}
+                <strong>৳{referralReward}</strong> বোনাস যোগ হবে!
+              </p>
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-mono text-emerald-900">
+                <span>
+                  Referrals: <strong>{wallet?.referralCount ?? 0}</strong>
+                </span>
+                <span>
+                  Bonus Earned:{' '}
+                  <strong>৳{(wallet?.referralBonusBdt ?? 0).toLocaleString()}</strong>
+                </span>
+              </div>
             </div>
-            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-              আপনার ইনভাইট লিংক থেকে কেউ জয়েন করে বই, কোর্স, সফটওয়্যার বা রিমোট সার্ভিস অর্ডার করলেই অ্যাডমিন অনুমোদনের পর আপনার ওয়ালেটে{' '}
-              <strong>৳{referralReward}</strong> বোনাস যোগ হবে!
-            </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-mono text-emerald-900">
-              <span>
-                Referrals: <strong>{wallet?.referralCount ?? 0}</strong>
-              </span>
-              <span>
-                Bonus Earned:{' '}
-                <strong>৳{(wallet?.referralBonusBdt ?? 0).toLocaleString()}</strong>
-              </span>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 md:w-[380px]">
+              <input
+                type="text"
+                readOnly
+                value={referralLink}
+                aria-label="Your referral invite URL"
+                className="flex-1 min-w-0 px-3 py-2 bg-white border border-emerald-300 rounded-md font-mono text-xs text-slate-700"
+              />
+              <button
+                type="button"
+                onClick={() => void handleCopyReferral()}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+              >
+                {copiedReferral ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Copied Link</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Invite Link</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 md:w-[380px]">
-            <input
-              type="text"
-              readOnly
-              value={referralLink}
-              aria-label="Your referral invite URL"
-              className="flex-1 min-w-0 px-3 py-2 bg-white border border-emerald-300 rounded-md font-mono text-xs text-slate-700"
-            />
-            <button
-              type="button"
-              onClick={() => void handleCopyReferral()}
-              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
-            >
-              {copiedReferral ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Copied Link</span>
-                </>
+          {/* Optional: Enter Friend's Referral Link or Code */}
+          <div className="pt-3.5 border-t border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-slate-700">
+              <strong className="text-emerald-950">
+                কারো রেফারেল লিংক বা কোড থাকলে এখানে বসান:
+              </strong>
+              {savedReferrerUid ? (
+                <span className="ml-2 font-mono text-emerald-800">
+                  Active Referrer ({savedReferrerUid.slice(0, 8)}…)
+                </span>
               ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Invite Link</span>
-                </>
+                <span className="ml-1.5 text-slate-600">
+                  (অর্ডারের আগে একবার যুক্ত করলেই হবে)
+                </span>
               )}
-            </button>
+              {friendRefMsg && (
+                <p className="text-emerald-800 font-medium mt-1">{friendRefMsg}</p>
+              )}
+              {friendRefErr && (
+                <p className="text-rose-700 font-medium mt-1">{friendRefErr}</p>
+              )}
+            </div>
+
+            {savedReferrerUid ? (
+              <button
+                type="button"
+                onClick={() => {
+                  clearStoredReferrerUid();
+                  setSavedReferrerUid('');
+                  setFriendRefMsg('');
+                  setFriendRefErr('');
+                }}
+                className="self-start sm:self-auto px-3 py-1.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold rounded-md cursor-pointer shrink-0"
+              >
+                Clear Referral
+              </button>
+            ) : (
+              <div className="flex gap-2 shrink-0 sm:w-[340px]">
+                <input
+                  type="text"
+                  value={friendRefInput}
+                  onChange={(e) => setFriendRefInput(e.target.value)}
+                  placeholder="Paste ?ref= link or friend code"
+                  aria-label="Friend referral link or code"
+                  className="flex-1 min-w-0 px-3 py-1.5 text-xs font-mono bg-white border border-emerald-300 rounded-md focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFriendRefErr('');
+                    setFriendRefMsg('');
+                    const res = applyManualReferrerInput(
+                      friendRefInput,
+                      user?.uid
+                    );
+                    if (!res.ok || !res.uid) {
+                      setFriendRefErr(res.reason || 'Invalid referral code.');
+                    } else {
+                      setSavedReferrerUid(res.uid);
+                      setFriendRefInput('');
+                      setFriendRefMsg(
+                        'Friend referral saved! Your next approved order will reward them.'
+                      );
+                    }
+                  }}
+                  className="px-3.5 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                >
+                  Apply
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -349,40 +473,41 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
         </div>
       )}
 
-      {errorMsg && (
+      {errorMsg && !depositModalOpen && (
         <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-md px-4 py-3 text-sm">
           {errorMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Deposit Funds Form */}
-        <form
-          onSubmit={handleDepositSubmit}
-          className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-4 sm:p-6 space-y-5"
-        >
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Deposit Balance to Wallet
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              bKash, Nagad, Rocket বা Bank-এ টাকা পাঠিয়ে TrxID সাবমিট করুন।
-              অ্যাডমিন অনুমোদন দিলেই ব্যালেন্স অটোমেটিক ওয়ালেটে যোগ হবে।
-            </p>
+        {/* Left: Quick Deposit Launcher Card (Opens Standalone Payment Popup) */}
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-mono uppercase text-blue-700 font-semibold">
+                Instant Payment Popup · bKash / Nagad / Rocket / Bank
+              </span>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
+                Deposit Balance to Wallet
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                টাকার পরিমাণ বেছে নিয়ে পেমেন্ট পপআপ খুলুন—bKash, Nagad, Rocket বা
+                Bank-এ টাকা পাঠিয়ে TrxID সাবমিট করলেই অ্যাডমিন যাচাই করে ব্যালেন্স যোগ করে দেবেন।
+              </p>
+            </div>
           </div>
 
-          {/* Deposit Amount */}
           <div>
             <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
-              1. Choose Deposit Amount (BDT ৳)
+              Choose Quick Deposit Amount (BDT ৳)
             </label>
-            <div className="flex flex-wrap gap-2 mb-2.5">
+            <div className="flex flex-wrap gap-2 mb-3">
               {QUICK_AMOUNTS.map((amt) => (
                 <button
                   key={amt}
                   type="button"
                   onClick={() => setDepositAmount(String(amt))}
-                  className={`min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-semibold rounded border cursor-pointer tabular-nums ${
+                  className={`min-h-[42px] px-4 py-2 text-xs font-mono font-semibold rounded-md border cursor-pointer tabular-nums ${
                     Number(depositAmount) === amt
                       ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -392,138 +517,29 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                 </button>
               ))}
             </div>
-            <input
-              type="number"
-              required
-              min={50}
-              max={100000}
-              value={depositAmount}
-              onChange={(e) => setDepositAmount(e.target.value)}
-              className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
-            />
-          </div>
-
-          {/* Payment Channel */}
-          <div>
-            <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
-              2. Select Payment Method
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {DEPOSIT_METHODS.map((opt) => {
-                const active = paymentMethod === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(opt.id)}
-                    className={`p-3 rounded-md border text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                        : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="block text-sm font-bold">{opt.label}</span>
-                    <span
-                      className={`block text-[11px] ${
-                        active ? 'text-blue-200' : 'text-slate-500'
-                      }`}
-                    >
-                      {opt.sub}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                Send ৳{Number(depositAmount) || 0} via {paymentMethod.toUpperCase()} to:
-              </span>
-              <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
-                {getAccountNumber()}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleCopyAccount}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
-            >
-              {copiedAccount ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Sender Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Your Name *
-              </label>
+            <div className="flex flex-col sm:flex-row gap-3">
               <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={100}
-                value={buyerName}
-                onChange={(e) => setBuyerName(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                type="number"
+                min={50}
+                max={100000}
+                value={depositAmount}
+                onChange={(e) => setDepositAmount(e.target.value)}
+                aria-label="Deposit amount in BDT"
+                className="sm:w-44 px-3.5 py-2.5 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                WhatsApp / Contact Number *
-              </label>
-              <input
-                type="tel"
-                required
-                minLength={6}
-                maxLength={25}
-                value={buyerPhone}
-                onChange={(e) => setBuyerPhone(e.target.value)}
-                placeholder="01XXXXXXXXX"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Sender {paymentMethod.toUpperCase()} Number *
-              </label>
-              <input
-                type="text"
-                required
-                minLength={4}
-                maxLength={40}
-                value={senderNumber}
-                onChange={(e) => setSenderNumber(e.target.value)}
-                placeholder="Number used to send money"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Transaction ID (TrxID) *
-              </label>
-              <input
-                type="text"
-                required
-                minLength={4}
-                maxLength={64}
-                value={transactionId}
-                onChange={(e) => setTransactionId(e.target.value)}
-                placeholder="e.g. BL94X72M8Q"
-                className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md"
-              />
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setDepositModalOpen(true);
+                }}
+                className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>
+                  Open Payment Popup (৳{(Number(depositAmount) || 500).toLocaleString()})
+                </span>
+              </button>
             </div>
           </div>
 
@@ -552,16 +568,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
               </>
             )}
           </p>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-          >
-            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>Submit Deposit Request (৳{Number(depositAmount) || 0})</span>
-          </button>
-        </form>
+        </div>
 
         {/* Right: Wallet Ledger */}
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -629,6 +636,228 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
           )}
         </div>
       </div>
+
+      {/* Standalone Wallet Deposit Payment Popup */}
+      {depositModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Wallet Deposit Payment Popup"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setDepositModalOpen(false);
+            }}
+            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          >
+            <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl my-auto">
+              <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Wallet className="w-5 h-5 text-[#0B1F4D] shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                      Wallet Deposit Payment
+                    </h2>
+                    <p className="text-xs text-slate-500 font-mono tabular-nums">
+                      Amount: ৳{(Number(depositAmount) || 0).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDepositModalOpen(false)}
+                  aria-label="Close deposit popup"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleDepositSubmit}
+                className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5"
+              >
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
+                    1. Deposit Amount (BDT ৳)
+                  </label>
+                  <div className="flex flex-wrap gap-2 mb-2.5">
+                    {QUICK_AMOUNTS.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setDepositAmount(String(amt))}
+                        className={`min-h-[38px] px-3 py-1.5 text-xs font-mono font-semibold rounded border cursor-pointer tabular-nums ${
+                          Number(depositAmount) === amt
+                            ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        ৳{amt.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    required
+                    min={50}
+                    max={100000}
+                    value={depositAmount}
+                    onChange={(e) => setDepositAmount(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-slate-600 font-semibold mb-2">
+                    2. Select Payment Method
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {DEPOSIT_METHODS.map((opt) => {
+                      const active = paymentMethod === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setPaymentMethod(opt.id)}
+                          className={`p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                              : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <span className="block text-sm font-bold">{opt.label}</span>
+                          <span
+                            className={`block text-[10px] ${
+                              active ? 'text-blue-200' : 'text-slate-500'
+                            }`}
+                          >
+                            {opt.sub}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
+                      Send ৳{Number(depositAmount) || 0} via {paymentMethod.toUpperCase()} to:
+                    </span>
+                    <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
+                      {getAccountNumber()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyAccount}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+                  >
+                    {copiedAccount ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Your Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={buyerName}
+                      onChange={(e) => setBuyerName(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      WhatsApp / Contact Number *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      minLength={6}
+                      maxLength={25}
+                      value={buyerPhone}
+                      onChange={(e) => setBuyerPhone(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Sender {paymentMethod.toUpperCase()} Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={40}
+                      value={senderNumber}
+                      onChange={(e) => setSenderNumber(e.target.value)}
+                      placeholder="Number used to send money"
+                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Transaction ID (TrxID) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      minLength={4}
+                      maxLength={64}
+                      value={transactionId}
+                      onChange={(e) => setTransactionId(e.target.value)}
+                      placeholder="e.g. BL94X72M8Q"
+                      className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+
+                {errorMsg && (
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-md px-3.5 py-2.5 text-xs">
+                    {errorMsg}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setDepositModalOpen(false)}
+                    className="px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-md cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Submit Deposit (৳{Number(depositAmount) || 0})</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

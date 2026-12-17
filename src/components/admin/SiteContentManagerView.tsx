@@ -260,21 +260,35 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Call &amp; WhatsApp Number (Live Across Whole Site)
                   </label>
-                  <input
-                    type="text"
-                    maxLength={SCHEMA_LIMITS.phoneNumber.max}
-                    value={formSettings.whatsappNumber}
-                    onChange={(e) =>
-                      onChangeFormSettings({
-                        ...formSettings,
-                        whatsappNumber: e.target.value,
-                      })
-                    }
-                    placeholder="01411170955"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
-                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={SCHEMA_LIMITS.phoneNumber.max}
+                      value={formSettings.whatsappNumber}
+                      onChange={(e) =>
+                        onChangeFormSettings({
+                          ...formSettings,
+                          whatsappNumber: e.target.value,
+                        })
+                      }
+                      placeholder="01411170955"
+                      className="flex-1 min-w-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeFormSettings({
+                          ...formSettings,
+                          whatsappNumber: '01411170955',
+                        })
+                      }
+                      className="px-2.5 py-2 text-[11px] font-mono font-semibold bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 rounded-md cursor-pointer shrink-0"
+                    >
+                      01411170955
+                    </button>
+                  </div>
                   <p className="text-[11px] text-slate-600 mt-1">
-                    যেমন: <span className="font-mono font-semibold">01411170955</span> — এই নম্বর সেভ করলে পুরো ওয়েবসাইটের কল ও WhatsApp বাটন অটোমেটিক আপডেট হবে।
+                    ডিফল্ট নম্বর: <span className="font-mono font-semibold">01411170955</span> — এই নম্বর সেভ করলে পুরো ওয়েবসাইটের কল ও WhatsApp বাটন অটোমেটিক আপডেট হবে।
                   </p>
                 </div>
                 <div>

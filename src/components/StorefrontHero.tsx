@@ -374,7 +374,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                       className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 hover:underline"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
+                      <span>WhatsApp: {contact.displayNumber}</span>
                     </a>
                   </div>
                 );

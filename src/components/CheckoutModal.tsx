@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -13,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyManualReferrerInput,
+  clearStoredReferrerUid,
   computeCouponDiscount,
   createOrder,
   getStoredReferrerUid,
@@ -66,6 +69,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const isRemote = item.category === 'remote';
   const isCourse = item.category === 'course';
   const isProduct = item.category === 'product';
+  const isBundle = item.category === 'bundle';
 
   const [quantity, setQuantity] = useState<number>(() =>
     isProduct
@@ -108,13 +112,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [paidViaWallet, setPaidViaWallet] = useState(false);
 
   const isWalletMethod = paymentMethod === 'wallet';
-  const referredByUid = getStoredReferrerUid(user?.uid);
+  const [referredByUid, setReferredByUid] = useState(() =>
+    getStoredReferrerUid(user?.uid)
+  );
+  const [referralInput, setReferralInput] = useState('');
+  const [referralError, setReferralError] = useState('');
 
   useEffect(() => {
     if (user?.displayName && !buyerName) {
       setBuyerName(user.displayName);
     }
   }, [user, buyerName]);
+
+  useEffect(() => {
+    setReferredByUid(getStoredReferrerUid(user?.uid));
+  }, [user?.uid, isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -128,14 +140,33 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
       setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
       setErrorMsg('');
+      setReferralError('');
     } else {
       setCouponInput('');
       setAppliedCoupon(null);
       setCouponError('');
+      setReferralInput('');
+      setReferralError('');
     }
   }, [isOpen, walletBalance, item.priceBdt, item.quantity, item.itemId, isProduct]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const getAccountNumber = (): string => {
     switch (paymentMethod) {
@@ -293,9 +324,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     onOrderSubmitted(id);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-lg w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Payment Checkout Popup"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+    >
+      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl my-auto">
         {/* Header */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -306,6 +345,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   ? 'Book Remote Servicing Order'
                   : isProduct
                   ? 'Complete Shop Product Order'
+                  : isBundle
+                  ? 'Complete Combo Bundle Purchase'
                   : isCourse
                   ? 'Complete Video Course Enrollment'
                   : 'Complete Book Purchase'}
@@ -450,14 +491,68 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
             )}
 
-            {referredByUid && (
-              <div className="bg-blue-50 border border-blue-200 rounded-md px-3.5 py-2.5 text-xs text-blue-900 flex items-center gap-2">
-                <Gift className="w-4 h-4 text-blue-700 shrink-0" />
-                <span>
-                  Friend Referral Active — অর্ডার অনুমোদিত হলে আপনার ইনভাইটকারী বন্ধু{' '}
-                  <strong>৳{(settings.referralBonusBdt ?? 50).toLocaleString()}</strong> ওয়ালেট বোনাস পাবেন।
-                </span>
+            {referredByUid ? (
+              <div className="bg-blue-50 border border-blue-200 rounded-md px-3.5 py-2.5 text-xs text-blue-900 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Gift className="w-4 h-4 text-blue-700 shrink-0" />
+                  <span>
+                    Friend Referral Active — অর্ডার অনুমোদিত হলে আপনার ইনভাইটকারী বন্ধু{' '}
+                    <strong>৳{(settings.referralBonusBdt ?? 50).toLocaleString()}</strong> ওয়ালেট বোনাস পাবেন।
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearStoredReferrerUid();
+                    setReferredByUid('');
+                  }}
+                  className="text-rose-700 font-semibold hover:underline cursor-pointer shrink-0"
+                >
+                  Remove
+                </button>
               </div>
+            ) : (
+              (settings.referralBonusBdt ?? 50) > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase text-slate-600 font-semibold">
+                    <Gift className="w-3.5 h-3.5 text-blue-700" />
+                    <span>Friend Referral Link / Code (Optional)</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={referralInput}
+                      onChange={(e) => setReferralInput(e.target.value)}
+                      placeholder="Paste ?ref= link or friend code"
+                      className="flex-1 min-w-0 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReferralError('');
+                        const res = applyManualReferrerInput(
+                          referralInput,
+                          user?.uid
+                        );
+                        if (!res.ok || !res.uid) {
+                          setReferralError(res.reason || 'Invalid referral code.');
+                        } else {
+                          setReferredByUid(res.uid);
+                          setReferralInput('');
+                        }
+                      }}
+                      className="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-md cursor-pointer shrink-0"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                  {referralError && (
+                    <p className="text-[11px] text-rose-700 font-medium">
+                      {referralError}
+                    </p>
+                  )}
+                </div>
+              )
             )}
 
             {/* Promo / Coupon Code Box */}
@@ -867,6 +962,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

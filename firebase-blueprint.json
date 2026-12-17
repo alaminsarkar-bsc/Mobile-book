@@ -179,7 +179,7 @@
         "buyerName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "buyerEmail": { "type": "string", "minLength": 5, "maxLength": 150 },
         "buyerPhone": { "type": "string", "minLength": 6, "maxLength": 25 },
-        "orderCategory": { "type": "string", "enum": ["book", "course", "remote", "wallet", "product"] },
+        "orderCategory": { "type": "string", "enum": ["book", "course", "remote", "wallet", "product", "bundle"] },
         "itemId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "itemTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
         "quantity": { "type": "number" },
@@ -636,7 +636,7 @@
         "minOrderBdt": { "type": "number" },
         "maxUses": { "type": "number" },
         "usedCount": { "type": "number" },
-        "appliesTo": { "type": "string", "enum": ["all", "book", "course", "remote", "product"] },
+        "appliesTo": { "type": "string", "enum": ["all", "book", "course", "remote", "product", "bundle"] },
         "description": { "type": "string", "minLength": 0, "maxLength": 160 },
         "isActive": { "type": "boolean" },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -682,6 +682,135 @@
         "description",
         "downloadUrl",
         "accessLevel",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseQuiz": {
+      "title": "CourseQuiz",
+      "description": "MCQ final quiz definition attached to a video course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isEnabled": { "type": "boolean" },
+        "passPercent": { "type": "number" },
+        "questions": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "isEnabled", "passPercent", "questions", "updatedAt"]
+    },
+    "CourseProgress": {
+      "title": "CourseProgress",
+      "description": "Per-student lesson completion tracking and MCQ quiz score keyed by uid_courseId.",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedLessonIds": { "type": "array" },
+        "quizPassed": { "type": "boolean" },
+        "quizScorePercent": { "type": "number" },
+        "quizAttempts": { "type": "number" },
+        "certificateId": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "buyerUid",
+        "courseId",
+        "completedLessonIds",
+        "quizPassed",
+        "quizScorePercent",
+        "quizAttempts",
+        "certificateId",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified student rating and review for books, video courses, shop products, or bundles.",
+      "type": "object",
+      "properties": {
+        "targetType": { "type": "string", "enum": ["book", "course", "product", "bundle"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "adminReply": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "targetType",
+        "targetId",
+        "targetTitle",
+        "reviewerUid",
+        "reviewerName",
+        "rating",
+        "comment",
+        "adminReply",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ComboBundle": {
+      "title": "ComboBundle",
+      "description": "Discounted bundle combining PDF books, video courses, and bonus resources.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "subtitle": { "type": "string", "minLength": 3, "maxLength": 320 },
+        "badgeLabel": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "includedBookTarget": { "type": "string", "enum": ["", "main-hardware-book", "software-repair-book", "both-books"] },
+        "includedCourseIds": { "type": "array" },
+        "includedBonusNote": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "priceBdt": { "type": "number" },
+        "regularPriceBdt": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "badgeLabel",
+        "includedBookTarget",
+        "includedCourseIds",
+        "includedBonusNote",
+        "priceBdt",
+        "regularPriceBdt",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "Academy notice board entry with optional live offer countdown and action CTA.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "tone": { "type": "string", "enum": ["info", "emerald", "amber"] },
+        "ctaLabel": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "ctaView": { "type": "string", "enum": ["", "storefront", "shop", "training", "courses", "remote", "tools", "certificates", "account"] },
+        "offerEndsAtMs": { "type": "number" },
+        "isPinned": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "message",
+        "tone",
+        "ctaLabel",
+        "ctaView",
+        "offerEndsAtMs",
+        "isPinned",
         "isPublished",
         "createdAt",
         "updatedAt"
@@ -768,6 +897,26 @@
     "/techResources/{resourceId}": {
       "schema": { "$ref": "#/entities/TechResource" },
       "description": "Mobile repair drivers, flash tools, firmware, and ISP pinout links."
+    },
+    "/courseQuizzes/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseQuiz" },
+      "description": "Final MCQ quiz questions for each video course."
+    },
+    "/courseProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/CourseProgress" },
+      "description": "Per-student lesson completion & quiz score keyed by uid_courseId."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified student ratings & reviews keyed by uid_targetType_targetId."
+    },
+    "/comboBundles/{bundleId}": {
+      "schema": { "$ref": "#/entities/ComboBundle" },
+      "description": "Book + Video Course + Tools discounted combo bundles."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Smart notice board items and timed live offer alerts."
     }
   }
 }

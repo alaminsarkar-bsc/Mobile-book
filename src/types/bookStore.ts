@@ -21,7 +21,13 @@ export type BookAccessTarget = BookId | 'both-books';
 export type StoreSettingId = 'main' | 'software_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
-export type OrderCategory = 'book' | 'course' | 'remote' | 'product' | 'wallet';
+export type OrderCategory =
+  | 'book'
+  | 'course'
+  | 'remote'
+  | 'product'
+  | 'wallet'
+  | 'bundle';
 export type ProductCategory = 'software_license' | 'hardware_tool';
 export type ProductDeliveryType =
   | 'instant_license'
@@ -60,7 +66,29 @@ export type CertificateProgramType =
   | 'hardware_diploma';
 export type CertificateStatus = 'valid' | 'revoked';
 export type CouponDiscountType = 'fixed' | 'percent';
-export type CouponScope = 'all' | 'book' | 'course' | 'remote' | 'product';
+export type CouponScope =
+  | 'all'
+  | 'book'
+  | 'course'
+  | 'remote'
+  | 'product'
+  | 'bundle';
+export type ReviewTargetType = 'book' | 'course' | 'product' | 'bundle';
+export type ComboBookTarget =
+  | ''
+  | 'main-hardware-book'
+  | 'software-repair-book'
+  | 'both-books';
+export type NoticeTargetView =
+  | ''
+  | 'storefront'
+  | 'shop'
+  | 'training'
+  | 'courses'
+  | 'remote'
+  | 'tools'
+  | 'certificates'
+  | 'account';
 export type TechResourceCategory =
   | 'driver'
   | 'flash_tool'
@@ -428,6 +456,77 @@ export interface TechResourceRecord {
   updatedAt?: Timestamp;
 }
 
+export interface CourseQuizQuestion {
+  id: string;
+  question: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+}
+
+export interface CourseQuizRecord {
+  courseId: string;
+  isEnabled: boolean;
+  passPercent: number;
+  questions: CourseQuizQuestion[];
+  updatedAt?: Timestamp;
+}
+
+export interface CourseProgressRecord {
+  id: string;
+  buyerUid: string;
+  courseId: string;
+  completedLessonIds: string[];
+  quizPassed: boolean;
+  quizScorePercent: number;
+  quizAttempts: number;
+  certificateId: string;
+  updatedAt?: Timestamp;
+}
+
+export interface ReviewRecord {
+  id: string;
+  targetType: ReviewTargetType;
+  targetId: string;
+  targetTitle: string;
+  reviewerUid: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  adminReply: string;
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface ComboBundleRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  badgeLabel: string;
+  includedBookTarget: ComboBookTarget;
+  includedCourseIds: string[];
+  includedBonusNote: string;
+  priceBdt: number;
+  regularPriceBdt: number;
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface NoticeRecord {
+  id: string;
+  title: string;
+  message: string;
+  tone: AnnouncementTone;
+  ctaLabel: string;
+  ctaView: NoticeTargetView;
+  offerEndsAtMs: number;
+  isPinned: boolean;
+  isPublished: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 // Synchronized verbatim with firebase-blueprint.json bounds & patterns
 export const SCHEMA_LIMITS = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
@@ -437,6 +536,7 @@ export const SCHEMA_LIMITS = {
   bookTitle: { min: 3, max: 160 },
   bookSubtitle: { min: 3, max: 320 },
   priceBdt: { min: 1, max: 50000 },
+  coursePriceBdt: { min: 0, max: 50000 },
   regularPriceBdt: { min: 0, max: 100000 },
   orderAmountBdt: { min: 1, max: 100000 },
   walletBalanceBdt: { min: 0, max: 500000 },
@@ -507,6 +607,24 @@ export const SCHEMA_LIMITS = {
   techVersionLabel: { max: 40 },
   techDescription: { min: 3, max: 360 },
   techDownloadUrl: { min: 5, max: 500 },
+  quizPassPercent: { min: 40, max: 100 },
+  quizQuestionsMax: 20,
+  quizQuestionText: { min: 4, max: 240 },
+  quizOptionText: { min: 1, max: 140 },
+  progressLessonsMax: 200,
+  reviewRating: { min: 1, max: 5 },
+  reviewComment: { min: 3, max: 500 },
+  reviewAdminReply: { max: 300 },
+  bundleTitle: { min: 3, max: 160 },
+  bundleSubtitle: { min: 3, max: 320 },
+  bundleBadge: { max: 40 },
+  bundleCoursesMax: 10,
+  bundleBonusNote: { max: 240 },
+  bundlePriceBdt: { min: 1, max: 100000 },
+  bundleRegularPriceBdt: { min: 0, max: 150000 },
+  noticeTitle: { min: 3, max: 120 },
+  noticeMessage: { min: 3, max: 400 },
+  noticeCtaLabel: { max: 40 },
 } as const;
 
 export const DEFAULT_SUPPORT_PHONE = '01411170955';
@@ -516,6 +634,8 @@ const LEGACY_PLACEHOLDER_PHONES = new Set([
   '8801700000000',
   '01700000000',
   '01700-000000',
+  '+8801700-000000',
+  '01XXXXXXXXX',
 ]);
 
 export interface SupportContactLinks {
@@ -542,11 +662,12 @@ export function formatSupportContact(
 
   if (/^01\d{9}$/.test(digits)) {
     displayNumber = digits;
-    telHref = `tel:+88${digits}`;
+    telHref = `tel:${digits}`;
     waDigits = `88${digits}`;
   } else if (/^8801\d{9}$/.test(digits)) {
-    displayNumber = `0${digits.slice(3)}`;
-    telHref = `tel:+${digits}`;
+    const localDigits = `0${digits.slice(3)}`;
+    displayNumber = localDigits;
+    telHref = `tel:${localDigits}`;
     waDigits = digits;
   } else if (digits) {
     telHref = activeRaw.startsWith('+') ? `tel:+${digits}` : `tel:${digits}`;
@@ -557,7 +678,7 @@ export function formatSupportContact(
     : '';
   const whatsappHref = waDigits
     ? `https://wa.me/${waDigits}${query}`
-    : 'https://wa.me/8801411170955';
+    : `https://wa.me/88${DEFAULT_SUPPORT_PHONE}${query}`;
 
   return {
     displayNumber,

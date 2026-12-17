@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { User } from 'firebase/auth';
 import {
   Check,
   Cpu,
   KeyRound,
+  MessageSquareText,
   Package,
   Plus,
   Search,
@@ -10,21 +13,33 @@ import {
   ShoppingBag,
   ShoppingCart,
   Truck,
+  X,
   Zap,
 } from 'lucide-react';
 import softwarePackImg from '../assets/images/software_activations_pack_1797321827118.jpg';
 import hardwareToolsImg from '../assets/images/microscope_tools_kit_1797321828893.jpg';
-import { fetchPublishedStoreProducts } from '../services/storeService';
+import {
+  fetchAllPublishedReviewsSummary,
+  fetchPublishedStoreProducts,
+} from '../services/storeService';
 import type {
   CartItem,
   CheckoutItem,
   ProductCategory,
   ProductDeliveryType,
+  ReviewRecord,
   StoreProductRecord,
 } from '../types/bookStore';
 import { LegalComplianceNotice } from './LegalComplianceNotice';
+import {
+  computeRatingSummary,
+  RatingSummaryInline,
+  ReviewsSection,
+} from './ReviewsSection';
 
 interface EcommerceShopViewProps {
+  user?: User | null;
+  onSignIn?: () => Promise<void>;
   cartCount: number;
   isAdmin: boolean;
   onAddToCart: (product: StoreProductRecord) => void;
@@ -41,6 +56,8 @@ const DELIVERY_LABELS: Record<ProductDeliveryType, string> = {
 };
 
 export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
+  user = null,
+  onSignIn,
   cartCount,
   isAdmin,
   onAddToCart,
@@ -50,6 +67,9 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
   onOpenTerms,
 }) => {
   const [products, setProducts] = useState<StoreProductRecord[]>([]);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [reviewModalProduct, setReviewModalProduct] =
+    useState<StoreProductRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategory>(
@@ -58,13 +78,23 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
 
+  const refreshReviews = () => {
+    fetchAllPublishedReviewsSummary()
+      .then((r) => setReviews(r))
+      .catch(() => {});
+  };
+
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchPublishedStoreProducts()
-      .then((list) => {
+    Promise.all([
+      fetchPublishedStoreProducts(),
+      fetchAllPublishedReviewsSummary().catch(() => [] as ReviewRecord[]),
+    ])
+      .then(([list, revList]) => {
         if (!active) return;
         setProducts(list);
+        setReviews(revList);
         setLoadError('');
       })
       .catch((err) => {
@@ -82,6 +112,23 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!reviewModalProduct) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setReviewModalProduct(null);
+        refreshReviews();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [reviewModalProduct]);
 
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -390,6 +437,25 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                           </span>
                         )}
                     </div>
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <RatingSummaryInline
+                        avg={
+                          computeRatingSummary(reviews, 'product', product.id).avg
+                        }
+                        count={
+                          computeRatingSummary(reviews, 'product', product.id)
+                            .count
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setReviewModalProduct(product)}
+                        className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        <MessageSquareText className="w-3 h-3" />
+                        <span>Reviews</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -447,6 +513,59 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
 
       {/* Lock Remove & Illegal Activity Legal Notice */}
       <LegalComplianceNotice variant="full" onOpenTerms={onOpenTerms} />
+
+      {/* Product Reviews Portal Modal */}
+      {reviewModalProduct &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${reviewModalProduct.title} Reviews`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setReviewModalProduct(null);
+                refreshReviews();
+              }
+            }}
+            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          >
+            <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl my-auto">
+              <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-mono uppercase text-blue-700 font-semibold">
+                    Verified Product Reviews
+                  </p>
+                  <h3 className="text-base font-bold text-slate-900 truncate">
+                    {reviewModalProduct.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewModalProduct(null);
+                    refreshReviews();
+                  }}
+                  aria-label="Close reviews modal"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+                <ReviewsSection
+                  targetType="product"
+                  targetId={reviewModalProduct.id}
+                  targetTitle={reviewModalProduct.title}
+                  user={user}
+                  onSignIn={onSignIn || (async () => {})}
+                  compact
+                />
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

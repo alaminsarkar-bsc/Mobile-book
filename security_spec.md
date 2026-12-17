@@ -8,6 +8,10 @@
 5. **View Count Monotonicity**: Verified users opening an active token may only increment `viewCount` by `+1` up to `maxViews` and update `updatedAt == request.time`, without altering `status`, `tokenCode`, `maxViews`, or `buyerUid`.
 6. **1-Mobile + 1-Laptop Token Device Lock**: Each `accessTokens/{tokenId}` allows at most one `mobileDeviceId` and one `desktopDeviceId`. A non-admin verified user may bind a slot ONLY when that slot is currently empty (`!('mobileDeviceId' in existing()) || existing().mobileDeviceId == ''`), never overwrite an already-bound slot.
 7. **Admin-Controlled Device Detach & Swap**: Only verified Admins can detach/clear a bound device slot directly or approve a `/deviceChangeRequests/{requestId}` atomically in a batch (`existsAfter` + `getAfter` ensures `accessTokens/{tokenCode}` updates to `newDeviceId` simultaneously).
+8. **Free vs Paid Course Lesson Access**: Admin-published courses may have `priceBdt >= 0`. Lessons under `/courses/{courseId}/lessons/{lessonId}` are readable (`get`, `list`) only when the caller is Admin, `existing().isFreePreview == true`, the caller holds a verified enrollment doc, or the parent `/courses/{courseId}` exists with `isPublished == true && priceBdt == 0`.
+9. **Course Progress & Quiz Self-Claimed Certificates**: Students may write only `/courseProgress/{uid}_{courseId}` for courses they are enrolled in (or free published courses), and may mint at most one `video_course` certificate in an atomic batch where `existsAfter` confirms `quizPassed == true` and `certificateId == certificateId`.
+10. **Verified Student Reviews**: Verified signed-in users may create/edit/delete only their own `/reviews/{reviewId}` (`reviewerUid == request.auth.uid`, `adminReply == ''` on create), while Admin moderation replies and visibility toggles require `isAdmin()`.
+11. **Combo Bundles & Notice Board**: Published `/comboBundles/{bundleId}` and `/notices/{noticeId}` are publicly readable while all writes require `isAdmin()`. Combo bundle orders validate exact `comboBundles/{itemId}.priceBdt` server-side and atomically create `'bundle'` access tokens plus individual `/enrollments/{uid}_{courseId}` records.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unverified Email Admin Spoof**: Auth token with `email == 'alaminsarkar.bsc@gmail.com'` and `email_verified: false` reading `/orders` -> `PERMISSION_DENIED`.
@@ -24,3 +28,5 @@
 12. **Orphaned Order Approval**: Admin tries to mark `/orders/{id}` as `status: 'approved'` with a non-existent `accessTokenCode` outside an atomic batch -> `PERMISSION_DENIED`.
 13. **Device Slot Overwrite Attack**: Buyer on Mobile B tries to overwrite an already-bound `mobileDeviceId` on `/accessTokens/{token}` -> `PERMISSION_DENIED`.
 14. **Self-Approving Device Swap**: Requester tries to update `/deviceChangeRequests/{id}` to `status: 'approved'` -> `PERMISSION_DENIED`.
+15. **Quiz-Skip Certificate Forge**: Student tries to create `/certificates/CERT-FAKE-123` without a matching atomic `/courseProgress/{uid}_{courseId}` with `quizPassed == true` -> `PERMISSION_DENIED`.
+

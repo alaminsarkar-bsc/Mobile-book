@@ -733,22 +733,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
                     Support &amp; Legal
                   </p>
-                  <div className="px-3 py-1.5 grid grid-cols-2 gap-2">
+                  <div className="px-3 py-1.5 grid grid-cols-1 gap-1.5">
                     <a
                       href={contact.telHref}
-                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0B1F4D] text-white text-xs font-semibold rounded-lg"
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0B1F4D] text-white text-xs font-mono font-semibold rounded-lg"
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>Call Us</span>
+                      <span>Call: {contact.displayNumber}</span>
                     </a>
                     <a
                       href={contact.whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg"
+                      className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white text-xs font-mono font-semibold rounded-lg"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
+                      <span>WhatsApp: {contact.displayNumber}</span>
                     </a>
                   </div>
                   <div className="space-y-0.5 mt-1">

@@ -342,6 +342,7 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
               { id: 'wallet', label: 'Wallet Deposit' },
               { id: 'book', label: 'PDF Book' },
               { id: 'course', label: 'Video Course' },
+              { id: 'bundle', label: 'Combo Bundle' },
               { id: 'remote', label: 'Remote Service' },
               { id: 'product', label: 'Shop / Software' },
             ] as const
@@ -466,6 +467,8 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                           ? 'Wallet Deposit'
                           : order.orderCategory === 'course'
                           ? 'Video Course'
+                          : order.orderCategory === 'bundle'
+                          ? 'Combo Bundle Pack'
                           : isRemoteOrder
                           ? 'Remote Service'
                           : isProductOrder
@@ -965,6 +968,8 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                                 ? `Approve & Add ৳${order.amountBdt}`
                                 : order.orderCategory === 'course'
                                 ? 'Approve & Unlock Course'
+                                : order.orderCategory === 'bundle'
+                                ? 'Approve & Unlock Bundle'
                                 : settings.comboFreeBookEnabled
                                 ? 'Approve (Both Books Free)'
                                 : 'Approve & Issue Token'}

@@ -30,16 +30,22 @@ import { CartDrawer } from './components/CartDrawer';
 import { CertificatePortalView } from './components/CertificatePortalView';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
+import { ComboBundlesSection } from './components/ComboBundlesSection';
 import { EcommerceShopView, toCartItem } from './components/EcommerceShopView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LegalComplianceNotice } from './components/LegalComplianceNotice';
 import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
+import {
+  formatOfferCountdown,
+  NoticeBoardModal,
+} from './components/NoticeBoardModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PdfReader } from './components/PdfReader';
 import { PolicyPages } from './components/PolicyPages';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RemoteServiceView } from './components/RemoteServiceView';
+import { ReviewsSection } from './components/ReviewsSection';
 import { StorefrontHero } from './components/StorefrontHero';
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { TechResourcesView } from './components/TechResourcesView';
@@ -54,6 +60,7 @@ import {
   signOutUser,
 } from './firebase';
 import {
+  fetchPublishedNotices,
   fetchPublishedTechResources,
   saveReferrerUid,
   subscribeToAdminDeviceChangeRequests,
@@ -83,6 +90,7 @@ import {
   type CertificateRecord,
   type CheckoutItem,
   type DeviceChangeRequestRecord,
+  type NoticeRecord,
   type OrderRecord,
   type RefundRequestRecord,
   type SiteContent,
@@ -120,6 +128,9 @@ function AppShell() {
   >([]);
   const [myCertificates, setMyCertificates] = useState<CertificateRecord[]>([]);
   const [techResources, setTechResources] = useState<TechResourceRecord[]>([]);
+  const [publishedNotices, setPublishedNotices] = useState<NoticeRecord[]>([]);
+  const [noticeBoardOpen, setNoticeBoardOpen] = useState(false);
+  const [liveNowMs, setLiveNowMs] = useState(() => Date.now());
   const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('storefront');
@@ -333,7 +344,13 @@ function AppShell() {
     };
   }, []);
 
-  // Fetch public/member drivers, flash tools & ISP pinout hub
+  const refreshPublishedNotices = () => {
+    void fetchPublishedNotices()
+      .then((list) => setPublishedNotices(list))
+      .catch(() => setPublishedNotices([]));
+  };
+
+  // Fetch public/member drivers, flash tools, ISP pinouts & smart notice board alerts
   useEffect(() => {
     if (!authReady) return;
     let cancelled = false;
@@ -344,10 +361,30 @@ function AppShell() {
       .catch(() => {
         if (!cancelled) setTechResources([]);
       });
+    void fetchPublishedNotices()
+      .then((list) => {
+        if (!cancelled) setPublishedNotices(list);
+      })
+      .catch(() => {
+        if (!cancelled) setPublishedNotices([]);
+      });
     return () => {
       cancelled = true;
     };
   }, [authReady, user, authRevision]);
+
+  const pinnedNotice = useMemo(
+    () =>
+      publishedNotices.find((n) => n.isPinned) ?? publishedNotices[0] ?? null,
+    [publishedNotices]
+  );
+
+  useEffect(() => {
+    if (!pinnedNotice || pinnedNotice.offerEndsAtMs <= Date.now()) return;
+    setLiveNowMs(Date.now());
+    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [pinnedNotice]);
 
   // Subscribe to current buyer's own orders, wallet, refund, training, device & certificate records when verified
   useEffect(() => {
@@ -561,37 +598,90 @@ function AppShell() {
         onSignOut={handleSignOut}
       />
 
-      {settings.announcementEnabled &&
-        settings.announcementText?.trim() &&
-        !announcementDismissed &&
-        activeView !== 'reader' && (
+      {(() => {
+        const hasNotice = Boolean(pinnedNotice);
+        const hasLegacyAnnouncement = Boolean(
+          settings.announcementEnabled && settings.announcementText?.trim()
+        );
+        if (announcementDismissed || activeView === 'reader') return null;
+        if (!hasNotice && !hasLegacyAnnouncement) return null;
+
+        const tone = hasNotice
+          ? pinnedNotice!.tone
+          : settings.announcementTone;
+        const text = hasNotice
+          ? `${pinnedNotice!.title} — ${pinnedNotice!.message}`
+          : settings.announcementText!;
+        const countdown = hasNotice
+          ? formatOfferCountdown(pinnedNotice!.offerEndsAtMs, liveNowMs)
+          : '';
+
+        return (
           <div
             className={`px-3 sm:px-6 lg:px-10 py-2 text-xs font-medium border-b ${
-              settings.announcementTone === 'emerald'
+              tone === 'emerald'
                 ? 'bg-emerald-700 text-white border-emerald-800'
-                : settings.announcementTone === 'amber'
+                : tone === 'amber'
                 ? 'bg-amber-400 text-slate-950 border-amber-500'
                 : 'bg-[#0B1F4D] text-white border-blue-900'
             }`}
           >
-            <div className="max-w-[1600px] w-full mx-auto flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="max-w-[1600px] w-full mx-auto flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <Megaphone className="w-4 h-4 shrink-0" />
-                <p className="truncate sm:whitespace-normal">
-                  {settings.announcementText}
-                </p>
+                <p className="truncate">{text}</p>
+                {countdown && (
+                  <span className="hidden sm:inline-block shrink-0 font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-black/25 text-white tabular-nums">
+                    Ends in {countdown}
+                  </span>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setAnnouncementDismissed(true)}
-                aria-label="Dismiss announcement"
-                className="p-1 rounded hover:bg-black/10 shrink-0 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {pinnedNotice?.ctaLabel && pinnedNotice.ctaView && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pinnedNotice.ctaView === 'account') {
+                        setAccountTab('orders');
+                        setActiveView('account');
+                      } else if (pinnedNotice.ctaView) {
+                        setActiveView(pinnedNotice.ctaView);
+                      }
+                    }}
+                    className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white text-[#0B1F4D] font-semibold hover:bg-blue-50 cursor-pointer"
+                  >
+                    <span>{pinnedNotice.ctaLabel}</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
+
+                {publishedNotices.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setNoticeBoardOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-black/20 hover:bg-black/30 font-semibold cursor-pointer"
+                  >
+                    <BellRing className="w-3 h-3" />
+                    <span className="tabular-nums">
+                      Notices ({publishedNotices.length})
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setAnnouncementDismissed(true)}
+                  aria-label="Dismiss announcement"
+                  className="p-1 rounded hover:bg-black/10 shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
-        )}
+        );
+      })()}
 
       {isAdmin && adminActionCounts.total > 0 && activeView !== 'admin' && (
         <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-6 lg:px-10 py-2 text-xs text-amber-950">
@@ -878,6 +968,34 @@ function AppShell() {
               onOpenSampleAtPage={(page, bookId) => handleOpenSample(page, bookId)}
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
             />
+
+            <ComboBundlesSection
+              user={user}
+              onSignIn={() => handleSignIn('email')}
+              onBuyBundle={(item) => setCheckoutItem(item)}
+              isAdmin={isAdmin}
+              onOpenAdminBundles={() => {
+                setAdminTab('bundles');
+                setActiveView('admin');
+              }}
+            />
+
+            {/* Verified Student Reviews for the Active PDF Book Edition */}
+            <section className="bg-white py-10 lg:py-12 border-b border-slate-200">
+              <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10">
+                <ReviewsSection
+                  targetType="book"
+                  targetId={selectedBookId}
+                  targetTitle={
+                    selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                      ? softwareSettings.bookTitle
+                      : settings.bookTitle
+                  }
+                  user={user}
+                  onSignIn={() => handleSignIn('email')}
+                />
+              </div>
+            </section>
 
             {/* Featured Software Licenses & Hardware Tools Shop Preview (Desktop Only - mobile uses Shop tab) */}
             <section className="hidden md:block bg-white py-12 lg:py-16 border-b border-slate-200">
@@ -1177,6 +1295,8 @@ function AppShell() {
 
         {activeView === 'shop' && (
           <EcommerceShopView
+            user={user}
+            onSignIn={() => handleSignIn('email')}
             cartCount={cartTotalUnits}
             isAdmin={isAdmin}
             onAddToCart={handleAddToCart}
@@ -1224,6 +1344,7 @@ function AppShell() {
               setAdminTab('courses');
               setActiveView('admin');
             }}
+            onOpenCertificates={() => setActiveView('certificates')}
             initialCourseId={selectedCourseId}
           />
         )}
@@ -1342,6 +1463,7 @@ function AppShell() {
             onSettingsSaved={setSettings}
             onSoftwareSettingsSaved={setSoftwareSettings}
             onSiteContentSaved={setSiteContent}
+            onNoticesChanged={refreshPublishedNotices}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
         )}
@@ -1575,6 +1697,20 @@ function AppShell() {
           if (auth.currentUser) {
             setUser(auth.currentUser);
             setAuthRevision((r) => r + 1);
+          }
+        }}
+      />
+
+      <NoticeBoardModal
+        isOpen={noticeBoardOpen}
+        notices={publishedNotices}
+        onClose={() => setNoticeBoardOpen(false)}
+        onNavigate={(target) => {
+          if (target === 'account') {
+            setAccountTab('orders');
+            setActiveView('account');
+          } else if (target) {
+            setActiveView(target);
           }
         }}
       />

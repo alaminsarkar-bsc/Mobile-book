@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -134,7 +135,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     [items]
   );
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
 
   const isWalletPayment = paymentMethod === 'wallet';
   const walletBalance = wallet?.balanceBdt ?? 0;
@@ -304,14 +321,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex justify-end"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-[115] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label="Shopping Cart"
+      aria-label="Shopping Cart & Payment Popup"
     >
-      <div className="w-full max-w-lg bg-white h-full flex flex-col border-l border-slate-200 overflow-hidden">
+      <div className="w-full max-w-xl bg-white max-h-[90dvh] rounded-2xl flex flex-col border border-slate-200 overflow-hidden shadow-2xl my-auto">
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-[#0B1F4D] text-white shrink-0">
           <div className="flex items-center gap-2.5">
@@ -745,6 +765,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

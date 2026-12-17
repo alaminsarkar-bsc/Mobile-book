@@ -3,10 +3,12 @@ import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   Award,
+  BellRing,
   BookOpen,
   CreditCard,
   GraduationCap,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LayoutTemplate,
   Menu,
@@ -17,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Tag,
   Video,
   Wallet,
@@ -150,6 +153,11 @@ import {
   TechResourcesManagerView,
   type CertificatePrefillSeed,
 } from './admin/GrowthAndAcademyPanel';
+import {
+  ComboBundlesManagerView,
+  NoticesManagerView,
+  ReviewsModerationView,
+} from './admin/BundlesNoticesReviewsPanel';
 
 export type AdminTab =
   | 'overview'
@@ -162,12 +170,15 @@ export type AdminTab =
   | 'tokens'
   | 'devices'
   | 'courses'
+  | 'bundles'
   | 'remote'
   | 'training'
   | 'wallets'
   | 'refunds'
   | 'chat'
   | 'coupons'
+  | 'notices'
+  | 'reviews'
   | 'certificates'
   | 'tools'
   | 'settings';
@@ -186,6 +197,7 @@ interface AdminDashboardProps {
   onSettingsSaved: (next: StoreSettings) => void;
   onSoftwareSettingsSaved: (next: StoreSettings) => void;
   onSiteContentSaved?: (next: SiteContent) => void;
+  onNoticesChanged?: () => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
 
@@ -218,6 +230,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSettingsSaved,
   onSoftwareSettingsSaved,
   onSiteContentSaved,
+  onNoticesChanged,
   onPreviewReaderWithToken,
 }) => {
   const [tab, setTab] = useState<AdminTab>(initialTab);
@@ -751,6 +764,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       wallet: pendingOrders.filter((o) => o.orderCategory === 'wallet').length,
       book: pendingOrders.filter((o) => o.orderCategory === 'book').length,
       course: pendingOrders.filter((o) => o.orderCategory === 'course').length,
+      bundle: pendingOrders.filter((o) => o.orderCategory === 'bundle').length,
       remote: pendingOrders.filter((o) => o.orderCategory === 'remote').length,
       product: pendingOrders.filter((o) => o.orderCategory === 'product').length,
     };
@@ -1359,8 +1373,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         title: courseTitle,
         subtitle: courseSubtitle,
         category: courseCategory,
-        priceBdt: Number(coursePrice),
-        regularPriceBdt: Number(courseRegularPrice),
+        priceBdt: coursePrice.trim() === '' ? 0 : Number(coursePrice),
+        regularPriceBdt:
+          courseRegularPrice.trim() === '' ? 0 : Number(courseRegularPrice),
         durationLabel: courseDuration,
         previewVideoUrl: coursePreviewUrl,
         lessonSummaries: courseSummariesText
@@ -2193,7 +2208,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     {
       groupLabel: 'Courses, Remote & Training',
       items: [
-        { id: 'courses', label: 'Video Courses', icon: Video },
+        { id: 'courses', label: 'Video Courses & Quiz', icon: Video },
+        { id: 'bundles', label: 'Combo Bundle Packs', icon: Layers },
         {
           id: 'remote',
           label: 'Remote Services',
@@ -2211,7 +2227,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       ],
     },
     {
-      groupLabel: 'Growth, Tools & Certificates',
+      groupLabel: 'Growth, Notices & Certificates',
       items: [
         {
           id: 'coupons',
@@ -2219,6 +2235,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           icon: Tag,
           badge: coupons.filter((c) => c.isActive).length,
           badgeTone: 'stock',
+        },
+        {
+          id: 'notices',
+          label: 'Notice Board & Offers',
+          icon: BellRing,
+        },
+        {
+          id: 'reviews',
+          label: 'Student Reviews',
+          icon: Star,
         },
         {
           id: 'certificates',
@@ -2715,6 +2741,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onSaveLesson={handleSaveLesson}
               onBulkImportPlaylist={handleBulkImportPlaylist}
               onDeleteLesson={handleDeleteLesson}
+              onError={setActionError}
+            />
+          )}
+
+          {tab === 'bundles' && (
+            <ComboBundlesManagerView
+              courses={courses}
+              onError={setActionError}
             />
           )}
 
@@ -2779,6 +2813,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onCopy={handleCopy}
               onError={setActionError}
             />
+          )}
+
+          {tab === 'notices' && (
+            <NoticesManagerView
+              onError={setActionError}
+              onNoticesChanged={onNoticesChanged}
+            />
+          )}
+
+          {tab === 'reviews' && (
+            <ReviewsModerationView onError={setActionError} />
           )}
 
           {tab === 'certificates' && (

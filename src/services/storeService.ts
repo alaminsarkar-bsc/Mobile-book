@@ -46,15 +46,22 @@ import {
   type CertificateRecord,
   type CertificateStatus,
   type ChatSenderRole,
+  type ComboBookTarget,
+  type ComboBundleRecord,
   type CouponDiscountType,
   type CouponRecord,
   type CouponScope,
   type CourseLessonRecord,
+  type CourseProgressRecord,
+  type CourseQuizQuestion,
+  type CourseQuizRecord,
   type CourseRecord,
   type DeviceChangeRequestRecord,
   type DeviceChangeStatus,
   type DeviceType,
   type EnrollmentRecord,
+  type NoticeRecord,
+  type NoticeTargetView,
   type OrderCategory,
   type OrderRecord,
   type OrderStatus,
@@ -69,6 +76,8 @@ import {
   type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
+  type ReviewRecord,
+  type ReviewTargetType,
   type SiteContent,
   type StoreProductRecord,
   type StoreSettingId,
@@ -142,6 +151,47 @@ export function getStoredReferrerUid(currentUserUid?: string): string {
   }
 }
 
+export function clearStoredReferrerUid(): void {
+  try {
+    window.localStorage.removeItem(REFERRER_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function applyManualReferrerInput(
+  rawInput: string,
+  currentUserUid?: string
+): { ok: boolean; uid?: string; reason?: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return { ok: false, reason: 'Please paste a referral link or friend code (UID).' };
+  }
+  let candidate = trimmed;
+  try {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      const parsed = new URL(trimmed);
+      candidate = (parsed.searchParams.get('ref') ?? '').trim();
+    } else if (trimmed.includes('ref=')) {
+      const match = trimmed.match(/ref=([a-zA-Z0-9_-]+)/);
+      if (match?.[1]) candidate = match[1];
+    }
+  } catch {
+    // Treat as raw UID
+  }
+  if (!candidate || !SCHEMA_LIMITS.idPattern.test(candidate) || candidate.length < 6) {
+    return {
+      ok: false,
+      reason: 'Invalid referral code or link. Please paste the ?ref= link from your friend.',
+    };
+  }
+  if (currentUserUid && candidate === currentUserUid) {
+    return { ok: false, reason: 'You cannot apply your own referral code.' };
+  }
+  saveReferrerUid(candidate);
+  return { ok: true, uid: candidate };
+}
+
 export function normalizeCouponCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, SCHEMA_LIMITS.couponCode.max);
 }
@@ -185,7 +235,8 @@ export function isBothBooksToken(
 ): boolean {
   if (!token || token.status !== 'active') return false;
   return (
-    token.accessScope === 'bundle' ||
+    (token.accessScope === 'bundle' &&
+      (token.courseId === BOTH_BOOKS_ITEM_ID || token.courseId === '')) ||
     (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID)
   );
 }
@@ -195,7 +246,18 @@ export function canTokenAccessBook(
   bookId: BookId
 ): boolean {
   if (!token || token.status !== 'active') return false;
-  if (token.accessScope === 'bundle') return true;
+  if (token.accessScope === 'bundle') {
+    if (token.courseId === BOTH_BOOKS_ITEM_ID || token.courseId === '') {
+      return true;
+    }
+    if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
+      return bookId === SOFTWARE_BOOK_ITEM_ID;
+    }
+    if (token.courseId === BOOK_ITEM_ID) {
+      return bookId === BOOK_ITEM_ID;
+    }
+    return false;
+  }
   if (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID) {
     return true;
   }
@@ -986,12 +1048,26 @@ export async function payOrderWithWallet(
     }
 
     let comboFreeBook = false;
+    let bundleBookTarget: ComboBookTarget = '';
+    let bundleCourseIds: string[] = [];
     if (input.orderCategory === 'book') {
       try {
         const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
         comboFreeBook = Boolean(mainSnap.data()?.comboFreeBookEnabled ?? false);
       } catch {
         comboFreeBook = false;
+      }
+    } else if (input.orderCategory === 'bundle') {
+      try {
+        const bundleSnap = await getDoc(doc(db, 'comboBundles', itemId));
+        if (bundleSnap.exists()) {
+          const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
+          bundleBookTarget = b.includedBookTarget;
+          bundleCourseIds = b.includedCourseIds;
+        }
+      } catch {
+        bundleBookTarget = '';
+        bundleCourseIds = [];
       }
     }
 
@@ -1040,6 +1116,8 @@ export async function payOrderWithWallet(
         ? 'Paid via Wallet Balance. Waiting for Admin remote AnyDesk session.'
         : isProduct
         ? 'Paid via Wallet Balance. Waiting for Admin license activation / dispatch.'
+        : input.orderCategory === 'bundle'
+        ? 'Paid via Wallet Balance · Combo Bundle unlocked.'
         : comboFreeBook
         ? 'Paid via Wallet Balance · Both Books (1+1 Free Offer) unlocked.'
         : 'Paid instantly via Wallet Balance & unlocked.',
@@ -1047,7 +1125,7 @@ export async function payOrderWithWallet(
       updatedAt: serverTimestamp(),
     });
 
-    // 3. Issue access token + enrollment if Book or Course
+    // 3. Issue access token + enrollment if Book, Course, or Bundle
     if (requiresToken && tokenCode) {
       const firstWord = buyerName.split(/\s+/)[0] || 'Student';
       const label = `${firstWord} · Wallet #${orderRef.id.slice(0, 6).toUpperCase()}`.slice(
@@ -1055,9 +1133,15 @@ export async function payOrderWithWallet(
         SCHEMA_LIMITS.tokenLabel.max
       );
       const accessScope: AccessScope =
-        input.orderCategory === 'course' ? 'course' : 'book';
+        input.orderCategory === 'bundle'
+          ? 'bundle'
+          : input.orderCategory === 'course'
+          ? 'course'
+          : 'book';
       const courseId =
-        input.orderCategory === 'course'
+        input.orderCategory === 'bundle'
+          ? bundleBookTarget || 'bundle-courses-only'
+          : input.orderCategory === 'course'
           ? itemId
           : input.orderCategory === 'book' && comboFreeBook
           ? BOTH_BOOKS_ITEM_ID
@@ -1091,6 +1175,17 @@ export async function payOrderWithWallet(
           tokenCode,
           createdAt: serverTimestamp(),
         });
+      } else if (accessScope === 'bundle' && bundleCourseIds.length > 0) {
+        for (const cid of bundleCourseIds) {
+          if (SCHEMA_LIMITS.idPattern.test(cid)) {
+            batch.set(doc(db, 'enrollments', `${input.buyerUid}_${cid}`), {
+              buyerUid: input.buyerUid,
+              courseId: cid,
+              tokenCode,
+              createdAt: serverTimestamp(),
+            });
+          }
+        }
       }
     }
 
@@ -1392,16 +1487,38 @@ export async function approveOrderAndIssueToken(params: {
     return '';
   }
 
+  let bundleBookTarget: ComboBookTarget = '';
+  let bundleCourseIds: string[] = [];
+  if (order.orderCategory === 'bundle' && order.itemId) {
+    try {
+      const bundleSnap = await getDoc(doc(db, 'comboBundles', order.itemId));
+      if (bundleSnap.exists()) {
+        const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
+        bundleBookTarget = b.includedBookTarget;
+        bundleCourseIds = b.includedCourseIds;
+      }
+    } catch {
+      bundleBookTarget = '';
+      bundleCourseIds = [];
+    }
+  }
+
   const maxViews = Math.max(
     SCHEMA_LIMITS.maxViews.min,
     Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews ?? 100))
   );
   const accessScope: AccessScope =
-    order.orderCategory === 'course' ? 'course' : 'book';
+    order.orderCategory === 'bundle'
+      ? 'bundle'
+      : order.orderCategory === 'course'
+      ? 'course'
+      : 'book';
   const unlockBothBooks =
     order.orderCategory === 'book' && Boolean(params.includeOtherBookFree);
   const courseId =
-    order.orderCategory === 'course'
+    order.orderCategory === 'bundle'
+      ? bundleBookTarget || 'bundle-courses-only'
+      : order.orderCategory === 'course'
       ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
       : unlockBothBooks
       ? BOTH_BOOKS_ITEM_ID
@@ -1411,7 +1528,9 @@ export async function approveOrderAndIssueToken(params: {
       : '';
 
   const defaultNote =
-    order.orderCategory === 'course'
+    order.orderCategory === 'bundle'
+      ? 'Payment verified & Combo Bundle unlocked.'
+      : order.orderCategory === 'course'
       ? 'Payment verified & course access unlocked.'
       : unlockBothBooks
       ? 'Payment verified & Both Books (1+1 Free Offer) unlocked.'
@@ -1480,6 +1599,21 @@ export async function approveOrderAndIssueToken(params: {
         tokenCode,
         createdAt: serverTimestamp(),
       });
+    } else if (
+      accessScope === 'bundle' &&
+      bundleCourseIds.length > 0 &&
+      SCHEMA_LIMITS.idPattern.test(order.buyerUid)
+    ) {
+      for (const cid of bundleCourseIds) {
+        if (SCHEMA_LIMITS.idPattern.test(cid)) {
+          batch.set(doc(db, 'enrollments', `${order.buyerUid}_${cid}`), {
+            buyerUid: order.buyerUid,
+            courseId: cid,
+            tokenCode,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
     }
 
     await batch.commit();
@@ -2011,17 +2145,20 @@ export async function saveCourse(params: {
     throw new Error('Course duration label is required.');
   }
 
-  const priceBdt = Math.max(
-    SCHEMA_LIMITS.priceBdt.min,
-    Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(params.priceBdt) || 500))
-  );
-  const regularPriceBdt = Math.max(
-    SCHEMA_LIMITS.regularPriceBdt.min,
-    Math.min(
-      SCHEMA_LIMITS.regularPriceBdt.max,
-      Math.round(Number(params.regularPriceBdt) || priceBdt)
-    )
-  );
+  const parsedPrice = Number(params.priceBdt);
+  const priceBdt = Number.isFinite(parsedPrice)
+    ? Math.max(
+        SCHEMA_LIMITS.coursePriceBdt.min,
+        Math.min(SCHEMA_LIMITS.coursePriceBdt.max, Math.round(parsedPrice))
+      )
+    : 500;
+  const parsedRegular = Number(params.regularPriceBdt);
+  const regularPriceBdt = Number.isFinite(parsedRegular)
+    ? Math.max(
+        SCHEMA_LIMITS.regularPriceBdt.min,
+        Math.min(SCHEMA_LIMITS.regularPriceBdt.max, Math.round(parsedRegular))
+      )
+    : priceBdt;
 
   try {
     const existingSnap = await getDoc(doc(db, 'courses', courseId));
@@ -4205,7 +4342,8 @@ function mapCouponDoc(id: string, data: Record<string, unknown>): CouponRecord {
     rawScope === 'book' ||
     rawScope === 'course' ||
     rawScope === 'remote' ||
-    rawScope === 'product'
+    rawScope === 'product' ||
+    rawScope === 'bundle'
       ? rawScope
       : 'all';
   return {
@@ -5020,3 +5158,865 @@ export async function saveSiteContent(
     handleFirestoreError(error, OperationType.WRITE, 'siteContent (core + showcase)');
   }
 }
+
+// ======================= COURSE PROGRESS & MCQ QUIZ (#1) =======================
+
+function mapCourseQuizDoc(
+  courseId: string,
+  data: Record<string, unknown>
+): CourseQuizRecord {
+  const rawQuestions = Array.isArray(data.questions) ? data.questions : [];
+  const questions: CourseQuizQuestion[] = rawQuestions
+    .slice(0, SCHEMA_LIMITS.quizQuestionsMax)
+    .map((q, idx) => {
+      const rec = (q ?? {}) as Record<string, unknown>;
+      const rawOpts = Array.isArray(rec.options) ? rec.options : [];
+      const options: [string, string, string, string] = [
+        String(rawOpts[0] ?? 'Option A').slice(0, SCHEMA_LIMITS.quizOptionText.max),
+        String(rawOpts[1] ?? 'Option B').slice(0, SCHEMA_LIMITS.quizOptionText.max),
+        String(rawOpts[2] ?? 'Option C').slice(0, SCHEMA_LIMITS.quizOptionText.max),
+        String(rawOpts[3] ?? 'Option D').slice(0, SCHEMA_LIMITS.quizOptionText.max),
+      ];
+      const rawIdx = Math.floor(Number(rec.correctIndex ?? 0));
+      const correctIndex = rawIdx >= 0 && rawIdx <= 3 ? rawIdx : 0;
+      return {
+        id: String(rec.id ?? `q-${idx + 1}`).slice(0, 64),
+        question: String(rec.question ?? '').slice(0, SCHEMA_LIMITS.quizQuestionText.max),
+        options,
+        correctIndex,
+      };
+    })
+    .filter((q) => q.question.trim().length > 0);
+
+  return {
+    courseId: String(data.courseId ?? courseId),
+    isEnabled: Boolean(data.isEnabled ?? false),
+    passPercent: Math.max(
+      SCHEMA_LIMITS.quizPassPercent.min,
+      Math.min(
+        SCHEMA_LIMITS.quizPassPercent.max,
+        Math.round(Number(data.passPercent ?? 70))
+      )
+    ),
+    questions,
+    updatedAt: data.updatedAt as CourseQuizRecord['updatedAt'],
+  };
+}
+
+function mapCourseProgressDoc(
+  id: string,
+  data: Record<string, unknown>
+): CourseProgressRecord {
+  return {
+    id,
+    buyerUid: String(data.buyerUid ?? ''),
+    courseId: String(data.courseId ?? ''),
+    completedLessonIds: Array.isArray(data.completedLessonIds)
+      ? data.completedLessonIds.map((v) => String(v)).slice(0, SCHEMA_LIMITS.progressLessonsMax)
+      : [],
+    quizPassed: Boolean(data.quizPassed ?? false),
+    quizScorePercent: Number(data.quizScorePercent ?? 0),
+    quizAttempts: Number(data.quizAttempts ?? 0),
+    certificateId: String(data.certificateId ?? ''),
+    updatedAt: data.updatedAt as CourseProgressRecord['updatedAt'],
+  };
+}
+
+export async function fetchCourseQuiz(
+  courseId: string
+): Promise<CourseQuizRecord | null> {
+  if (!courseId || !SCHEMA_LIMITS.idPattern.test(courseId)) return null;
+  const path = `courseQuizzes/${courseId}`;
+  try {
+    const snap = await getDoc(doc(db, 'courseQuizzes', courseId));
+    if (!snap.exists()) return null;
+    return mapCourseQuizDoc(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveCourseQuizAdmin(params: {
+  courseId: string;
+  isEnabled: boolean;
+  passPercent: number;
+  questions: CourseQuizQuestion[];
+}): Promise<void> {
+  const path = `courseQuizzes/${params.courseId}`;
+  const passPercent = Math.max(
+    SCHEMA_LIMITS.quizPassPercent.min,
+    Math.min(SCHEMA_LIMITS.quizPassPercent.max, Math.round(Number(params.passPercent) || 70))
+  );
+  const questions = params.questions
+    .slice(0, SCHEMA_LIMITS.quizQuestionsMax)
+    .map((q, idx) => ({
+      id: (q.id || `q-${idx + 1}`).trim().slice(0, 40),
+      question: q.question.trim().slice(0, SCHEMA_LIMITS.quizQuestionText.max),
+      options: [
+        (q.options[0] ?? '').trim().slice(0, SCHEMA_LIMITS.quizOptionText.max) || 'Option A',
+        (q.options[1] ?? '').trim().slice(0, SCHEMA_LIMITS.quizOptionText.max) || 'Option B',
+        (q.options[2] ?? '').trim().slice(0, SCHEMA_LIMITS.quizOptionText.max) || 'Option C',
+        (q.options[3] ?? '').trim().slice(0, SCHEMA_LIMITS.quizOptionText.max) || 'Option D',
+      ] as [string, string, string, string],
+      correctIndex: Math.max(0, Math.min(3, Math.floor(Number(q.correctIndex) || 0))),
+    }))
+    .filter((q) => q.question.length >= SCHEMA_LIMITS.quizQuestionText.min);
+
+  try {
+    await setDoc(doc(db, 'courseQuizzes', params.courseId), {
+      courseId: params.courseId,
+      isEnabled: Boolean(params.isEnabled),
+      passPercent,
+      questions,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchMyCourseProgress(
+  buyerUid: string,
+  courseId: string
+): Promise<CourseProgressRecord | null> {
+  if (!buyerUid || !courseId) return null;
+  const progressId = `${buyerUid}_${courseId}`;
+  const path = `courseProgress/${progressId}`;
+  try {
+    const snap = await getDoc(doc(db, 'courseProgress', progressId));
+    if (!snap.exists()) return null;
+    return mapCourseProgressDoc(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchAllMyCourseProgress(
+  buyerUid: string
+): Promise<Record<string, CourseProgressRecord>> {
+  if (!buyerUid) return {};
+  const path = 'courseProgress';
+  try {
+    const q = query(
+      collection(db, path),
+      where('buyerUid', '==', buyerUid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    const map: Record<string, CourseProgressRecord> = {};
+    snap.docs.forEach((d) => {
+      const rec = mapCourseProgressDoc(d.id, d.data());
+      if (rec.courseId) map[rec.courseId] = rec;
+    });
+    return map;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function toggleLessonProgress(params: {
+  buyerUid: string;
+  courseId: string;
+  lessonId: string;
+  completed: boolean;
+}): Promise<CourseProgressRecord> {
+  const progressId = `${params.buyerUid}_${params.courseId}`;
+  const path = `courseProgress/${progressId}`;
+  try {
+    const ref = doc(db, 'courseProgress', progressId);
+    const snap = await getDoc(ref);
+    const existingData = snap.exists()
+      ? mapCourseProgressDoc(snap.id, snap.data())
+      : null;
+
+    const currentSet = new Set(existingData?.completedLessonIds ?? []);
+    if (params.completed) {
+      currentSet.add(params.lessonId);
+    } else {
+      currentSet.delete(params.lessonId);
+    }
+    const nextLessons = Array.from(currentSet).slice(
+      0,
+      SCHEMA_LIMITS.progressLessonsMax
+    );
+
+    const payload = {
+      buyerUid: params.buyerUid,
+      courseId: params.courseId,
+      completedLessonIds: nextLessons,
+      quizPassed: existingData?.quizPassed ?? false,
+      quizScorePercent: existingData?.quizScorePercent ?? 0,
+      quizAttempts: existingData?.quizAttempts ?? 0,
+      certificateId: existingData?.certificateId ?? '',
+      updatedAt: serverTimestamp(),
+    };
+
+    if (snap.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, payload);
+    }
+
+    return {
+      id: progressId,
+      buyerUid: params.buyerUid,
+      courseId: params.courseId,
+      completedLessonIds: nextLessons,
+      quizPassed: payload.quizPassed,
+      quizScorePercent: payload.quizScorePercent,
+      quizAttempts: payload.quizAttempts,
+      certificateId: payload.certificateId,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function submitCourseQuizAttempt(params: {
+  buyerUid: string;
+  courseId: string;
+  quiz: CourseQuizRecord;
+  selectedAnswers: Record<string, number>;
+}): Promise<{
+  scorePercent: number;
+  passed: boolean;
+  correctCount: number;
+  totalCount: number;
+  progress: CourseProgressRecord;
+}> {
+  const totalCount = params.quiz.questions.length;
+  if (totalCount === 0) {
+    throw new Error('This course quiz does not have any questions yet.');
+  }
+  let correctCount = 0;
+  for (const q of params.quiz.questions) {
+    if (params.selectedAnswers[q.id] === q.correctIndex) {
+      correctCount += 1;
+    }
+  }
+  const scorePercent = Math.round((correctCount / totalCount) * 100);
+  const passedThisTry = scorePercent >= params.quiz.passPercent;
+
+  const progressId = `${params.buyerUid}_${params.courseId}`;
+  const path = `courseProgress/${progressId}`;
+  try {
+    const ref = doc(db, 'courseProgress', progressId);
+    const snap = await getDoc(ref);
+    const existingData = snap.exists()
+      ? mapCourseProgressDoc(snap.id, snap.data())
+      : null;
+
+    const nextQuizPassed = Boolean(existingData?.quizPassed || passedThisTry);
+    const nextBestScore = Math.max(existingData?.quizScorePercent ?? 0, scorePercent);
+    const nextAttempts = Math.min(1000, (existingData?.quizAttempts ?? 0) + 1);
+
+    const payload = {
+      buyerUid: params.buyerUid,
+      courseId: params.courseId,
+      completedLessonIds: existingData?.completedLessonIds ?? [],
+      quizPassed: nextQuizPassed,
+      quizScorePercent: nextBestScore,
+      quizAttempts: nextAttempts,
+      certificateId: existingData?.certificateId ?? '',
+      updatedAt: serverTimestamp(),
+    };
+
+    if (snap.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, payload);
+    }
+
+    return {
+      scorePercent,
+      passed: passedThisTry,
+      correctCount,
+      totalCount,
+      progress: {
+        id: progressId,
+        buyerUid: params.buyerUid,
+        courseId: params.courseId,
+        completedLessonIds: payload.completedLessonIds,
+        quizPassed: payload.quizPassed,
+        quizScorePercent: payload.quizScorePercent,
+        quizAttempts: payload.quizAttempts,
+        certificateId: payload.certificateId,
+      },
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function claimCourseQuizCertificate(params: {
+  buyerUid: string;
+  studentName: string;
+  course: CourseRecord;
+}): Promise<string> {
+  const progressId = `${params.buyerUid}_${params.course.id}`;
+  const progressRef = doc(db, 'courseProgress', progressId);
+  try {
+    const snap = await getDoc(progressRef);
+    if (!snap.exists()) {
+      throw new Error('Please pass the Course Final MCQ Quiz first.');
+    }
+    const progress = mapCourseProgressDoc(snap.id, snap.data());
+    if (!progress.quizPassed) {
+      throw new Error('You must pass the Course MCQ Quiz before claiming a certificate.');
+    }
+    if (progress.certificateId) {
+      return progress.certificateId;
+    }
+
+    const certificateId = generateCertificateId();
+    const studentName = (params.studentName.trim() || 'Academy Student').slice(
+      0,
+      SCHEMA_LIMITS.buyerName.max
+    );
+    const issuedDateLabel = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'certificates', certificateId), {
+      certificateId,
+      studentUid: params.buyerUid,
+      studentName:
+        studentName.length >= SCHEMA_LIMITS.buyerName.min
+          ? studentName
+          : 'Academy Student',
+      programTitle: params.course.title.slice(0, SCHEMA_LIMITS.certProgramTitle.max),
+      programType: 'video_course',
+      batchOrRef: params.course.id.slice(0, SCHEMA_LIMITS.certBatchOrRef.max),
+      gradeOrRemarks: `MCQ Exam Passed · ${progress.quizScorePercent}% Score`,
+      issuedDateLabel,
+      issuedByName: 'MD Al Amin Sarkar',
+      status: 'valid',
+      createdByUid: params.buyerUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(progressRef, {
+      certificateId,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return certificateId;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.WRITE,
+      `courseProgress/${progressId} & certificates`
+    );
+  }
+}
+
+// ======================= VERIFIED STUDENT REVIEWS (#4) =======================
+
+export function buildReviewDocId(
+  reviewerUid: string,
+  targetType: ReviewTargetType,
+  targetId: string
+): string {
+  const safeTarget = targetId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${reviewerUid}_${targetType}_${safeTarget}`.slice(0, 128);
+}
+
+function mapReviewDoc(id: string, data: Record<string, unknown>): ReviewRecord {
+  const rawType = String(data.targetType ?? 'book');
+  const targetType: ReviewTargetType =
+    rawType === 'course' || rawType === 'product' || rawType === 'bundle'
+      ? rawType
+      : 'book';
+  return {
+    id,
+    targetType,
+    targetId: String(data.targetId ?? ''),
+    targetTitle: String(data.targetTitle ?? ''),
+    reviewerUid: String(data.reviewerUid ?? ''),
+    reviewerName: String(data.reviewerName ?? 'Student'),
+    rating: Math.max(1, Math.min(5, Math.round(Number(data.rating ?? 5)))),
+    comment: String(data.comment ?? ''),
+    adminReply: String(data.adminReply ?? ''),
+    isPublished: Boolean(data.isPublished ?? true),
+    createdAt: data.createdAt as ReviewRecord['createdAt'],
+    updatedAt: data.updatedAt as ReviewRecord['updatedAt'],
+  };
+}
+
+export async function fetchPublishedReviews(
+  targetType: ReviewTargetType,
+  targetId: string
+): Promise<ReviewRecord[]> {
+  const path = 'reviews';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      where('targetType', '==', targetType),
+      where('targetId', '==', targetId),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapReviewDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllPublishedReviewsSummary(): Promise<ReviewRecord[]> {
+  const path = 'reviews';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      limit(150)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapReviewDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllReviewsAdmin(): Promise<ReviewRecord[]> {
+  const path = 'reviews';
+  try {
+    const q = query(collection(db, path), limit(120));
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapReviewDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function submitStudentReview(params: {
+  targetType: ReviewTargetType;
+  targetId: string;
+  targetTitle: string;
+  reviewerUid: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+}): Promise<ReviewRecord> {
+  const reviewId = buildReviewDocId(
+    params.reviewerUid,
+    params.targetType,
+    params.targetId
+  );
+  const path = `reviews/${reviewId}`;
+  const reviewerName = (params.reviewerName.trim() || 'Student').slice(
+    0,
+    SCHEMA_LIMITS.buyerName.max
+  );
+  const targetTitle = params.targetTitle
+    .trim()
+    .slice(0, SCHEMA_LIMITS.itemTitle.max);
+  const comment = params.comment.trim().slice(0, SCHEMA_LIMITS.reviewComment.max);
+  const rating = Math.max(1, Math.min(5, Math.round(Number(params.rating) || 5)));
+
+  if (comment.length < SCHEMA_LIMITS.reviewComment.min) {
+    throw new Error('Please write a short review (at least 3 characters).');
+  }
+
+  try {
+    const ref = doc(db, 'reviews', reviewId);
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        rating,
+        comment,
+        reviewerName:
+          reviewerName.length >= SCHEMA_LIMITS.buyerName.min
+            ? reviewerName
+            : 'Student',
+        targetTitle:
+          targetTitle.length >= SCHEMA_LIMITS.itemTitle.min
+            ? targetTitle
+            : 'Academy Item',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        targetType: params.targetType,
+        targetId: params.targetId.slice(0, SCHEMA_LIMITS.itemId.max),
+        targetTitle:
+          targetTitle.length >= SCHEMA_LIMITS.itemTitle.min
+            ? targetTitle
+            : 'Academy Item',
+        reviewerUid: params.reviewerUid,
+        reviewerName:
+          reviewerName.length >= SCHEMA_LIMITS.buyerName.min
+            ? reviewerName
+            : 'Student',
+        rating,
+        comment,
+        adminReply: '',
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const updatedSnap = await getDoc(ref);
+    return updatedSnap.exists()
+      ? mapReviewDoc(updatedSnap.id, updatedSnap.data())
+      : {
+          id: reviewId,
+          targetType: params.targetType,
+          targetId: params.targetId,
+          targetTitle,
+          reviewerUid: params.reviewerUid,
+          reviewerName,
+          rating,
+          comment,
+          adminReply: '',
+          isPublished: true,
+        };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function replyReviewAdmin(params: {
+  reviewId: string;
+  adminReply: string;
+  isPublished: boolean;
+}): Promise<void> {
+  const path = `reviews/${params.reviewId}`;
+  try {
+    await updateDoc(doc(db, 'reviews', params.reviewId), {
+      adminReply: params.adminReply
+        .trim()
+        .slice(0, SCHEMA_LIMITS.reviewAdminReply.max),
+      isPublished: Boolean(params.isPublished),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReviewById(reviewId: string): Promise<void> {
+  const path = `reviews/${reviewId}`;
+  try {
+    await deleteDoc(doc(db, 'reviews', reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= COMBO BUNDLE PACKS (#5) =======================
+
+function mapComboBundleDoc(
+  id: string,
+  data: Record<string, unknown>
+): ComboBundleRecord {
+  const rawBook = String(data.includedBookTarget ?? '');
+  const includedBookTarget: ComboBookTarget =
+    rawBook === BOOK_ITEM_ID ||
+    rawBook === SOFTWARE_BOOK_ITEM_ID ||
+    rawBook === BOTH_BOOKS_ITEM_ID
+      ? rawBook
+      : '';
+  return {
+    id,
+    title: String(data.title ?? ''),
+    subtitle: String(data.subtitle ?? ''),
+    badgeLabel: String(data.badgeLabel ?? ''),
+    includedBookTarget,
+    includedCourseIds: Array.isArray(data.includedCourseIds)
+      ? data.includedCourseIds.map((c) => String(c)).slice(0, SCHEMA_LIMITS.bundleCoursesMax)
+      : [],
+    includedBonusNote: String(data.includedBonusNote ?? ''),
+    priceBdt: Number(data.priceBdt ?? 0),
+    regularPriceBdt: Number(data.regularPriceBdt ?? 0),
+    isPublished: Boolean(data.isPublished ?? true),
+    createdAt: data.createdAt as ComboBundleRecord['createdAt'],
+    updatedAt: data.updatedAt as ComboBundleRecord['updatedAt'],
+  };
+}
+
+export async function fetchPublishedComboBundles(): Promise<ComboBundleRecord[]> {
+  const path = 'comboBundles';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapComboBundleDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllComboBundlesAdmin(): Promise<ComboBundleRecord[]> {
+  const path = 'comboBundles';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(40)));
+    const list = snap.docs.map((d) => mapComboBundleDoc(d.id, d.data()));
+    list.sort(
+      (a, b) =>
+        (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0)
+    );
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveComboBundleAdmin(params: {
+  id?: string;
+  title: string;
+  subtitle: string;
+  badgeLabel: string;
+  includedBookTarget: ComboBookTarget;
+  includedCourseIds: string[];
+  includedBonusNote: string;
+  priceBdt: number;
+  regularPriceBdt: number;
+  isPublished: boolean;
+}): Promise<string> {
+  const bundleId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `bundle-${Date.now().toString(36)}`;
+  const path = `comboBundles/${bundleId}`;
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.bundleTitle.max);
+  const subtitle = params.subtitle.trim().slice(0, SCHEMA_LIMITS.bundleSubtitle.max);
+  const badgeLabel = params.badgeLabel.trim().slice(0, SCHEMA_LIMITS.bundleBadge.max);
+  const includedBonusNote = params.includedBonusNote
+    .trim()
+    .slice(0, SCHEMA_LIMITS.bundleBonusNote.max);
+  const includedCourseIds = params.includedCourseIds
+    .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
+    .slice(0, SCHEMA_LIMITS.bundleCoursesMax);
+  const priceBdt = Math.max(
+    SCHEMA_LIMITS.bundlePriceBdt.min,
+    Math.min(SCHEMA_LIMITS.bundlePriceBdt.max, Math.round(Number(params.priceBdt) || 1))
+  );
+  const regularPriceBdt = Math.max(
+    SCHEMA_LIMITS.bundleRegularPriceBdt.min,
+    Math.min(
+      SCHEMA_LIMITS.bundleRegularPriceBdt.max,
+      Math.round(Number(params.regularPriceBdt) || 0)
+    )
+  );
+
+  if (title.length < SCHEMA_LIMITS.bundleTitle.min) {
+    throw new Error('Bundle title must be at least 3 characters.');
+  }
+  if (subtitle.length < SCHEMA_LIMITS.bundleSubtitle.min) {
+    throw new Error('Bundle subtitle must be at least 3 characters.');
+  }
+  if (!params.includedBookTarget && includedCourseIds.length === 0) {
+    throw new Error('Include at least one Book or Video Course inside the bundle.');
+  }
+
+  try {
+    const ref = doc(db, 'comboBundles', bundleId);
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        title,
+        subtitle,
+        badgeLabel,
+        includedBookTarget: params.includedBookTarget,
+        includedCourseIds,
+        includedBonusNote,
+        priceBdt,
+        regularPriceBdt,
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        title,
+        subtitle,
+        badgeLabel,
+        includedBookTarget: params.includedBookTarget,
+        includedCourseIds,
+        includedBonusNote,
+        priceBdt,
+        regularPriceBdt,
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return bundleId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteComboBundleAdmin(bundleId: string): Promise<void> {
+  const path = `comboBundles/${bundleId}`;
+  try {
+    await deleteDoc(doc(db, 'comboBundles', bundleId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ======================= SMART NOTICE BOARD & LIVE OFFERS (#6) =======================
+
+function mapNoticeDoc(id: string, data: Record<string, unknown>): NoticeRecord {
+  const rawTone = String(data.tone ?? 'info');
+  const tone: AnnouncementTone =
+    rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
+  const rawView = String(data.ctaView ?? '');
+  const validViews: NoticeTargetView[] = [
+    '',
+    'storefront',
+    'shop',
+    'training',
+    'courses',
+    'remote',
+    'tools',
+    'certificates',
+    'account',
+  ];
+  const ctaView = validViews.includes(rawView as NoticeTargetView)
+    ? (rawView as NoticeTargetView)
+    : '';
+  return {
+    id,
+    title: String(data.title ?? ''),
+    message: String(data.message ?? ''),
+    tone,
+    ctaLabel: String(data.ctaLabel ?? ''),
+    ctaView,
+    offerEndsAtMs: Math.max(0, Number(data.offerEndsAtMs ?? 0)),
+    isPinned: Boolean(data.isPinned ?? false),
+    isPublished: Boolean(data.isPublished ?? true),
+    createdAt: data.createdAt as NoticeRecord['createdAt'],
+    updatedAt: data.updatedAt as NoticeRecord['updatedAt'],
+  };
+}
+
+export async function fetchPublishedNotices(): Promise<NoticeRecord[]> {
+  const path = 'notices';
+  try {
+    const q = query(
+      collection(db, path),
+      where('isPublished', '==', true),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    const list = snap.docs.map((d) => mapNoticeDoc(d.id, d.data()));
+    list.sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      return (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0);
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllNoticesAdmin(): Promise<NoticeRecord[]> {
+  const path = 'notices';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    const list = snap.docs.map((d) => mapNoticeDoc(d.id, d.data()));
+    list.sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      return (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0);
+    });
+    return list;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveNoticeAdmin(params: {
+  id?: string;
+  title: string;
+  message: string;
+  tone: AnnouncementTone;
+  ctaLabel: string;
+  ctaView: NoticeTargetView;
+  offerEndsAtMs: number;
+  isPinned: boolean;
+  isPublished: boolean;
+}): Promise<string> {
+  const noticeId =
+    params.id && SCHEMA_LIMITS.idPattern.test(params.id)
+      ? params.id
+      : `notice-${Date.now().toString(36)}`;
+  const path = `notices/${noticeId}`;
+  const title = params.title.trim().slice(0, SCHEMA_LIMITS.noticeTitle.max);
+  const message = params.message.trim().slice(0, SCHEMA_LIMITS.noticeMessage.max);
+  const ctaLabel = params.ctaLabel.trim().slice(0, SCHEMA_LIMITS.noticeCtaLabel.max);
+  const offerEndsAtMs = Math.max(0, Math.round(Number(params.offerEndsAtMs) || 0));
+
+  if (title.length < SCHEMA_LIMITS.noticeTitle.min) {
+    throw new Error('Notice title must be at least 3 characters.');
+  }
+  if (message.length < SCHEMA_LIMITS.noticeMessage.min) {
+    throw new Error('Notice message must be at least 3 characters.');
+  }
+
+  try {
+    const ref = doc(db, 'notices', noticeId);
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      await updateDoc(ref, {
+        title,
+        message,
+        tone: params.tone,
+        ctaLabel,
+        ctaView: params.ctaView,
+        offerEndsAtMs,
+        isPinned: Boolean(params.isPinned),
+        isPublished: Boolean(params.isPublished),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        title,
+        message,
+        tone: params.tone,
+        ctaLabel,
+        ctaView: params.ctaView,
+        offerEndsAtMs,
+        isPinned: Boolean(params.isPinned),
+        isPublished: Boolean(params.isPublished),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return noticeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteNoticeAdmin(noticeId: string): Promise<void> {
+  const path = `notices/${noticeId}`;
+  try {
+    await deleteDoc(doc(db, 'notices', noticeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

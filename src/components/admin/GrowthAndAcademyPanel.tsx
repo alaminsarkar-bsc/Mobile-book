@@ -247,6 +247,7 @@ export const CouponsManagerView: React.FC<CouponsManagerViewProps> = ({
               <option value="all">All Categories</option>
               <option value="book">PDF Books Only</option>
               <option value="course">Video Courses Only</option>
+              <option value="bundle">Combo Bundle Packs Only</option>
               <option value="remote">Remote Services Only</option>
               <option value="product">Shop / Software Only</option>
             </select>
