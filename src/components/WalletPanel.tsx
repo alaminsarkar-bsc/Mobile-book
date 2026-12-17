@@ -6,11 +6,14 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ClipboardPaste,
   Copy,
   CreditCard,
   Gift,
   Loader2,
   LogIn,
+  MessageCircle,
+  Search,
   ShieldCheck,
   Wallet,
   X,
@@ -21,12 +24,20 @@ import {
   getStoredReferrerUid,
   submitWalletDepositOrder,
 } from '../services/storeService';
-import type {
-  OrderRecord,
-  PaymentMethod,
-  StoreSettings,
-  WalletRecord,
+import {
+  formatSupportContact,
+  getMfsChannelMeta,
+  getPaymentMethodMode,
+  type MfsChannelMode,
+  type OrderRecord,
+  type PaymentMethod,
+  type StoreSettings,
+  type WalletRecord,
 } from '../types/bookStore';
+import {
+  PaymentChannelGuide,
+  TrxIdPasteInput,
+} from './PaymentChannelGuide';
 
 interface WalletPanelProps {
   user: User | null;
@@ -42,12 +53,11 @@ interface WalletPanelProps {
 const DEPOSIT_METHODS: Array<{
   id: Exclude<PaymentMethod, 'wallet'>;
   label: string;
-  sub: string;
 }> = [
-  { id: 'bkash', label: 'bKash', sub: 'Send Money' },
-  { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
-  { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
-  { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
+  { id: 'bkash', label: 'bKash' },
+  { id: 'nagad', label: 'Nagad' },
+  { id: 'rocket', label: 'Rocket' },
+  { id: 'bank', label: 'Bank' },
 ];
 
 const QUICK_AMOUNTS = [500, 1000, 2000, 5000];
@@ -71,7 +81,6 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   const [transactionId, setTransactionId] = useState('');
 
   const [depositModalOpen, setDepositModalOpen] = useState(false);
-  const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
@@ -82,6 +91,18 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   );
   const [friendRefMsg, setFriendRefMsg] = useState('');
   const [friendRefErr, setFriendRefErr] = useState('');
+  const [balanceChannelFilter, setBalanceChannelFilter] = useState<
+    'all' | 'payment' | 'send_money'
+  >('all');
+  const [trxCheckInput, setTrxCheckInput] = useState('');
+  const [trxPasteHint, setTrxPasteHint] = useState('');
+  const [lastSubmittedDeposit, setLastSubmittedDeposit] = useState<{
+    orderId: string;
+    amountBdt: number;
+    methodLabel: string;
+    actionLabel: string;
+    trxId: string;
+  } | null>(null);
 
   useEffect(() => {
     setSavedReferrerUid(getStoredReferrerUid(user?.uid));
@@ -132,6 +153,84 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
     [orders]
   );
 
+  const getOrderRawMode = (order: OrderRecord): MfsChannelMode => {
+    if (order.paymentMethod === 'wallet' || order.paymentMethod === 'bank') {
+      return 'payment';
+    }
+    if (order.paymentMode) {
+      return order.paymentMode;
+    }
+    return getPaymentMethodMode(settings, order.paymentMethod);
+  };
+
+  const classifyOrderChannel = (
+    order: OrderRecord
+  ): 'payment' | 'send_money' => {
+    return getOrderRawMode(order) === 'payment' ? 'payment' : 'send_money';
+  };
+
+  const balanceStats = useMemo(() => {
+    let paymentApproved = 0;
+    let paymentPending = 0;
+    let sendMoneyApproved = 0;
+    let sendMoneyPending = 0;
+    for (const o of orders) {
+      if (o.orderCategory !== 'wallet') continue;
+      const ch = classifyOrderChannel(o);
+      if (o.status === 'approved' || o.status === 'completed') {
+        if (ch === 'payment') paymentApproved += o.amountBdt;
+        else sendMoneyApproved += o.amountBdt;
+      } else if (o.status === 'pending' || o.status === 'in_progress') {
+        if (ch === 'payment') paymentPending += o.amountBdt;
+        else sendMoneyPending += o.amountBdt;
+      }
+    }
+    return {
+      paymentApproved,
+      paymentPending,
+      sendMoneyApproved,
+      sendMoneyPending,
+      totalPending: paymentPending + sendMoneyPending,
+    };
+  }, [orders, settings.bkashMode, settings.nagadMode, settings.rocketMode]);
+
+  const filteredWalletHistory = useMemo(() => {
+    const query = trxCheckInput.trim().toLowerCase();
+    return walletHistory.filter((item) => {
+      if (
+        balanceChannelFilter !== 'all' &&
+        classifyOrderChannel(item) !== balanceChannelFilter
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        item.transactionId.toLowerCase().includes(query) ||
+        item.senderNumber.toLowerCase().includes(query) ||
+        item.paymentMethod.toLowerCase().includes(query)
+      );
+    });
+  }, [
+    walletHistory,
+    balanceChannelFilter,
+    trxCheckInput,
+    settings.bkashMode,
+    settings.nagadMode,
+    settings.rocketMode,
+  ]);
+
+  const matchedTrxOrder = useMemo(() => {
+    const query = trxCheckInput.trim().toLowerCase();
+    if (!query) return null;
+    return (
+      orders.find(
+        (o) =>
+          o.transactionId.toLowerCase() === query ||
+          o.transactionId.toLowerCase().includes(query)
+      ) ?? null
+    );
+  }, [orders, trxCheckInput]);
+
   const getAccountNumber = (): string => {
     switch (paymentMethod) {
       case 'bkash':
@@ -145,15 +244,10 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
     }
   };
 
-  const handleCopyAccount = async () => {
-    try {
-      await navigator.clipboard.writeText(getAccountNumber());
-      setCopiedAccount(true);
-      setTimeout(() => setCopiedAccount(false), 1800);
-    } catch {
-      // Ignore clipboard error
-    }
-  };
+  const activeMfsMeta = getMfsChannelMeta(
+    paymentMethod,
+    getPaymentMethodMode(settings, paymentMethod)
+  );
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,15 +260,28 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
     setSubmitting(true);
     try {
       const amount = Number(depositAmount) || 500;
-      await submitWalletDepositOrder({
+      const modeForOrder: MfsChannelMode =
+        paymentMethod === 'bank'
+          ? 'payment'
+          : getPaymentMethodMode(settings, paymentMethod);
+      const cleanTrx = transactionId.trim().toUpperCase();
+      const orderId = await submitWalletDepositOrder({
         buyerUid: user.uid,
         buyerName,
         buyerEmail: user.email || '',
         buyerPhone,
         paymentMethod,
+        paymentMode: modeForOrder,
         senderNumber,
-        transactionId,
+        transactionId: cleanTrx,
         amountBdt: amount,
+      });
+      setLastSubmittedDeposit({
+        orderId,
+        amountBdt: amount,
+        methodLabel: paymentMethod.toUpperCase(),
+        actionLabel: activeMfsMeta.shortAction,
+        trxId: cleanTrx,
       });
       setTransactionId('');
       setSenderNumber('');
@@ -467,9 +574,33 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
       )}
 
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-md px-4 py-3 text-sm flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{successMsg}</span>
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md px-4 py-3 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+            <span>{successMsg}</span>
+          </div>
+          {lastSubmittedDeposit && (
+            <a
+              href={
+                formatSupportContact(
+                  settings.whatsappNumber,
+                  `আসসালামু আলাইকুম স্যার, আমি ওয়ালেট ডিপোজিট #${lastSubmittedDeposit.orderId
+                    .slice(0, 8)
+                    .toUpperCase()} সাবমিট করেছি।\nচ্যানেল: ${
+                    lastSubmittedDeposit.methodLabel
+                  } (${lastSubmittedDeposit.actionLabel})\nপরিমাণ: ৳${
+                    lastSubmittedDeposit.amountBdt
+                  }\nTrxID: ${lastSubmittedDeposit.trxId}`
+                ).whatsappHref
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-md shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>WhatsApp TrxID Confirm</span>
+            </a>
+          )}
         </div>
       )}
 
@@ -570,25 +701,171 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
           </p>
         </div>
 
-        {/* Right: Wallet Ledger */}
+        {/* Right: Payment / Send Money Balance Checker & Ledger */}
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50">
-            <h2 className="text-sm font-bold text-slate-900">
-              Wallet Deposits & Balance Activity
-            </h2>
-            <p className="text-xs text-slate-500">
-              Recent wallet top-ups and instant balance payments
-            </p>
+          <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Payment &amp; Send Money Balance Check
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Payment এবং Send Money এই দুটো অপশন দিয়ে ব্যালেন্স ও TrxID স্ট্যাটাস চেক করুন
+                </p>
+              </div>
+              <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded tabular-nums shrink-0">
+                ৳{(wallet?.balanceBdt ?? 0).toLocaleString()}
+              </span>
+            </div>
+
+            {/* Channel Filter Tabs: All / Payment / Send Money */}
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBalanceChannelFilter('all')}
+                className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border cursor-pointer ${
+                  balanceChannelFilter === 'all'
+                    ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                All (৳{(wallet?.balanceBdt ?? 0).toLocaleString()})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBalanceChannelFilter('payment')}
+                className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border cursor-pointer ${
+                  balanceChannelFilter === 'payment'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Payment (৳{balanceStats.paymentApproved.toLocaleString()})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBalanceChannelFilter('send_money')}
+                className={`px-2.5 py-1.5 rounded text-[11px] font-semibold border cursor-pointer ${
+                  balanceChannelFilter === 'send_money'
+                    ? 'bg-blue-700 text-white border-blue-700'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                Send Money (৳{balanceStats.sendMoneyApproved.toLocaleString()})
+              </button>
+            </div>
+
+            {/* Pending summary + TrxID Lookup */}
+            {balanceStats.totalPending > 0 && (
+              <div className="bg-amber-50 border border-amber-200 rounded px-3 py-2 text-[11px] text-amber-900 flex items-center justify-between gap-2">
+                <span>Pending Verification Balance:</span>
+                <strong className="font-mono tabular-nums">
+                  ৳{balanceStats.totalPending.toLocaleString()}
+                </strong>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={trxCheckInput}
+                  onChange={(e) => setTrxCheckInput(e.target.value)}
+                  placeholder="TrxID বা Sender নম্বর দিয়ে ব্যালেন্স চেক..."
+                  aria-label="Check balance by TrxID or sender number"
+                  className="w-full pl-8 pr-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrxPasteHint('');
+                  if (!navigator.clipboard?.readText) {
+                    setTrxPasteHint(
+                      'ব্রাউজার পেস্ট পারমিশন না দিলে বক্সে চেপে ধরে Paste করুন।'
+                    );
+                    return;
+                  }
+                  void navigator.clipboard
+                    .readText()
+                    .then((txt) => {
+                      const clean = txt.trim().toUpperCase();
+                      if (clean) {
+                        setTrxCheckInput(clean);
+                      } else {
+                        setTrxPasteHint('ক্লিপবোর্ডে কোনো TrxID পাওয়া যায়নি।');
+                      }
+                    })
+                    .catch(() => {
+                      setTrxPasteHint(
+                        'ব্রাউজার পেস্ট পারমিশন না দিলে বক্সে চেপে ধরে Paste করুন।'
+                      );
+                    });
+                }}
+                className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                title="Paste TrxID to check"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>Paste</span>
+              </button>
+            </div>
+
+            {trxPasteHint && (
+              <p className="text-[10px] text-amber-700 font-medium">
+                {trxPasteHint}
+              </p>
+            )}
+
+            {matchedTrxOrder && (
+              <div className="bg-blue-50 border border-blue-200 rounded p-2.5 text-[11px] space-y-1">
+                <div className="flex items-center justify-between gap-2 font-mono">
+                  <span className="font-bold text-[#0B1F4D]">
+                    TrxID: {matchedTrxOrder.transactionId}
+                  </span>
+                  <span
+                    className={`font-bold uppercase ${
+                      matchedTrxOrder.status === 'approved' ||
+                      matchedTrxOrder.status === 'completed'
+                        ? 'text-emerald-700'
+                        : matchedTrxOrder.status === 'rejected'
+                        ? 'text-rose-700'
+                        : 'text-amber-700'
+                    }`}
+                  >
+                    {matchedTrxOrder.status.replace('_', ' ')}
+                  </span>
+                </div>
+                <p className="text-slate-700">
+                  {getOrderRawMode(matchedTrxOrder) === 'payment'
+                    ? 'Payment (Merchant)'
+                    : getOrderRawMode(matchedTrxOrder) === 'agent'
+                    ? 'Agent / Cash Out'
+                    : 'Send Money (Personal)'}{' '}
+                  · <strong>৳{matchedTrxOrder.amountBdt.toLocaleString()}</strong>{' '}
+                  ·{' '}
+                  {matchedTrxOrder.status === 'approved' ||
+                  matchedTrxOrder.status === 'completed'
+                    ? 'ব্যালেন্স / অর্ডার অনুমোদিত হয়েছে।'
+                    : matchedTrxOrder.status === 'rejected'
+                    ? 'বাতিল হয়েছে — সঠিক TrxID দিন।'
+                    : 'যাচাই চলমান — অনুমোদনের পর ব্যালেন্স যুক্ত হবে।'}
+                </p>
+              </div>
+            )}
           </div>
 
-          {walletHistory.length === 0 ? (
+          {filteredWalletHistory.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500">
-              No wallet deposits or balance transactions yet.
+              {walletHistory.length === 0
+                ? 'No wallet deposits or balance transactions yet.'
+                : 'No matching Payment / Send Money transactions found.'}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-              {walletHistory.map((item) => {
+              {filteredWalletHistory.map((item) => {
                 const isDeposit = item.orderCategory === 'wallet';
+                const rawMode = getOrderRawMode(item);
                 return (
                   <div
                     key={item.id}
@@ -601,9 +878,26 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                         <ArrowUpRight className="w-4 h-4 text-blue-700 mt-0.5 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 truncate">
-                          {item.itemTitle}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-semibold text-slate-900 truncate">
+                            {item.itemTitle}
+                          </p>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono uppercase font-bold ${
+                              rawMode === 'payment'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : rawMode === 'agent'
+                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                : 'bg-blue-50 text-blue-800 border border-blue-200'
+                            }`}
+                          >
+                            {rawMode === 'payment'
+                              ? 'Payment'
+                              : rawMode === 'agent'
+                              ? 'Agent'
+                              : 'Send Money'}
+                          </span>
+                        </div>
                         <p className="font-mono text-[11px] text-slate-500 mt-0.5">
                           {item.transactionId} ·{' '}
                           <span
@@ -715,6 +1009,10 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {DEPOSIT_METHODS.map((opt) => {
                       const active = paymentMethod === opt.id;
+                      const dynamicSub = getMfsChannelMeta(
+                        opt.id,
+                        getPaymentMethodMode(settings, opt.id)
+                      ).shortAction;
                       return (
                         <button
                           key={opt.id}
@@ -732,7 +1030,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                               active ? 'text-blue-200' : 'text-slate-500'
                             }`}
                           >
-                            {opt.sub}
+                            {dynamicSub}
                           </span>
                         </button>
                       );
@@ -740,33 +1038,13 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-md p-4 flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                      Send ৳{Number(depositAmount) || 0} via {paymentMethod.toUpperCase()} to:
-                    </span>
-                    <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
-                      {getAccountNumber()}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyAccount}
-                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
-                  >
-                    {copiedAccount ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                <PaymentChannelGuide
+                  paymentMethod={paymentMethod}
+                  amountBdt={Number(depositAmount) || 0}
+                  accountNumber={getAccountNumber()}
+                  settings={settings}
+                  compact
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -813,21 +1091,11 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                       className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Transaction ID (TrxID) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={4}
-                      maxLength={64}
-                      value={transactionId}
-                      onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. BL94X72M8Q"
-                      className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-md"
-                    />
-                  </div>
+                  <TrxIdPasteInput
+                    value={transactionId}
+                    onChange={setTransactionId}
+                    actionLabel={activeMfsMeta.shortAction}
+                  />
                 </div>
 
                 {errorMsg && (

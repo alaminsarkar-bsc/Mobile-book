@@ -420,10 +420,19 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
         className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-5"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              bKash Number
-            </label>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-800">
+                bKash Number
+              </label>
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-pink-50 text-pink-800 border border-pink-200 font-semibold">
+                {(formSettings.bkashMode ?? 'send_money') === 'payment'
+                  ? 'Merchant · Payment'
+                  : (formSettings.bkashMode ?? 'send_money') === 'agent'
+                  ? 'Agent · Cash Out'
+                  : 'Personal · Send Money'}
+              </span>
+            </div>
             <input
               type="text"
               maxLength={30}
@@ -434,14 +443,49 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
                   bkashNumber: e.target.value,
                 })
               }
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              placeholder="01XXXXXXXXX"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
             />
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Account Mode (কাস্টমার কোন অপশনে টাকা পাঠাবে?)
+              </label>
+              <select
+                value={formSettings.bkashMode ?? 'send_money'}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    bkashMode: e.target.value as 'send_money' | 'payment' | 'agent',
+                  })
+                }
+                className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-md"
+              >
+                <option value="send_money">
+                  Send Money (Personal · পার্সোনাল সেন্ড মানি)
+                </option>
+                <option value="payment">
+                  Payment (Merchant · মার্চেন্ট পেমেন্ট)
+                </option>
+                <option value="agent">
+                  Agent (Cash Out · পার্সোনাল এজেন্ট)
+                </option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nagad Number
-            </label>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-800">
+                Nagad Number
+              </label>
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200 font-semibold">
+                {(formSettings.nagadMode ?? 'send_money') === 'payment'
+                  ? 'Merchant · Payment'
+                  : (formSettings.nagadMode ?? 'send_money') === 'agent'
+                  ? 'Agent · Cash Out'
+                  : 'Personal · Send Money'}
+              </span>
+            </div>
             <input
               type="text"
               maxLength={30}
@@ -452,14 +496,49 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
                   nagadNumber: e.target.value,
                 })
               }
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              placeholder="01XXXXXXXXX"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
             />
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Account Mode (কাস্টমার কোন অপশনে টাকা পাঠাবে?)
+              </label>
+              <select
+                value={formSettings.nagadMode ?? 'send_money'}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    nagadMode: e.target.value as 'send_money' | 'payment' | 'agent',
+                  })
+                }
+                className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-md"
+              >
+                <option value="send_money">
+                  Send Money (Personal · পার্সোনাল সেন্ড মানি)
+                </option>
+                <option value="payment">
+                  Payment (Merchant · মার্চেন্ট পেমেন্ট)
+                </option>
+                <option value="agent">
+                  Agent (Cash Out · পার্সোনাল এজেন্ট)
+                </option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Rocket Number
-            </label>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-800">
+                Rocket Number
+              </label>
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 font-semibold">
+                {(formSettings.rocketMode ?? 'send_money') === 'payment'
+                  ? 'Merchant · Payment'
+                  : (formSettings.rocketMode ?? 'send_money') === 'agent'
+                  ? 'Agent · Cash Out'
+                  : 'Personal · Send Money'}
+              </span>
+            </div>
             <input
               type="text"
               maxLength={30}
@@ -470,8 +549,34 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
                   rocketNumber: e.target.value,
                 })
               }
-              className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md"
+              placeholder="01XXXXXXXXX"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
             />
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Account Mode (কাস্টমার কোন অপশনে টাকা পাঠাবে?)
+              </label>
+              <select
+                value={formSettings.rocketMode ?? 'send_money'}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    rocketMode: e.target.value as 'send_money' | 'payment' | 'agent',
+                  })
+                }
+                className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-md"
+              >
+                <option value="send_money">
+                  Send Money (Personal · পার্সোনাল সেন্ড মানি)
+                </option>
+                <option value="payment">
+                  Payment (Merchant · মার্চেন্ট পেমেন্ট)
+                </option>
+                <option value="agent">
+                  Agent (Cash Out · পার্সোনাল এজেন্ট)
+                </option>
+              </select>
+            </div>
           </div>
 
           <div>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
@@ -26,6 +27,8 @@ import {
   updateOrderTrackingAdmin,
 } from '../../services/storeService';
 import {
+  getMfsChannelMeta,
+  getPaymentMethodMode,
   SCHEMA_LIMITS,
   type OrderCategory,
   type OrderRecord,
@@ -135,6 +138,17 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
     }
     return map;
   }, [productLicenses]);
+
+  const trxCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of orders) {
+      if (o.paymentMethod === 'wallet') continue;
+      const cleanTrx = o.transactionId.trim().toUpperCase();
+      if (!cleanTrx || cleanTrx.startsWith('WALLET-')) continue;
+      map.set(cleanTrx, (map.get(cleanTrx) ?? 0) + 1);
+    }
+    return map;
+  }, [orders]);
 
   const filteredOrders = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -533,21 +547,65 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                       </div>
                     )}
 
-                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded px-3 py-2">
-                      <span>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded px-3 py-2">
+                      <span className="inline-flex items-center gap-1.5">
                         METHOD:{' '}
                         <strong className="uppercase">
                           {order.paymentMethod}
                         </strong>
+                        {order.paymentMethod !== 'wallet' &&
+                          order.paymentMethod !== 'bank' && (() => {
+                            const effMode =
+                              order.paymentMode ??
+                              getPaymentMethodMode(settings, order.paymentMethod);
+                            const modeMeta = getMfsChannelMeta(
+                              order.paymentMethod,
+                              effMode
+                            );
+                            return (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  effMode === 'payment'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : effMode === 'agent'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                                }`}
+                              >
+                                {modeMeta.shortAction}
+                              </span>
+                            );
+                          })()}
                       </span>
                       <span>
                         SENDER: <strong>{order.senderNumber}</strong>
                       </span>
-                      <span>
+                      <span className="inline-flex items-center gap-1.5">
                         TRXID:{' '}
                         <strong className="text-blue-700">
                           {order.transactionId}
                         </strong>
+                        {(() => {
+                          const normalizedTrx = order.transactionId
+                            .trim()
+                            .toUpperCase();
+                          const dupCount =
+                            order.paymentMethod !== 'wallet' &&
+                            normalizedTrx &&
+                            !normalizedTrx.startsWith('WALLET-')
+                              ? trxCountMap.get(normalizedTrx) ?? 0
+                              : 0;
+                          if (dupCount <= 1) return null;
+                          return (
+                            <span
+                              title="এই TrxID দিয়ে একাধিক অর্ডার পাওয়া গেছে — ভালোভাবে যাচাই করুন"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold"
+                            >
+                              <AlertTriangle className="w-3 h-3" />
+                              DUPLICATE TRXID (×{dupCount})
+                            </span>
+                          );
+                        })()}
                       </span>
                       <span className="tabular-nums">
                         AMOUNT: <strong>৳{order.amountBdt}</strong>

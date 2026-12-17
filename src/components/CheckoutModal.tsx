@@ -2,13 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
-  Check,
   CheckCircle2,
-  Copy,
   CreditCard,
   Gift,
   Loader2,
   LogIn,
+  MessageCircle,
   Tag,
   Wallet,
   X,
@@ -23,6 +22,9 @@ import {
   validateCouponCode,
 } from '../services/storeService';
 import {
+  formatSupportContact,
+  getMfsChannelMeta,
+  getPaymentMethodMode,
   SCHEMA_LIMITS,
   type CheckoutItem,
   type CouponRecord,
@@ -31,6 +33,10 @@ import {
   type WalletRecord,
 } from '../types/bookStore';
 import { LegalComplianceNotice } from './LegalComplianceNotice';
+import {
+  PaymentChannelGuide,
+  TrxIdPasteInput,
+} from './PaymentChannelGuide';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -48,9 +54,9 @@ interface CheckoutModalProps {
 const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; sub: string }> =
   [
     { id: 'wallet', label: 'Wallet', sub: 'Instant Pay' },
-    { id: 'bkash', label: 'bKash', sub: 'Send Money' },
-    { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
-    { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
+    { id: 'bkash', label: 'bKash', sub: 'MFS' },
+    { id: 'nagad', label: 'Nagad', sub: 'MFS' },
+    { id: 'rocket', label: 'Rocket', sub: 'MFS' },
     { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
   ];
 
@@ -103,7 +109,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [remoteId, setRemoteId] = useState('');
   const [productDeliveryInfo, setProductDeliveryInfo] = useState('');
 
-  const [copiedAccount, setCopiedAccount] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -142,13 +147,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setErrorMsg('');
       setReferralError('');
     } else {
+      setCreatedOrderId(null);
+      setIssuedTokenCode('');
+      setPaidViaWallet(false);
+      setTransactionId('');
+      setSenderNumber('');
+      setDeviceModel('');
+      setRemoteId('');
+      setProductDeliveryInfo('');
       setCouponInput('');
       setAppliedCoupon(null);
       setCouponError('');
       setReferralInput('');
       setReferralError('');
     }
-  }, [isOpen, walletBalance, item.priceBdt, item.quantity, item.itemId, isProduct]);
+  }, [isOpen, walletBalance, item.priceBdt, item.quantity, item.itemId, item.category, isProduct]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -183,15 +196,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   };
 
-  const handleCopyAccount = async () => {
-    try {
-      await navigator.clipboard.writeText(getAccountNumber());
-      setCopiedAccount(true);
-      setTimeout(() => setCopiedAccount(false), 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
+  const activeMfsMeta = getMfsChannelMeta(
+    paymentMethod,
+    getPaymentMethodMode(settings, paymentMethod)
+  );
 
   const handleGoogleSignIn = async () => {
     setErrorMsg('');
@@ -292,6 +300,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           ...(isProduct ? { quantity } : {}),
           deviceInfo: composedDeviceInfo,
           paymentMethod,
+          paymentMode:
+            paymentMethod === 'bank'
+              ? 'payment'
+              : getPaymentMethodMode(settings, paymentMethod),
           senderNumber,
           transactionId,
           amountBdt: totalAmount,
@@ -428,15 +440,39 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={handleResetAndGoToOrders}
-              className="w-full py-3 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md transition-colors cursor-pointer"
-            >
-              {paidViaWallet && !isRemote && !isProduct
-                ? 'Go to My Orders & Open Access'
-                : 'Track Order Status'}
-            </button>
+            <div className="space-y-2.5">
+              {!paidViaWallet && transactionId && (
+                <a
+                  href={
+                    formatSupportContact(
+                      settings.whatsappNumber,
+                      `আসসালামু আলাইকুম স্যার, আমি #${createdOrderId
+                        .slice(0, 10)
+                        .toUpperCase()} অর্ডারের পেমেন্ট করেছি।\nআইটেম: ${
+                        item.title
+                      }\nচ্যানেল: ${paymentMethod.toUpperCase()} (${
+                        activeMfsMeta.shortAction
+                      })\nপরিমাণ: ৳${totalAmount}\nTrxID: ${transactionId.toUpperCase()}`
+                    ).whatsappHref
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>WhatsApp-এ TrxID কনফার্মেশন পাঠান</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handleResetAndGoToOrders}
+                className="w-full py-3 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                {paidViaWallet && !isRemote && !isProduct
+                  ? 'Go to My Orders & Open Access'
+                  : 'Track Order Status'}
+              </button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5">
@@ -624,6 +660,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {PAYMENT_OPTIONS.map((opt) => {
                   const active = paymentMethod === opt.id;
+                  const dynamicSub =
+                    opt.id === 'wallet'
+                      ? opt.sub
+                      : getMfsChannelMeta(
+                          opt.id,
+                          getPaymentMethodMode(settings, opt.id)
+                        ).shortAction;
                   return (
                     <button
                       key={opt.id}
@@ -643,7 +686,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           active ? 'text-blue-200' : 'text-slate-500'
                         }`}
                       >
-                        {opt.sub}
+                        {dynamicSub}
                       </span>
                     </button>
                   );
@@ -704,40 +747,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                      Send ৳{totalAmount} via {paymentMethod.toUpperCase()} to:
-                    </span>
-                    <p className="font-mono text-base font-bold text-slate-900 break-words">
-                      {getAccountNumber()}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyAccount}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
-                  >
-                    {copiedAccount ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-                {settings.paymentInstructions && (
-                  <p className="mt-3 pt-3 border-t border-slate-200 text-xs text-slate-600 whitespace-pre-line leading-relaxed">
-                    {settings.paymentInstructions}
-                  </p>
-                )}
-              </div>
+              <PaymentChannelGuide
+                paymentMethod={paymentMethod}
+                amountBdt={totalAmount}
+                accountNumber={getAccountNumber()}
+                settings={settings}
+              />
             )}
 
             {/* Product Quantity & Delivery/Activation Details */}
@@ -877,21 +892,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Transaction ID (TrxID) *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      minLength={4}
-                      maxLength={64}
-                      value={transactionId}
-                      onChange={(e) => setTransactionId(e.target.value)}
-                      placeholder="e.g. BL94X72M8Q"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 font-mono uppercase"
-                    />
-                  </div>
+                  <TrxIdPasteInput
+                    value={transactionId}
+                    onChange={setTransactionId}
+                    actionLabel={activeMfsMeta.shortAction}
+                  />
                 </>
               )}
             </div>

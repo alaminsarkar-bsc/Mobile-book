@@ -56,7 +56,8 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'bookTitle', 'bookSubtitle', 'priceBdt', 'regularPriceBdt',
-        'bkashNumber', 'nagadNumber', 'rocketNumber', 'bankDetails',
+        'bkashNumber', 'bkashMode', 'nagadNumber', 'nagadMode',
+        'rocketNumber', 'rocketMode', 'bankDetails',
         'whatsappNumber', 'paymentInstructions', 'isAvailable', 'comboFreeBookEnabled',
         'announcementEnabled', 'announcementText', 'announcementTone',
         'apkDownloadUrl', 'referralBonusBdt', 'updatedAt'
@@ -66,8 +67,11 @@ service cloud.firestore {
       data.priceBdt is number && data.priceBdt >= 1 && data.priceBdt <= 50000 &&
       data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 100000 &&
       data.bkashNumber is string && data.bkashNumber.size() <= 30 &&
+      (!('bkashMode' in data) || data.bkashMode in ['send_money', 'payment', 'agent']) &&
       data.nagadNumber is string && data.nagadNumber.size() <= 30 &&
+      (!('nagadMode' in data) || data.nagadMode in ['send_money', 'payment', 'agent']) &&
       data.rocketNumber is string && data.rocketNumber.size() <= 30 &&
+      (!('rocketMode' in data) || data.rocketMode in ['send_money', 'payment', 'agent']) &&
       data.bankDetails is string && data.bankDetails.size() <= 400 &&
       data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
       data.paymentInstructions is string && data.paymentInstructions.size() <= 800 &&
@@ -210,7 +214,7 @@ service cloud.firestore {
       data.keys().hasOnly([
         'buyerUid', 'buyerName', 'buyerEmail', 'buyerPhone',
         'orderCategory', 'itemId', 'itemTitle', 'quantity', 'deviceInfo',
-        'paymentMethod', 'senderNumber', 'transactionId', 'amountBdt',
+        'paymentMethod', 'paymentMode', 'senderNumber', 'transactionId', 'amountBdt',
         'status', 'accessTokenCode', 'deliveredLicense',
         'courierName', 'trackingNumber', 'couponCode', 'discountBdt',
         'referredByUid', 'referralCredited',
@@ -226,6 +230,7 @@ service cloud.firestore {
       (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)) &&
       (!('deviceInfo' in data) || (data.deviceInfo is string && data.deviceInfo.size() <= 600)) &&
       data.paymentMethod in ['bkash', 'nagad', 'rocket', 'bank', 'wallet'] &&
+      (!('paymentMode' in data) || data.paymentMode in ['send_money', 'payment', 'agent']) &&
       data.senderNumber is string && data.senderNumber.size() >= 4 && data.senderNumber.size() <= 40 &&
       data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 64 &&
       data.amountBdt is number && data.amountBdt >= 1 && data.amountBdt <= 100000 &&

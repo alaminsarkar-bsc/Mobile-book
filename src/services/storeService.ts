@@ -29,6 +29,7 @@ import {
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatSupportContact,
+  normalizeMfsMode,
   SCHEMA_LIMITS,
   SITE_CONTENT_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
@@ -60,6 +61,7 @@ import {
   type DeviceChangeStatus,
   type DeviceType,
   type EnrollmentRecord,
+  type MfsChannelMode,
   type NoticeRecord,
   type NoticeTargetView,
   type OrderCategory,
@@ -442,6 +444,11 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
     ...(quantity !== undefined ? { quantity } : {}),
     deviceInfo: String(data.deviceInfo ?? ''),
     paymentMethod: (data.paymentMethod ?? 'bkash') as PaymentMethod,
+    ...(data.paymentMode === 'payment' ||
+    data.paymentMode === 'agent' ||
+    data.paymentMode === 'send_money'
+      ? { paymentMode: data.paymentMode as MfsChannelMode }
+      : {}),
     senderNumber: String(data.senderNumber ?? ''),
     transactionId: String(data.transactionId ?? ''),
     amountBdt: Number(data.amountBdt ?? 0),
@@ -629,8 +636,11 @@ function mapStoreSettingsDoc(
     priceBdt: Number(data.priceBdt ?? fallback.priceBdt),
     regularPriceBdt: Number(data.regularPriceBdt ?? fallback.regularPriceBdt),
     bkashNumber: String(data.bkashNumber ?? ''),
+    bkashMode: normalizeMfsMode(String(data.bkashMode ?? '')),
     nagadNumber: String(data.nagadNumber ?? ''),
+    nagadMode: normalizeMfsMode(String(data.nagadMode ?? '')),
     rocketNumber: String(data.rocketNumber ?? ''),
+    rocketMode: normalizeMfsMode(String(data.rocketMode ?? '')),
     bankDetails: String(data.bankDetails ?? ''),
     whatsappNumber: formatSupportContact(String(data.whatsappNumber ?? '')).displayNumber,
     paymentInstructions: String(
@@ -742,12 +752,15 @@ export async function saveStoreSettings(
     bkashNumber: settings.bkashNumber
       .trim()
       .slice(0, SCHEMA_LIMITS.phoneNumber.max),
+    bkashMode: normalizeMfsMode(settings.bkashMode),
     nagadNumber: settings.nagadNumber
       .trim()
       .slice(0, SCHEMA_LIMITS.phoneNumber.max),
+    nagadMode: normalizeMfsMode(settings.nagadMode),
     rocketNumber: settings.rocketNumber
       .trim()
       .slice(0, SCHEMA_LIMITS.phoneNumber.max),
+    rocketMode: normalizeMfsMode(settings.rocketMode),
     bankDetails: settings.bankDetails
       .trim()
       .slice(0, SCHEMA_LIMITS.bankDetails.max),
@@ -840,6 +853,7 @@ export async function submitWalletDepositOrder(params: {
   buyerEmail: string;
   buyerPhone: string;
   paymentMethod: Exclude<PaymentMethod, 'wallet'>;
+  paymentMode?: MfsChannelMode;
   senderNumber: string;
   transactionId: string;
   amountBdt: number;
@@ -858,6 +872,7 @@ export async function submitWalletDepositOrder(params: {
     itemTitle: `Wallet Balance Deposit (৳${amountBdt})`,
     deviceInfo: '',
     paymentMethod: params.paymentMethod,
+    ...(params.paymentMode ? { paymentMode: params.paymentMode } : {}),
     senderNumber: params.senderNumber,
     transactionId: params.transactionId,
     amountBdt,
@@ -1213,6 +1228,7 @@ export interface CreateOrderInput {
   quantity?: number;
   deviceInfo?: string;
   paymentMethod: PaymentMethod;
+  paymentMode?: MfsChannelMode;
   senderNumber: string;
   transactionId: string;
   amountBdt: number;
@@ -1323,6 +1339,9 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
       ...(isProduct ? { quantity: safeQty } : {}),
       deviceInfo,
       paymentMethod: input.paymentMethod,
+      ...(input.paymentMethod !== 'wallet' && input.paymentMode
+        ? { paymentMode: normalizeMfsMode(input.paymentMode) }
+        : {}),
       senderNumber,
       transactionId,
       amountBdt,

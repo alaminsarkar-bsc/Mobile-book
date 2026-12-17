@@ -34,6 +34,8 @@ import {
 import {
   DEFAULT_SITE_CONTENT,
   formatSupportContact,
+  getMfsChannelMeta,
+  getPaymentMethodMode,
   SCHEMA_LIMITS,
   TRAINING_SEAT_BOOKING_FEE_BDT,
   TRAINING_TOTAL_FEE_BDT,
@@ -45,6 +47,10 @@ import {
   type TrainingShift,
   type WalletRecord,
 } from '../types/bookStore';
+import {
+  PaymentChannelGuide,
+  TrxIdPasteInput,
+} from './PaymentChannelGuide';
 
 interface LiveTrainingViewProps {
   user: User | null;
@@ -121,9 +127,9 @@ const SHIFT_LABELS: Record<TrainingShift, string> = {
 const PAYMENT_OPTIONS: Array<{ id: PaymentMethod; label: string; sub: string }> =
   [
     { id: 'wallet', label: 'Wallet', sub: 'Instant Pay' },
-    { id: 'bkash', label: 'bKash', sub: 'Send Money' },
-    { id: 'nagad', label: 'Nagad', sub: 'Send Money' },
-    { id: 'rocket', label: 'Rocket', sub: 'Send Money' },
+    { id: 'bkash', label: 'bKash', sub: 'MFS' },
+    { id: 'nagad', label: 'Nagad', sub: 'MFS' },
+    { id: 'rocket', label: 'Rocket', sub: 'MFS' },
     { id: 'bank', label: 'Bank', sub: 'Bank Transfer' },
   ];
 
@@ -163,7 +169,6 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   );
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
-  const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedSeatId, setCopiedSeatId] = useState<string | null>(null);
   const [selectedAdmitApp, setSelectedAdmitApp] =
     useState<TrainingApplicationRecord | null>(null);
@@ -222,15 +227,10 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     }
   };
 
-  const handleCopyAccount = async () => {
-    try {
-      await navigator.clipboard.writeText(getAccountNumber());
-      setCopiedAccount(true);
-      setTimeout(() => setCopiedAccount(false), 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
-  };
+  const activeMfsMeta = getMfsChannelMeta(
+    paymentMethod,
+    getPaymentMethodMode(settings, paymentMethod)
+  );
 
   const handleCopySeatId = async (seatId: string) => {
     try {
@@ -1179,6 +1179,13 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {PAYMENT_OPTIONS.map((opt) => {
                     const active = paymentMethod === opt.id;
+                    const dynamicSub =
+                      opt.id === 'wallet'
+                        ? opt.sub
+                        : getMfsChannelMeta(
+                            opt.id,
+                            getPaymentMethodMode(settings, opt.id)
+                          ).shortAction;
                     return (
                       <button
                         key={opt.id}
@@ -1201,7 +1208,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                             active ? 'text-blue-200' : 'text-slate-500'
                           }`}
                         >
-                          {opt.sub}
+                          {dynamicSub}
                         </span>
                       </button>
                     );
@@ -1257,42 +1264,13 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="bg-slate-50 border border-slate-200 rounded-md p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <span className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                            Send Exactly ৳
-                            {TRAINING_SEAT_BOOKING_FEE_BDT.toLocaleString()} via{' '}
-                            {paymentMethod.toUpperCase()} to:
-                          </span>
-                          <p className="font-mono text-base font-bold text-slate-900 break-words">
-                            {getAccountNumber()}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyAccount}
-                          className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
-                        >
-                          {copiedAccount ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Copy</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <p className="mt-2.5 pt-2.5 border-t border-slate-200 text-[11px] text-slate-600 leading-relaxed">
-                        Send Money / Transfer করে প্রাপ্ত সঠিক Transaction ID
-                        (TrxID) নিচে লিখুন। ভুয়া বা অসঙ্গত TrxID দিলে আবেদন
-                        সরাসরি বাতিল করা হবে।
-                      </p>
-                    </div>
+                    <PaymentChannelGuide
+                      paymentMethod={paymentMethod}
+                      amountBdt={TRAINING_SEAT_BOOKING_FEE_BDT}
+                      accountNumber={getAccountNumber()}
+                      settings={settings}
+                      compact
+                    />
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
@@ -1312,21 +1290,11 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Transaction ID (TrxID) *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          minLength={SCHEMA_LIMITS.transactionId.min}
-                          maxLength={SCHEMA_LIMITS.transactionId.max}
-                          value={transactionId}
-                          onChange={(e) => setTransactionId(e.target.value)}
-                          placeholder="যেমন: BL94X72M8Q"
-                          className="w-full px-3 py-2.5 text-sm font-mono uppercase border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        />
-                      </div>
+                      <TrxIdPasteInput
+                        value={transactionId}
+                        onChange={setTransactionId}
+                        actionLabel={activeMfsMeta.shortAction}
+                      />
                     </div>
                   </div>
                 )}

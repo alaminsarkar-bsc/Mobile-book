@@ -21,6 +21,7 @@ export type BookAccessTarget = BookId | 'both-books';
 export type StoreSettingId = 'main' | 'software_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
+export type MfsChannelMode = 'send_money' | 'payment' | 'agent';
 export type OrderCategory =
   | 'book'
   | 'course'
@@ -139,8 +140,11 @@ export interface StoreSettings {
   priceBdt: number;
   regularPriceBdt: number;
   bkashNumber: string;
+  bkashMode?: MfsChannelMode;
   nagadNumber: string;
+  nagadMode?: MfsChannelMode;
   rocketNumber: string;
+  rocketMode?: MfsChannelMode;
   bankDetails: string;
   whatsappNumber: string;
   paymentInstructions: string;
@@ -224,6 +228,7 @@ export interface OrderRecord {
   quantity?: number;
   deviceInfo: string;
   paymentMethod: PaymentMethod;
+  paymentMode?: MfsChannelMode;
   senderNumber: string;
   transactionId: string;
   amountBdt: number;
@@ -687,6 +692,73 @@ export function formatSupportContact(
   };
 }
 
+export interface MfsChannelMeta {
+  mode: MfsChannelMode;
+  accountTypeBadge: string;
+  shortAction: string;
+  bnActionLabel: string;
+  bnInstructionLine: string;
+}
+
+export function normalizeMfsMode(raw?: string): MfsChannelMode {
+  if (raw === 'payment' || raw === 'agent') return raw;
+  return 'send_money';
+}
+
+export function getPaymentMethodMode(
+  settings: Pick<StoreSettings, 'bkashMode' | 'nagadMode' | 'rocketMode'>,
+  method: PaymentMethod
+): MfsChannelMode {
+  if (method === 'bkash') return normalizeMfsMode(settings.bkashMode);
+  if (method === 'nagad') return normalizeMfsMode(settings.nagadMode);
+  if (method === 'rocket') return normalizeMfsMode(settings.rocketMode);
+  return 'payment';
+}
+
+export function getMfsChannelMeta(
+  method: PaymentMethod,
+  mode: MfsChannelMode
+): MfsChannelMeta {
+  if (method === 'bank') {
+    return {
+      mode: 'payment',
+      accountTypeBadge: 'Bank Account · Bank Transfer',
+      shortAction: 'Bank Transfer',
+      bnActionLabel: 'ব্যাংক ট্রান্সফার (Payment / Transfer)',
+      bnInstructionLine:
+        'উপরের ব্যাংক অ্যাকাউন্টে টাকা পাঠিয়ে Transaction ID / Reference এখানে পেস্ট করে সাবমিট করুন।',
+    };
+  }
+  if (mode === 'payment') {
+    return {
+      mode: 'payment',
+      accountTypeBadge: 'Merchant Account · Payment',
+      shortAction: 'Make Payment',
+      bnActionLabel: 'Payment (মার্চেন্ট পেমেন্ট)',
+      bnInstructionLine:
+        'অ্যাপের Payment / Make Payment অপশন থেকে পেমেন্ট করুন এবং প্রাপ্ত ট্রানজেকশন আইডি (TrxID) এখানে পেস্ট করে সাবমিট করুন।',
+    };
+  }
+  if (mode === 'agent') {
+    return {
+      mode: 'agent',
+      accountTypeBadge: 'Agent Account · Cash Out',
+      shortAction: 'Agent / Cash Out',
+      bnActionLabel: 'Agent / Cash Out (পার্সোনাল এজেন্ট)',
+      bnInstructionLine:
+        'অ্যাপের Cash Out / Agent অপশন থেকে টাকা পাঠান এবং প্রাপ্ত ট্রানজেকশন আইডি (TrxID) এখানে পেস্ট করে সাবমিট করুন।',
+    };
+  }
+  return {
+    mode: 'send_money',
+    accountTypeBadge: 'Personal Account · Send Money',
+    shortAction: 'Send Money',
+    bnActionLabel: 'Send Money (পার্সোনাল সেন্ড মানি)',
+    bnInstructionLine:
+      'উপরের নম্বরে সেন্ড মানি করুন এবং মেসেজ/অ্যাপ থেকে ট্রানজেকশন আইডি (TrxID) কপি করে এখানে পেস্ট করে সাবমিট করুন।',
+  };
+}
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   bookTitle: 'Android Mobile Hardware & Schematic Repair',
   bookSubtitle:
@@ -694,13 +766,16 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   priceBdt: 499,
   regularPriceBdt: 950,
   bkashNumber: '01700-000000',
+  bkashMode: 'send_money',
   nagadNumber: '01700-000000',
+  nagadMode: 'send_money',
   rocketNumber: '01700-000000',
+  rocketMode: 'send_money',
   bankDetails:
     'Dutch-Bangla Bank / Islami Bank — Seller updates account details in Admin Panel',
   whatsappNumber: DEFAULT_SUPPORT_PHONE,
   paymentInstructions:
-    '1. Select your preferred payment method (bKash / Nagad / Rocket / Bank) or pay instantly with Wallet Balance.\n2. For bKash/Nagad/Rocket/Bank, Send Money the exact amount shown above to the listed account.\n3. Copy your Transaction ID (TrxID) and submit the form below.\n4. Once verified by MD Al Amin Sarkar, your balance, book token, video course, or remote service updates automatically in My Orders.',
+    '১. উপরে দেখানো নম্বরে নির্ধারিত পদ্ধতিতে (Send Money / Payment) সঠিক পরিমাণ টাকা পাঠান।\n২. টাকা পাঠানো সফল হলে মেসেজ বা অ্যাপ থেকে Transaction ID (TrxID) কপি করুন।\n৩. নিচের Transaction ID ঘরে ট্রানজেকশন আইডি পেস্ট করে আপনার প্রেরক নম্বরসহ ফর্মটি সাবমিট করুন।\n৪. যাচাই সম্পন্ন হলেই আপনার ওয়ালেট ব্যালেন্স, বই, কোর্স বা রিমোট সার্ভিস অটোমেটিক চালু হবে।',
   isAvailable: true,
   comboFreeBookEnabled: false,
   announcementEnabled: false,
@@ -717,8 +792,11 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   priceBdt: 499,
   regularPriceBdt: 950,
   bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,
+  bkashMode: DEFAULT_STORE_SETTINGS.bkashMode,
   nagadNumber: DEFAULT_STORE_SETTINGS.nagadNumber,
+  nagadMode: DEFAULT_STORE_SETTINGS.nagadMode,
   rocketNumber: DEFAULT_STORE_SETTINGS.rocketNumber,
+  rocketMode: DEFAULT_STORE_SETTINGS.rocketMode,
   bankDetails: DEFAULT_STORE_SETTINGS.bankDetails,
   whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
   paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
