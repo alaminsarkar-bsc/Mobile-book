@@ -4,8 +4,10 @@ import {
   BookOpen,
   Check,
   Cpu,
+  GraduationCap,
   KeyRound,
   MessageCircle,
+  MonitorSmartphone,
   Phone,
   ShieldCheck,
   Smartphone,
@@ -33,6 +35,8 @@ interface StorefrontHeroProps {
   onBuyClick: (bookId: BookId) => void;
   onOpenSample: (bookId: BookId) => void;
   onOpenTokenReader: (bookId: BookId) => void;
+  onOpenTraining?: () => void;
+  onOpenRemote?: () => void;
 }
 
 export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
@@ -44,6 +48,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   onBuyClick,
   onOpenSample,
   onOpenTokenReader,
+  onOpenTraining,
+  onOpenRemote,
 }) => {
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
   const activeSettings = isSoftware ? softwareSettings : hardwareSettings;
@@ -166,6 +172,49 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </span>
           </button>
         </div>
+
+        {/* High-Visibility Live Shop Repair Training & Remote Service Strip */}
+        {(onOpenTraining || onOpenRemote) && (
+          <div className="mb-8 lg:mb-10 bg-emerald-50/80 border border-emerald-200 rounded-md p-3.5 sm:px-5 sm:py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-emerald-700 text-white flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-800">
+                  1-Month Live Practical Shop Training · Max 6 Seats
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+                  দোকানে বসে সরাসরি লাইভ কাস্টমার ফোন রিপেয়ারিং শিখুন (সিট বুকিং ৳২,০০০ · PDF বই ফ্রি)
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onOpenTraining && (
+                <button
+                  type="button"
+                  onClick={onOpenTraining}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Live Training (৳2,000 Seat Book)</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onOpenRemote && (
+                <button
+                  type="button"
+                  onClick={onOpenRemote}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
+                >
+                  <MonitorSmartphone className="w-3.5 h-3.5 text-blue-700" />
+                  <span>Remote Unlock</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Authentic Manual Cover & Sample Trigger */}

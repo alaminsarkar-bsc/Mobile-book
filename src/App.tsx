@@ -960,6 +960,8 @@ function AppShell() {
               onBuyClick={(bookId) => handleOpenBookCheckout(bookId)}
               onOpenSample={(bookId) => handleOpenSample(1, bookId)}
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
+              onOpenTraining={() => setActiveView('training')}
+              onOpenRemote={() => setActiveView('remote')}
             />
 
             <ChapterSyllabus
