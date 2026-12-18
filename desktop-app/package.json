@@ -39,10 +39,10 @@
           "arch": ["x64"]
         }
       ],
-      "icon": "build/icon.png",
-      "artifactName": "Al-Amin-Hardware-Academy-${target}-Setup.${ext}"
+      "icon": "build/icon.png"
     },
     "nsis": {
+      "artifactName": "Al-Amin-Hardware-Academy-Setup.exe",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

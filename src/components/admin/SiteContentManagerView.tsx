@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   BookOpen,
+  Download,
   GraduationCap,
   ImagePlus,
   LayoutTemplate,
@@ -477,18 +478,25 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                     placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup.exe"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
                   />
-                  <div className="mt-2 bg-blue-50/70 border border-blue-200 rounded-md p-2.5 text-[11px] text-slate-700 space-y-1">
+                  <div className="mt-2 bg-blue-50/70 border border-blue-200 rounded-md p-3 text-[11px] text-slate-700 space-y-2">
                     <p className="font-semibold text-[#0B1F4D]">
-                      Admin PC .EXE Builder Tip (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
+                      Admin PC .EXE Builder Kit (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
                     </p>
                     <p>
-                      প্রজেক্টের <strong>desktop-app</strong> ফোল্ডারে আসল Windows
-                      Electron অ্যাপ রেডি আছে। আপনার Windows পিসিতে{' '}
-                      <strong>build-exe.bat</strong> চালালে বা GitHub Actions-এ{' '}
-                      <strong>Build Windows PC (.EXE) App</strong> রান করলে{' '}
-                      <strong>Al-Amin-Hardware-Academy-Setup.exe</strong> তৈরি
-                      হবে—সেটি হোস্ট করে লিংক এখানে দিন।
+                      নিচের বাটন থেকে ফাইলটি ডাউনলোড করে Extract করুন এবং{' '}
+                      <strong>build-exe.bat</strong> ফাইলে ডাবল ক্লিক করলেই
+                      আপনার পিসিতে <strong>Setup.exe</strong> ও{' '}
+                      <strong>Portable.exe</strong> তৈরি হয়ে যাবে (Node.js LTS
+                      থাকলেই চলবে)।
                     </p>
+                    <a
+                      href="./Al-Amin-Academy-PC-EXE-Builder.zip"
+                      download="Al-Amin-Academy-PC-EXE-Builder.zip"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download PC .EXE Builder (.ZIP)</span>
+                    </a>
                   </div>
                 </div>
               </div>
