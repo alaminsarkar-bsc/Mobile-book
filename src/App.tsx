@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import academyLabBanner from './assets/images/academy_lab_banner_1797321827603.jpg';
+import brandLogoImg from './assets/images/alamin_brand_logo.png';
 import founderPortrait from './assets/images/founder_portrait_1797321826474.jpg';
 import hardwareToolsImg from './assets/images/microscope_tools_kit_1797321828893.jpg';
 import softwarePackImg from './assets/images/software_activations_pack_1797321827118.jpg';
@@ -1479,12 +1480,22 @@ function AppShell() {
         <footer className="hidden md:block bg-[#0B1F4D] text-blue-100 border-t border-blue-900">
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
-              <p className="font-semibold text-white text-sm">
-                {siteContent.footerTitle}
-              </p>
-              <p className="text-blue-200/80 mt-0.5">
-                {siteContent.footerTagline}
-              </p>
+              <div className="flex items-center gap-3">
+                <img
+                  src={brandLogoImg}
+                  alt="Al Amin Hardware Academy Logo"
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-lg object-cover border border-white/20 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="font-semibold text-white text-sm">
+                    {siteContent.footerTitle}
+                  </p>
+                  <p className="text-blue-200/80 mt-0.5">
+                    {siteContent.footerTagline}
+                  </p>
+                </div>
+              </div>
               {(() => {
                 const contact = formatSupportContact(
                   settings.whatsappNumber,

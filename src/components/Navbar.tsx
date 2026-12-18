@@ -7,7 +7,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  Cpu,
   FileText,
   GraduationCap,
   Home,
@@ -29,6 +28,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import brandLogoImg from '../assets/images/alamin_brand_logo.png';
 import type { AccountTab } from './AccountPanel';
 import { PWAInstallButton } from './PWAInstallButton';
 import { formatSupportContact } from '../types/bookStore';
@@ -187,9 +187,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
             >
               {!isSubView && (
-                <span className="w-7 h-7 rounded-md bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                  <Cpu className="w-4 h-4 text-blue-200" />
-                </span>
+                <img
+                  src={brandLogoImg}
+                  alt="Al Amin Hardware Academy Logo"
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 rounded-md object-cover border border-white/25 shrink-0"
+                />
               )}
               <span className="font-bold text-sm tracking-tight truncate block">
                 {mobileScreenTitle}
@@ -274,9 +277,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => onNavigate('storefront')}
               className="flex items-center gap-2 text-left shrink-0 cursor-pointer whitespace-nowrap min-w-0"
             >
-              <span className="w-8 h-8 rounded bg-[#0B1F4D] text-white flex items-center justify-center shrink-0">
-                <Cpu className="w-4 h-4" />
-              </span>
+              <img
+                src={brandLogoImg}
+                alt="Al Amin Hardware Academy Logo"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-md object-cover border border-[#0B1F4D]/15 shadow-xs shrink-0"
+              />
               <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
                 {brandShortName || 'Al Amin Academy'}
               </span>
@@ -558,9 +564,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="bg-[#0B1F4D] text-white px-4 pt-5 pb-4 pt-safe shrink-0">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-                      <Cpu className="w-5 h-5 text-blue-200" />
-                    </span>
+                    <img
+                      src={brandLogoImg}
+                      alt="Al Amin Hardware Academy Logo"
+                      referrerPolicy="no-referrer"
+                      className="w-10 h-10 rounded-xl object-cover border border-white/25 shadow-sm shrink-0"
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate">
                         {user
