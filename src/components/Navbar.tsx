@@ -18,6 +18,7 @@ import {
   MonitorSmartphone,
   Phone,
   ReceiptText,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
@@ -133,6 +134,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   const openAccountFromDrawer = (tab: AccountTab) => {
     setDrawerOpen(false);
     onOpenAccount(tab);
+  };
+
+  const handleReloadPage = () => {
+    setAccountMenuOpen(false);
+    setDrawerOpen(false);
+    window.location.reload();
   };
 
   const contact = formatSupportContact(
@@ -486,6 +493,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     <button
                       type="button"
+                      onClick={handleReloadPage}
+                      className="w-full min-h-[42px] px-4 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <RefreshCw className="w-4 h-4 text-blue-700" />
+                      <span>Refresh / Reload Page</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         setAccountMenuOpen(false);
                         onSignOut();
@@ -578,12 +594,25 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               {/* Scrollable Drawer Menu Items */}
               <div className="flex-1 overflow-y-auto py-2 px-2 space-y-4">
-                <div>
+                <div className="space-y-1.5">
                   <PWAInstallButton
                     variant="menuItem"
                     apkDownloadUrl={apkDownloadUrl}
                     exeDownloadUrl={exeDownloadUrl}
                   />
+                  <button
+                    type="button"
+                    onClick={handleReloadPage}
+                    className="w-full min-h-[44px] px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 flex items-center justify-between gap-2 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <RefreshCw className="w-4 h-4 text-[#0B1F4D]" />
+                      <span>Refresh / Reload Page</span>
+                    </span>
+                    <span className="text-[10px] font-mono uppercase text-blue-700 font-bold">
+                      Reload
+                    </span>
+                  </button>
                 </div>
 
                 <div>

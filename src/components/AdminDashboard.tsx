@@ -15,6 +15,7 @@ import {
   MessageSquare,
   MonitorSmartphone,
   RefreshCcw,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -2470,6 +2471,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
       ))}
+      <div className="pt-3 border-t border-slate-200">
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-blue-50 hover:text-[#0B1F4D] border border-slate-200 rounded-md transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2.5">
+            <RefreshCw className="w-4 h-4 text-[#0B1F4D]" />
+            <span>Refresh / Reload Page</span>
+          </span>
+        </button>
+      </div>
     </nav>
   );
 
