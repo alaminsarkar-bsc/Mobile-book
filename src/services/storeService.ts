@@ -630,6 +630,8 @@ function mapStoreSettingsDoc(
     rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
   const rawApkUrl = String(data.apkDownloadUrl ?? '').trim();
   const apkDownloadUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
+  const rawExeUrl = String(data.exeDownloadUrl ?? '').trim();
+  const exeDownloadUrl = rawExeUrl.startsWith('https://') ? rawExeUrl : '';
   return {
     bookTitle: String(data.bookTitle ?? fallback.bookTitle),
     bookSubtitle: String(data.bookSubtitle ?? fallback.bookSubtitle),
@@ -652,6 +654,7 @@ function mapStoreSettingsDoc(
     announcementText: String(data.announcementText ?? ''),
     announcementTone,
     apkDownloadUrl,
+    exeDownloadUrl,
     referralBonusBdt: Number(data.referralBonusBdt ?? 50),
     updatedAt: data.updatedAt as StoreSettings['updatedAt'],
   };
@@ -731,6 +734,10 @@ export async function saveStoreSettings(
   if (rawApk && !rawApk.startsWith('https://')) {
     throw new Error('Android APK download URL must start with https://');
   }
+  const rawExe = (settings.exeDownloadUrl ?? '').trim().slice(0, SCHEMA_LIMITS.exeDownloadUrl.max);
+  if (rawExe && !rawExe.startsWith('https://')) {
+    throw new Error('Windows PC .EXE download URL must start with https://');
+  }
   const rawRefBonus = Number(settings.referralBonusBdt ?? 50);
   const referralBonusBdt = Number.isFinite(rawRefBonus)
     ? Math.max(
@@ -780,6 +787,7 @@ export async function saveStoreSettings(
             .slice(0, SCHEMA_LIMITS.announcementText.max),
           announcementTone,
           apkDownloadUrl: rawApk,
+          exeDownloadUrl: rawExe,
           referralBonusBdt,
         }
       : {}),
@@ -5645,10 +5653,6 @@ export async function submitStudentReview(params: {
     .slice(0, SCHEMA_LIMITS.itemTitle.max);
   const comment = params.comment.trim().slice(0, SCHEMA_LIMITS.reviewComment.max);
   const rating = Math.max(1, Math.min(5, Math.round(Number(params.rating) || 5)));
-
-  if (comment.length < SCHEMA_LIMITS.reviewComment.min) {
-    throw new Error('Please write a short review (at least 3 characters).');
-  }
 
   try {
     const ref = doc(db, 'reviews', reviewId);

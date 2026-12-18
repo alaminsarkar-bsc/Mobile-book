@@ -591,6 +591,7 @@ function AppShell() {
         adminActionCount={isAdmin ? adminActionCounts.total : 0}
         cartCount={cartTotalUnits}
         apkDownloadUrl={settings.apkDownloadUrl}
+        exeDownloadUrl={settings.exeDownloadUrl}
         brandShortName={siteContent.brandShortName}
         supportPhone={settings.whatsappNumber}
         onOpenSample={() => handleOpenSample(1)}
@@ -1281,6 +1282,7 @@ function AppShell() {
                 <PWAInstallButton
                   variant="banner"
                   apkDownloadUrl={settings.apkDownloadUrl}
+                  exeDownloadUrl={settings.exeDownloadUrl}
                 />
                 <LegalComplianceNotice
                   variant="full"

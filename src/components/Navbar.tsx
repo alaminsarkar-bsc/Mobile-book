@@ -71,6 +71,7 @@ interface NavbarProps {
   adminActionCount?: number;
   cartCount?: number;
   apkDownloadUrl?: string;
+  exeDownloadUrl?: string;
   brandShortName?: string;
   supportPhone?: string;
   onOpenSample?: () => void;
@@ -88,6 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   adminActionCount = 0,
   cartCount = 0,
   apkDownloadUrl = '',
+  exeDownloadUrl = '',
   brandShortName = 'Al Amin Academy',
   supportPhone = '',
   onOpenSample,
@@ -208,6 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <PWAInstallButton
               variant="compact"
               apkDownloadUrl={apkDownloadUrl}
+              exeDownloadUrl={exeDownloadUrl}
               mobileDark
             />
 
@@ -383,6 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <PWAInstallButton
               variant="compact"
               apkDownloadUrl={apkDownloadUrl}
+              exeDownloadUrl={exeDownloadUrl}
             />
             {user ? (
               <div className="relative" ref={menuRef}>
@@ -578,6 +582,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <PWAInstallButton
                     variant="menuItem"
                     apkDownloadUrl={apkDownloadUrl}
+                    exeDownloadUrl={exeDownloadUrl}
                   />
                 </div>
 

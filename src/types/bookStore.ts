@@ -154,6 +154,7 @@ export interface StoreSettings {
   announcementText?: string;
   announcementTone?: AnnouncementTone;
   apkDownloadUrl?: string;
+  exeDownloadUrl?: string;
   referralBonusBdt?: number;
   updatedAt?: Timestamp;
 }
@@ -597,6 +598,7 @@ export const SCHEMA_LIMITS = {
   deviceChangeReason: { min: 5, max: 400 },
   announcementText: { max: 240 },
   apkDownloadUrl: { max: 400 },
+  exeDownloadUrl: { max: 400 },
   referralBonusBdt: { min: 0, max: 5000 },
   courierName: { max: 80 },
   trackingNumber: { max: 80 },
@@ -618,7 +620,7 @@ export const SCHEMA_LIMITS = {
   quizOptionText: { min: 1, max: 140 },
   progressLessonsMax: 200,
   reviewRating: { min: 1, max: 5 },
-  reviewComment: { min: 3, max: 500 },
+  reviewComment: { min: 0, max: 500 },
   reviewAdminReply: { max: 300 },
   bundleTitle: { min: 3, max: 160 },
   bundleSubtitle: { min: 3, max: 320 },
@@ -782,6 +784,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   announcementText: '',
   announcementTone: 'info',
   apkDownloadUrl: '',
+  exeDownloadUrl: '',
   referralBonusBdt: 50,
 };
 

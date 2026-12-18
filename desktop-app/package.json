@@ -1,0 +1,57 @@
+{
+  "name": "al-amin-hardware-academy-desktop",
+  "version": "1.0.0",
+  "description": "Official Windows PC Desktop Application for Al Amin Hardware Academy",
+  "main": "main.js",
+  "author": "MD Al Amin Sarkar",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.alaminhardwareacademy.desktop",
+    "productName": "Al Amin Hardware Academy",
+    "copyright": "Copyright © Al Amin Hardware Academy",
+    "directories": {
+      "output": "dist-win",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "academy-config.json",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Al-Amin-Hardware-Academy-${target}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Al Amin Hardware Academy"
+    },
+    "portable": {
+      "artifactName": "Al-Amin-Hardware-Academy-Portable.exe"
+    }
+  }
+}

@@ -448,6 +448,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     announcementText: settings.announcementText ?? '',
     announcementTone: settings.announcementTone ?? 'info',
     apkDownloadUrl: settings.apkDownloadUrl ?? '',
+    exeDownloadUrl: settings.exeDownloadUrl ?? '',
     referralBonusBdt: settings.referralBonusBdt ?? 50,
   });
   const [priceBdtInput, setPriceBdtInput] = useState(String(settings.priceBdt));
@@ -529,6 +530,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       announcementText: settings.announcementText ?? '',
       announcementTone: settings.announcementTone ?? 'info',
       apkDownloadUrl: settings.apkDownloadUrl ?? '',
+      exeDownloadUrl: settings.exeDownloadUrl ?? '',
       referralBonusBdt: settings.referralBonusBdt ?? 50,
     });
     setPriceBdtInput(String(settings.priceBdt));

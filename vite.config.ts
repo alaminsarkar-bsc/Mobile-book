@@ -15,7 +15,7 @@ const pwaManifest = {
   background_color: '#F8FAFC',
   display: 'standalone' as const,
   display_override: ['standalone', 'minimal-ui'] as ('standalone' | 'minimal-ui')[],
-  orientation: 'portrait' as const,
+  orientation: 'any' as const,
   scope: './',
   start_url: './',
   categories: ['education', 'shopping', 'utilities'],

@@ -455,7 +455,39 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                         pwabuilder.com
                       </a>{' '}
                       -এ দিয়ে signed <strong>.apk</strong> তৈরি করে সেই ডাউনলোড
-                      লিংক এখানে বসালে উপরের বাটন থেকে সরাসরি .apk ডাউনলোড হবে।
+                      লিংক এখানে বসালে মোবাইল বাটন থেকে সরাসরি .apk ডাউনলোড হবে।
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Direct Windows PC (.EXE) URL
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={SCHEMA_LIMITS.exeDownloadUrl.max}
+                    value={formSettings.exeDownloadUrl ?? ''}
+                    onChange={(e) =>
+                      onChangeFormSettings({
+                        ...formSettings,
+                        exeDownloadUrl: e.target.value,
+                      })
+                    }
+                    placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup.exe"
+                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
+                  />
+                  <div className="mt-2 bg-blue-50/70 border border-blue-200 rounded-md p-2.5 text-[11px] text-slate-700 space-y-1">
+                    <p className="font-semibold text-[#0B1F4D]">
+                      Admin PC .EXE Builder Tip (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
+                    </p>
+                    <p>
+                      প্রজেক্টের <strong>desktop-app</strong> ফোল্ডারে আসল Windows
+                      Electron অ্যাপ রেডি আছে। আপনার Windows পিসিতে{' '}
+                      <strong>build-exe.bat</strong> চালালে বা GitHub Actions-এ{' '}
+                      <strong>Build Windows PC (.EXE) App</strong> রান করলে{' '}
+                      <strong>Al-Amin-Hardware-Academy-Setup.exe</strong> তৈরি
+                      হবে—সেটি হোস্ট করে লিংক এখানে দিন।
                     </p>
                   </div>
                 </div>

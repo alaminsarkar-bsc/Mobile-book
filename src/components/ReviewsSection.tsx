@@ -94,7 +94,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
     try {
       const list = await fetchPublishedReviews(targetType, targetId);
       setReviews(list);
-      if (user && user.emailVerified) {
+      if (user) {
         const mine = list.find((r) => r.reviewerUid === user.uid);
         if (mine) {
           setRating(mine.rating);
@@ -114,10 +114,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
   }, [targetType, targetId, user?.uid]);
 
   const myReview = useMemo(
-    () =>
-      user && user.emailVerified
-        ? reviews.find((r) => r.reviewerUid === user.uid) ?? null
-        : null,
+    () => (user ? reviews.find((r) => r.reviewerUid === user.uid) ?? null : null),
     [reviews, user]
   );
 
@@ -130,12 +127,23 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
     };
   }, [reviews]);
 
+  const resolveReviewerName = (currentUser: User): string => {
+    const cleanDisplay = currentUser.displayName?.trim();
+    if (cleanDisplay && cleanDisplay.length >= 2) return cleanDisplay;
+    const emailPrefix = currentUser.email?.split('@')[0]?.trim();
+    if (emailPrefix && emailPrefix.length >= 2) return emailPrefix;
+    if (currentUser.phoneNumber) {
+      return `Member •${currentUser.phoneNumber.slice(-4)}`;
+    }
+    return 'Student';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setStatusMsg('');
 
-    if (!user || !user.emailVerified) {
+    if (!user) {
       await onSignIn();
       return;
     }
@@ -147,15 +155,15 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
         targetId,
         targetTitle,
         reviewerUid: user.uid,
-        reviewerName: user.displayName || user.email?.split('@')[0] || 'Student',
+        reviewerName: resolveReviewerName(user),
         rating,
         comment,
       });
       await loadReviews();
       setStatusMsg(
         myReview
-          ? 'Your review has been updated.'
-          : 'Thank you! Your verified review is now published.'
+          ? 'আপনার রেটিং ও রিভিউ আপডেট হয়েছে।'
+          : 'ধন্যবাদ! আপনার রেটিং ও রিভিউ প্রকাশিত হয়েছে।'
       );
     } catch (err) {
       setErrorMsg(
@@ -167,17 +175,18 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
   };
 
   const handleDeleteMine = async () => {
-    if (!user || !user.emailVerified) return;
+    if (!user) return;
     setDeleting(true);
     setErrorMsg('');
     setStatusMsg('');
     try {
-      const reviewId = myReview?.id || buildReviewDocId(user.uid, targetType, targetId);
+      const reviewId =
+        myReview?.id || buildReviewDocId(user.uid, targetType, targetId);
       await deleteReviewById(reviewId);
       setComment('');
       setRating(5);
       await loadReviews();
-      setStatusMsg('Your review was removed.');
+      setStatusMsg('আপনার রিভিউটি মুছে ফেলা হয়েছে।');
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Could not delete review.'
@@ -196,7 +205,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
         <div>
           <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-blue-700 font-semibold">
-            Verified Student Ratings &amp; Reviews
+            Student &amp; Customer Ratings &amp; Reviews
           </p>
           <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
             {targetTitle}
@@ -220,7 +229,9 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-800">
-            {myReview ? 'Edit Your Rating & Review' : 'Share Your Experience (1–5 Stars)'}
+            {myReview
+              ? 'আপনার রেটিং ও রিভিউ পরিবর্তন করুন'
+              : 'আপনার অভিজ্ঞতা জানান (১–৫ স্টার রেটিং ও রিভিউ)'}
           </span>
           <div className="flex items-center gap-1" role="radiogroup" aria-label="Star rating">
             {[1, 2, 3, 4, 5].map((starVal) => (
@@ -248,13 +259,13 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
           onChange={(e) => setComment(e.target.value)}
           rows={2}
           maxLength={SCHEMA_LIMITS.reviewComment.max}
-          placeholder="বই, কোর্স বা সার্ভিসটি আপনার কেমন লেগেছে সংক্ষেপে লিখুন..."
+          placeholder="মতামত লিখুন (ঐচ্ছিক — শুধু স্টার রেটিং দিয়েও সাবমিট করতে পারবেন)..."
           className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-mono text-slate-500">
-            {comment.length}/{SCHEMA_LIMITS.reviewComment.max} chars
+            {comment.length}/{SCHEMA_LIMITS.reviewComment.max} chars · স্টার রেটিং সিলেক্ট করা হয়েছে ({rating}★)
           </span>
           <div className="flex items-center gap-2">
             {myReview && (
@@ -269,7 +280,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
               </button>
             )}
 
-            {!user || !user.emailVerified ? (
+            {!user ? (
               <button
                 type="button"
                 onClick={() => void onSignIn()}
@@ -281,7 +292,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
             ) : (
               <button
                 type="submit"
-                disabled={submitting || comment.trim().length < SCHEMA_LIMITS.reviewComment.min}
+                disabled={submitting}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
               >
                 {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
@@ -303,7 +314,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
         </div>
       ) : reviews.length === 0 ? (
         <p className="text-xs text-slate-500 text-center py-4">
-          এখনো কোনো রিভিউ নেই — প্রথম রিভিউটি আপনিই দিন!
+          এখনো কোনো রিভিউ নেই — প্রথম রেটিং ও রিভিউটি আপনিই দিন!
         </p>
       ) : (
         <div className="divide-y divide-slate-100 space-y-3">
@@ -315,7 +326,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
                     {rev.reviewerName}
                   </span>
                   <span className="text-[11px] font-mono text-emerald-700">
-                    · Verified Student
+                    · Verified Member
                   </span>
                 </div>
                 <div className="flex items-center gap-0.5" aria-label={`${rev.rating} out of 5 stars`}>
@@ -331,9 +342,11 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
                   ))}
                 </div>
               </div>
-              <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                {rev.comment}
-              </p>
+              {rev.comment && (
+                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                  {rev.comment}
+                </p>
+              )}
               {rev.adminReply && (
                 <div className="mt-2 bg-blue-50/70 border border-blue-100 rounded-md px-3 py-2 text-xs text-blue-950 flex items-start gap-2">
                   <MessageSquareReply className="w-3.5 h-3.5 text-blue-700 mt-0.5 shrink-0" />

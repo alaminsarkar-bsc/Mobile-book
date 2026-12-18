@@ -24,6 +24,7 @@
         "announcementText": { "type": "string", "minLength": 0, "maxLength": 240 },
         "announcementTone": { "type": "string", "enum": ["info", "emerald", "amber"] },
         "apkDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "exeDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
         "referralBonusBdt": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -740,7 +741,7 @@
         "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reviewerName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "rating": { "type": "number" },
-        "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "comment": { "type": "string", "minLength": 0, "maxLength": 500 },
         "adminReply": { "type": "string", "minLength": 0, "maxLength": 300 },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },

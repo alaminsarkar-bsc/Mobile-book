@@ -15,6 +15,8 @@ declare global {
   }
 }
 
+const PROMPT_SYNC_EVENT = 'pwa-prompt-ready';
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(() =>
@@ -24,14 +26,17 @@ export function usePWAInstall() {
     );
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [isEmbeddedFrame, setIsEmbeddedFrame] = useState(false);
 
   useEffect(() => {
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
+    const standaloneMedia = window.matchMedia('(display-mode: standalone)');
+    const checkStandalone = () =>
+      standaloneMedia.matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone ===
         true;
-    setIsInstalled(standalone);
+
+    setIsInstalled(checkStandalone());
 
     try {
       setIsEmbeddedFrame(window.self !== window.top);
@@ -39,14 +44,22 @@ export function usePWAInstall() {
       setIsEmbeddedFrame(true);
     }
 
+    const ua = navigator.userAgent || '';
     const ios =
-      /iPad|iPhone|iPod/.test(navigator.userAgent) &&
+      (/iPad|iPhone|iPod/.test(ua) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) &&
       !(window as unknown as { MSStream?: unknown }).MSStream;
+    const android = /Android/i.test(ua);
     setIsIOS(ios);
+    setIsAndroid(android);
 
     if (window.__deferredPWAInstallPrompt) {
       setDeferredPrompt(window.__deferredPWAInstallPrompt);
     }
+
+    const syncFromWindow = () => {
+      setDeferredPrompt(window.__deferredPWAInstallPrompt ?? null);
+    };
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -59,10 +72,17 @@ export function usePWAInstall() {
       setIsInstalled(true);
       window.__deferredPWAInstallPrompt = null;
       setDeferredPrompt(null);
+      window.dispatchEvent(new Event(PROMPT_SYNC_EVENT));
+    };
+
+    const handleDisplayModeChange = () => {
+      setIsInstalled(checkStandalone());
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener(PROMPT_SYNC_EVENT, syncFromWindow);
+    standaloneMedia.addEventListener?.('change', handleDisplayModeChange);
 
     return () => {
       window.removeEventListener(
@@ -70,6 +90,8 @@ export function usePWAInstall() {
         handleBeforeInstallPrompt
       );
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener(PROMPT_SYNC_EVENT, syncFromWindow);
+      standaloneMedia.removeEventListener?.('change', handleDisplayModeChange);
     };
   }, []);
 
@@ -78,19 +100,28 @@ export function usePWAInstall() {
   > => {
     const activePrompt = deferredPrompt || window.__deferredPWAInstallPrompt;
     if (!activePrompt) return 'unavailable';
-    await activePrompt.prompt();
-    const { outcome } = await activePrompt.userChoice;
-    if (outcome === 'accepted') {
-      window.__deferredPWAInstallPrompt = null;
-      setDeferredPrompt(null);
+    try {
+      await activePrompt.prompt();
+      const { outcome } = await activePrompt.userChoice;
+      if (outcome === 'accepted') {
+        window.__deferredPWAInstallPrompt = null;
+        setDeferredPrompt(null);
+        window.dispatchEvent(new Event(PROMPT_SYNC_EVENT));
+      }
+      return outcome;
+    } catch {
+      return 'unavailable';
     }
-    return outcome;
   };
+
+  const isDesktop = !isIOS && !isAndroid;
 
   return {
     canNativeInstall: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
+    isDesktop,
     isEmbeddedFrame,
     promptInstall,
   };

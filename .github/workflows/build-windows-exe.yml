@@ -1,0 +1,52 @@
+name: Build Windows PC (.EXE) App
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Live Academy HTTPS URL (optional override)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Optionally override Academy App URL
+        if: ${{ github.event.inputs.app_url != '' }}
+        shell: pwsh
+        run: |
+          $cfg = Get-Content academy-config.json | ConvertFrom-Json
+          $cfg.appUrl = "${{ github.event.inputs.app_url }}"
+          $cfg | ConvertTo-Json | Set-Content academy-config.json -Encoding UTF8
+
+      - name: Install Desktop App dependencies
+        run: npm install
+
+      - name: Build Windows Setup & Portable .EXE
+        run: npm run build:win
+
+      - name: Upload Windows .EXE Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Al-Amin-Hardware-Academy-Windows-EXE
+          path: |
+            desktop-app/dist-win/*.exe
+          if-no-files-found: error

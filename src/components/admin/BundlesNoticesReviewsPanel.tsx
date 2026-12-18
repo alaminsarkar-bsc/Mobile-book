@@ -984,7 +984,13 @@ export const ReviewsModerationView: React.FC<{
                       </span>
                     </div>
                     <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pt-1">
-                      {r.comment}
+                      {r.comment ? (
+                        r.comment
+                      ) : (
+                        <span className="italic text-slate-400">
+                          Star rating only (no written comment)
+                        </span>
+                      )}
                     </p>
                   </div>
 

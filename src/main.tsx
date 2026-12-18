@@ -8,6 +8,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
     window.__deferredPWAInstallPrompt = e as BeforeInstallPromptEvent;
+    window.dispatchEvent(new Event('pwa-prompt-ready'));
   });
 
   if ('serviceWorker' in navigator) {

@@ -740,6 +740,25 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
+                Direct Windows PC (.EXE) Download URL (Optional)
+              </label>
+              <input
+                type="url"
+                maxLength={SCHEMA_LIMITS.exeDownloadUrl.max}
+                value={formSettings.exeDownloadUrl ?? ''}
+                onChange={(e) =>
+                  onChangeFormSettings({
+                    ...formSettings,
+                    exeDownloadUrl: e.target.value,
+                  })
+                }
+                placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup.exe"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Friend Referral Bonus per Order (৳ BDT)
               </label>
               <input
