@@ -779,12 +779,14 @@ function AppShell() {
                   <button
                     type="button"
                     onClick={() => {
-                      void refreshCurrentUser().then((u) => {
-                        if (u) {
-                          setUser(u);
-                          setAuthRevision((r) => r + 1);
-                        }
-                      });
+                      void refreshCurrentUser()
+                        .then((u) => {
+                          if (u) {
+                            setUser(u);
+                            setAuthRevision((r) => r + 1);
+                          }
+                        })
+                        .catch((e) => setAuthError(getFriendlyAuthError(e)));
                     }}
                     className="px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer"
                   >

@@ -178,7 +178,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
       return;
     }
     syncedPhotoForUidRef.current = user.uid;
-    void syncSupportThreadPhoto(user.uid, user.photoURL);
+    void syncSupportThreadPhoto(user.uid, user.photoURL).catch(() => undefined);
   }, [isVerifiedStudent, user, isAdmin, thread]);
 
   useEffect(() => {
@@ -188,7 +188,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
     void markSupportThreadRead({
       threadUid: user.uid,
       readerRole: 'student',
-    });
+    }).catch(() => undefined);
   }, [isVerifiedStudent, user, isAdmin, isOpen, thread?.unreadByUser]);
 
   useEffect(() => {

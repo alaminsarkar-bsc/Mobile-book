@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
@@ -149,10 +149,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
     [items]
   );
 
+  const prevOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    const currentBalance = wallet?.balanceBdt ?? 0;
-    setPaymentMethod(currentBalance >= totalAmountBdt ? 'wallet' : 'bkash');
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (open && !wasOpen) {
+      const currentBalance = wallet?.balanceBdt ?? 0;
+      setPaymentMethod(currentBalance >= totalAmountBdt ? 'wallet' : 'bkash');
+    }
   }, [open, wallet?.balanceBdt, totalAmountBdt]);
 
   useEffect(() => {

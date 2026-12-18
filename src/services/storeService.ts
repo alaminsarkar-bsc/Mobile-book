@@ -456,7 +456,9 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
     accessTokenCode: String(data.accessTokenCode ?? ''),
     deliveredLicense: String(data.deliveredLicense ?? ''),
     softwareVersion: String(data.softwareVersion ?? ''),
-    deliveredDownloadUrl: String(data.deliveredDownloadUrl ?? ''),
+    deliveredDownloadUrl: sanitizeHttpsUrl(
+      String(data.deliveredDownloadUrl ?? '')
+    ),
     downloadNote: String(data.downloadNote ?? ''),
     courierName: String(data.courierName ?? ''),
     trackingNumber: String(data.trackingNumber ?? ''),
@@ -566,6 +568,17 @@ function mapRemoteServiceDoc(
     createdAt: data.createdAt as RemoteServiceRecord['createdAt'],
     updatedAt: data.updatedAt as RemoteServiceRecord['updatedAt'],
   };
+}
+
+export function sanitizeHttpsUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
 }
 
 export function sanitizeServiceImageUrl(raw: string): string {
@@ -2940,8 +2953,9 @@ function mapProductServerLinkDoc(
   id: string,
   data: Record<string, unknown>
 ): import('../types/bookStore').ProductServerLinkRecord {
-  const rawUrl = String(data.serverDownloadUrl ?? '').trim();
-  const serverDownloadUrl = rawUrl.startsWith('https://') ? rawUrl : '';
+  const serverDownloadUrl = sanitizeHttpsUrl(
+    String(data.serverDownloadUrl ?? '')
+  );
   return {
     productId: String(data.productId ?? id),
     softwareVersion: String(data.softwareVersion ?? '').trim(),
@@ -5002,7 +5016,7 @@ function mapTechResourceDoc(
     brandOrCpu: String(data.brandOrCpu ?? ''),
     versionLabel: String(data.versionLabel ?? ''),
     description: String(data.description ?? ''),
-    downloadUrl: String(data.downloadUrl ?? ''),
+    downloadUrl: sanitizeHttpsUrl(String(data.downloadUrl ?? '')),
     accessLevel,
     isPublished: Boolean(data.isPublished ?? true),
     createdAt: data.createdAt as TechResourceRecord['createdAt'],

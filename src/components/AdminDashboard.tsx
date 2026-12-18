@@ -3011,7 +3011,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               seeding={seeding}
               onSeedStarter={() => void handleSeedStarterTechResources()}
               onRefresh={() =>
-                void fetchAllTechResourcesAdmin().then(setTechResources)
+                void fetchAllTechResourcesAdmin()
+                  .then(setTechResources)
+                  .catch((err) =>
+                    setActionError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Failed to refresh drivers and tools.'
+                    )
+                  )
               }
               onError={setActionError}
             />

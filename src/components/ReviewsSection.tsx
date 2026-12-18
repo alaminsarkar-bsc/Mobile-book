@@ -102,7 +102,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
         }
       }
     } catch {
-      // Non-fatal fallback
+      setErrorMsg('রিভিউ লোড করতে সমস্যা হয়েছে।');
     } finally {
       setLoading(false);
     }

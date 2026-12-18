@@ -924,16 +924,22 @@ service cloud.firestore {
         (!('referredByUid' in incoming()) || incoming().referredByUid == '' || (isValidId(incoming().referredByUid) && incoming().referredByUid != request.auth.uid)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          // Manual payment flow (optional coupon redemption increments coupon usedCount)
+          // Manual payment flow (strict catalog price & optional coupon verification for catalog items; no coupons on wallet deposits)
           (
             incoming().paymentMethod != 'wallet' &&
             incoming().status == 'pending' &&
             incoming().accessTokenCode == '' &&
             incoming().adminNote == '' &&
             (
-              !('couponCode' in incoming()) ||
-              incoming().couponCode == '' ||
-              matchesCatalogPriceWithOptionalCoupon(incoming())
+              (
+                incoming().orderCategory == 'wallet' &&
+                (!('couponCode' in incoming()) || incoming().couponCode == '') &&
+                (!('discountBdt' in incoming()) || incoming().discountBdt == 0)
+              ) ||
+              (
+                incoming().orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] &&
+                matchesCatalogPriceWithOptionalCoupon(incoming())
+              )
             )
           ) ||
           // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price + optional coupon)
