@@ -35,6 +35,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
 }) => {
   const [services, setServices] = useState<RemoteServiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [platformFilter, setPlatformFilter] = useState<'all' | RemotePlatform>(
     'all'
   );
@@ -42,9 +43,19 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   useEffect(() => {
     let mounted = true;
     setLoading(true);
+    setLoadError('');
     void fetchAvailableRemoteServices()
       .then((list) => {
         if (mounted) setServices(list);
+      })
+      .catch((err) => {
+        if (mounted) {
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : 'Could not load remote services right now.'
+          );
+        }
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -158,6 +169,10 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
         <div className="py-12 flex flex-col items-center justify-center text-slate-500 gap-3">
           <Loader2 className="w-6 h-6 animate-spin text-[#0B1F4D]" />
           <span className="text-xs font-mono">Loading remote services...</span>
+        </div>
+      ) : loadError ? (
+        <div className="bg-rose-50 border border-rose-200 rounded-lg p-6 text-center text-sm text-rose-800 max-w-2xl mx-auto">
+          {loadError}
         </div>
       ) : visibleServices.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-lg p-8 sm:p-10 text-center max-w-2xl mx-auto">

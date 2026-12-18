@@ -5,6 +5,8 @@ import {
   Check,
   Clock,
   Copy,
+  Download,
+  ExternalLink,
   KeyRound,
   LogIn,
   MessageCircle,
@@ -187,6 +189,12 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
               order.orderCategory === 'product' &&
               Boolean(order.deliveredLicense?.trim()) &&
               (order.status === 'approved' || order.status === 'completed');
+            const hasDeliveredDownload =
+              order.orderCategory === 'product' &&
+              Boolean(order.deliveredDownloadUrl?.trim()) &&
+              (order.status === 'approved' ||
+                order.status === 'in_progress' ||
+                order.status === 'completed');
             const isApprovedProduct =
               order.orderCategory === 'product' && order.status === 'approved';
             const isApprovedWalletDeposit =
@@ -235,6 +243,11 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                       {order.quantity && order.quantity > 1 && (
                         <span className="ml-2 font-mono text-xs font-bold text-blue-700 tabular-nums">
                           × {order.quantity} pcs
+                        </span>
+                      )}
+                      {order.softwareVersion && (
+                        <span className="ml-2 inline-block px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded font-mono text-[11px] font-semibold align-middle">
+                          {order.softwareVersion}
                         </span>
                       )}
                     </h3>
@@ -509,6 +522,61 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                         </>
                       )}
                     </button>
+                  </div>
+                )}
+
+                {hasDeliveredDownload && order.deliveredDownloadUrl && (
+                  <div className="mb-3 bg-indigo-50 border border-indigo-200 rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase text-indigo-900 font-bold">
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Specific Version · Own Server Software Download</span>
+                        </span>
+                        {order.softwareVersion && (
+                          <span className="px-2 py-0.5 bg-white border border-indigo-300 text-indigo-900 rounded font-mono text-[11px] font-bold">
+                            {order.softwareVersion}
+                          </span>
+                        )}
+                      </div>
+                      {order.downloadNote && (
+                        <p className="text-xs text-indigo-950 font-medium break-words">
+                          {order.downloadNote}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-indigo-900">
+                        আমাদের নিজস্ব সার্ভার থেকে নির্দিষ্ট ভার্সনের সেটআপ ফাইলটি ডাউনলোড করে ব্যবহার করুন।
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <a
+                        href={order.deliveredDownloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold bg-[#0B1F4D] hover:bg-[#132F73] text-white rounded-md transition-colors"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Download Software</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyToken(order.deliveredDownloadUrl!)}
+                        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-indigo-300 text-indigo-900 hover:bg-indigo-100 rounded-md cursor-pointer"
+                      >
+                        {copiedId === order.deliveredDownloadUrl ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copy Link</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 )}
 

@@ -455,6 +455,9 @@ function mapOrderDoc(id: string, data: Record<string, unknown>): OrderRecord {
     status: (data.status ?? 'pending') as OrderStatus,
     accessTokenCode: String(data.accessTokenCode ?? ''),
     deliveredLicense: String(data.deliveredLicense ?? ''),
+    softwareVersion: String(data.softwareVersion ?? ''),
+    deliveredDownloadUrl: String(data.deliveredDownloadUrl ?? ''),
+    downloadNote: String(data.downloadNote ?? ''),
     courierName: String(data.courierName ?? ''),
     trackingNumber: String(data.trackingNumber ?? ''),
     couponCode: String(data.couponCode ?? ''),
@@ -989,6 +992,7 @@ export interface PayWithWalletInput {
   itemId: string;
   itemTitle: string;
   quantity?: number;
+  softwareVersion?: string;
   deviceInfo?: string;
   amountBdt: number;
   couponCode?: string;
@@ -1013,6 +1017,9 @@ export async function payOrderWithWallet(
     .slice(0, SCHEMA_LIMITS.deviceInfo.max);
   const isRemote = input.orderCategory === 'remote';
   const isProduct = input.orderCategory === 'product';
+  const cleanSoftwareVersion = (input.softwareVersion ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
   const safeQty = isProduct
     ? Math.max(
         SCHEMA_LIMITS.orderQuantity.min,
@@ -1126,6 +1133,7 @@ export async function payOrderWithWallet(
       itemId,
       itemTitle,
       ...(isProduct ? { quantity: safeQty } : {}),
+      ...(cleanSoftwareVersion ? { softwareVersion: cleanSoftwareVersion } : {}),
       deviceInfo,
       paymentMethod: 'wallet',
       senderNumber: 'Wallet Balance',
@@ -1234,6 +1242,7 @@ export interface CreateOrderInput {
   itemId: string;
   itemTitle: string;
   quantity?: number;
+  softwareVersion?: string;
   deviceInfo?: string;
   paymentMethod: PaymentMethod;
   paymentMode?: MfsChannelMode;
@@ -1269,6 +1278,9 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
     .toUpperCase()
     .slice(0, SCHEMA_LIMITS.transactionId.max);
   const isProduct = input.orderCategory === 'product';
+  const cleanSoftwareVersion = (input.softwareVersion ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
   const safeQty = isProduct
     ? Math.max(
         SCHEMA_LIMITS.orderQuantity.min,
@@ -1345,6 +1357,7 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
       itemId,
       itemTitle,
       ...(isProduct ? { quantity: safeQty } : {}),
+      ...(cleanSoftwareVersion ? { softwareVersion: cleanSoftwareVersion } : {}),
       deviceInfo,
       paymentMethod: input.paymentMethod,
       ...(input.paymentMethod !== 'wallet' && input.paymentMode
@@ -2718,6 +2731,7 @@ function mapStoreProductDoc(
     priceBdt: Number(data.priceBdt ?? 500),
     regularPriceBdt: Number(data.regularPriceBdt ?? 0),
     stockStatus,
+    softwareVersion: String(data.softwareVersion ?? '').trim(),
     imageUrl: sanitizeServiceImageUrl(String(data.imageUrl ?? '')),
     isPublished: Boolean(data.isPublished ?? true),
     autoDeliverEnabled: Boolean(
@@ -2782,6 +2796,7 @@ export async function saveStoreProduct(params: {
   priceBdt: number;
   regularPriceBdt: number;
   stockStatus: ProductStockStatus;
+  softwareVersion?: string;
   imageUrl?: string;
   isPublished: boolean;
   autoDeliverEnabled?: boolean;
@@ -2797,6 +2812,9 @@ export async function saveStoreProduct(params: {
     .trim()
     .slice(0, SCHEMA_LIMITS.productSubtitle.max);
   const brand = params.brand.trim().slice(0, SCHEMA_LIMITS.productBrand.max);
+  const softwareVersion = (params.softwareVersion ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
   const rawImg = (params.imageUrl ?? '').trim();
   const imageUrl = sanitizeServiceImageUrl(rawImg);
   if (rawImg && !imageUrl) {
@@ -2845,6 +2863,7 @@ export async function saveStoreProduct(params: {
         priceBdt,
         regularPriceBdt,
         stockStatus: params.stockStatus,
+        softwareVersion,
         imageUrl,
         isPublished: Boolean(params.isPublished),
         autoDeliverEnabled,
@@ -2860,6 +2879,7 @@ export async function saveStoreProduct(params: {
         priceBdt,
         regularPriceBdt,
         stockStatus: params.stockStatus,
+        softwareVersion,
         imageUrl,
         isPublished: Boolean(params.isPublished),
         autoDeliverEnabled,
@@ -2877,6 +2897,7 @@ export async function deleteStoreProduct(productId: string): Promise<void> {
   const path = `storeProducts/${productId}`;
   try {
     await deleteDoc(doc(db, 'storeProducts', productId));
+    await deleteDoc(doc(db, 'productServerLinks', productId)).catch(() => undefined);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -2895,6 +2916,7 @@ export async function seedStarterStoreProductsAdmin(): Promise<void> {
         priceBdt: item.priceBdt,
         regularPriceBdt: item.regularPriceBdt,
         stockStatus: item.stockStatus,
+        softwareVersion: '',
         imageUrl: '',
         isPublished: true,
         autoDeliverEnabled: item.deliveryType === 'instant_license',
@@ -2909,6 +2931,104 @@ export async function seedStarterStoreProductsAdmin(): Promise<void> {
       OperationType.WRITE,
       'storeProducts (starter catalog)'
     );
+  }
+}
+
+// ======================= ADMIN PRIVATE OWN-SERVER SOFTWARE LINKS =======================
+
+function mapProductServerLinkDoc(
+  id: string,
+  data: Record<string, unknown>
+): import('../types/bookStore').ProductServerLinkRecord {
+  const rawUrl = String(data.serverDownloadUrl ?? '').trim();
+  const serverDownloadUrl = rawUrl.startsWith('https://') ? rawUrl : '';
+  return {
+    productId: String(data.productId ?? id),
+    softwareVersion: String(data.softwareVersion ?? '').trim(),
+    serverDownloadUrl,
+    downloadNote: String(data.downloadNote ?? '').trim(),
+    updatedAt: data.updatedAt as import('../types/bookStore').ProductServerLinkRecord['updatedAt'],
+  };
+}
+
+export function subscribeToAdminProductServerLinks(
+  onData: (
+    linksMap: Record<string, import('../types/bookStore').ProductServerLinkRecord>
+  ) => void
+): Unsubscribe {
+  const path = 'productServerLinks';
+  const q = query(collection(db, path), limit(120));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const next: Record<
+        string,
+        import('../types/bookStore').ProductServerLinkRecord
+      > = {};
+      snapshot.docs.forEach((d) => {
+        const mapped = mapProductServerLinkDoc(d.id, d.data());
+        next[mapped.productId] = mapped;
+      });
+      onData(next);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function saveProductServerLinkAdmin(params: {
+  productId: string;
+  softwareVersion?: string;
+  serverDownloadUrl?: string;
+  downloadNote?: string;
+}): Promise<void> {
+  if (!SCHEMA_LIMITS.idPattern.test(params.productId)) {
+    throw new Error('Invalid product ID for server download link.');
+  }
+  const softwareVersion = (params.softwareVersion ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
+  const serverDownloadUrl = (params.serverDownloadUrl ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deliveredDownloadUrl.max);
+  const downloadNote = (params.downloadNote ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.downloadNote.max);
+
+  if (serverDownloadUrl && !serverDownloadUrl.startsWith('https://')) {
+    throw new Error(
+      'Own-server software download URL must start with https:// (secure server link).'
+    );
+  }
+
+  const path = `productServerLinks/${params.productId}`;
+  try {
+    if (!serverDownloadUrl && !downloadNote && !softwareVersion) {
+      await deleteDoc(doc(db, 'productServerLinks', params.productId));
+      return;
+    }
+    await setDoc(doc(db, 'productServerLinks', params.productId), {
+      productId: params.productId,
+      softwareVersion,
+      serverDownloadUrl,
+      downloadNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteProductServerLinkAdmin(
+  productId: string
+): Promise<void> {
+  if (!SCHEMA_LIMITS.idPattern.test(productId)) return;
+  const path = `productServerLinks/${productId}`;
+  try {
+    await deleteDoc(doc(db, 'productServerLinks', productId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -3055,6 +3175,9 @@ export async function deliverProductOrderWithLicenseAdmin(params: {
   order: OrderRecord;
   deliveredLicense: string;
   vaultLicenseId?: string;
+  softwareVersion?: string;
+  deliveredDownloadUrl?: string;
+  downloadNote?: string;
   nextStatus?: Extract<OrderStatus, 'approved' | 'completed'>;
   adminNote?: string;
 }): Promise<void> {
@@ -3068,10 +3191,29 @@ export async function deliverProductOrderWithLicenseAdmin(params: {
     );
   }
 
+  const cleanVersion = (params.softwareVersion ?? order.softwareVersion ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
+  const cleanDownloadUrl = (
+    params.deliveredDownloadUrl ??
+    order.deliveredDownloadUrl ??
+    ''
+  )
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deliveredDownloadUrl.max);
+  if (cleanDownloadUrl && !cleanDownloadUrl.startsWith('https://')) {
+    throw new Error('Own-server software download URL must start with https://.');
+  }
+  const cleanDownloadNote = (params.downloadNote ?? order.downloadNote ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.downloadNote.max);
+
   const nextStatus = params.nextStatus ?? 'completed';
   const cleanNote = (
     params.adminNote?.trim() ||
-    'Payment verified & digital license key delivered to your Account → My Orders.'
+    (cleanDownloadUrl
+      ? 'Payment verified · Digital license key & own-server specific-version download link delivered to Account → My Orders.'
+      : 'Payment verified & digital license key delivered to your Account → My Orders.')
   ).slice(0, SCHEMA_LIMITS.adminNote.max);
 
   const path = params.vaultLicenseId
@@ -3083,6 +3225,9 @@ export async function deliverProductOrderWithLicenseAdmin(params: {
     const creditedReferral = await applyReferralCreditToBatch(batch, order);
     batch.update(doc(db, 'orders', order.id), {
       deliveredLicense: cleanLicense,
+      ...(cleanVersion ? { softwareVersion: cleanVersion } : {}),
+      ...(cleanDownloadUrl ? { deliveredDownloadUrl: cleanDownloadUrl } : {}),
+      ...(cleanDownloadNote ? { downloadNote: cleanDownloadNote } : {}),
       status: nextStatus,
       ...(creditedReferral ? { referralCredited: true } : {}),
       adminNote: cleanNote,
@@ -3106,6 +3251,66 @@ export async function deliverProductOrderWithLicenseAdmin(params: {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateOrderSoftwareDownloadAdmin(params: {
+  order: OrderRecord;
+  softwareVersion: string;
+  deliveredDownloadUrl: string;
+  downloadNote: string;
+  adminNote?: string;
+}): Promise<void> {
+  const { order } = params;
+  const cleanVersion = params.softwareVersion
+    .trim()
+    .slice(0, SCHEMA_LIMITS.softwareVersion.max);
+  const cleanUrl = params.deliveredDownloadUrl
+    .trim()
+    .slice(0, SCHEMA_LIMITS.deliveredDownloadUrl.max);
+  const cleanNote = params.downloadNote
+    .trim()
+    .slice(0, SCHEMA_LIMITS.downloadNote.max);
+
+  if (cleanUrl && !cleanUrl.startsWith('https://')) {
+    throw new Error(
+      'Own-server software download URL must start with https://.'
+    );
+  }
+
+  const nextStatus: OrderStatus =
+    order.status === 'pending'
+      ? order.deliveredLicense?.trim()
+        ? 'completed'
+        : 'approved'
+      : order.status;
+
+  const fallbackAdminNote = cleanUrl
+    ? `Specific version (${cleanVersion || 'Standard Build'}) own-server download link shared in My Orders.`
+    : order.adminNote || 'Specific software version details updated by Admin.';
+
+  const path = `orders/${order.id}`;
+  try {
+    const batch = writeBatch(db);
+    const creditedReferral =
+      nextStatus === 'completed' || nextStatus === 'approved'
+        ? await applyReferralCreditToBatch(batch, order)
+        : false;
+    batch.update(doc(db, 'orders', order.id), {
+      softwareVersion: cleanVersion,
+      deliveredDownloadUrl: cleanUrl,
+      downloadNote: cleanNote,
+      status: nextStatus,
+      ...(creditedReferral ? { referralCredited: true } : {}),
+      adminNote: (params.adminNote?.trim() || fallbackAdminNote).slice(
+        0,
+        SCHEMA_LIMITS.adminNote.max
+      ),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -3203,6 +3408,7 @@ export async function clearAdminDatabaseSections(options: {
   }
   if (options.storeProducts) {
     storeProductsDeleted = await clearTopCollectionChunks('storeProducts');
+    await clearTopCollectionChunks('productServerLinks');
   }
   if (options.productLicenses) {
     productLicensesDeleted = await clearTopCollectionChunks('productLicenses');

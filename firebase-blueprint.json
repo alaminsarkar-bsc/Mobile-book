@@ -196,6 +196,9 @@
         "status": { "type": "string", "enum": ["pending", "approved", "in_progress", "completed", "rejected", "service_failed"] },
         "accessTokenCode": { "type": "string", "minLength": 0, "maxLength": 40 },
         "deliveredLicense": { "type": "string", "minLength": 0, "maxLength": 600 },
+        "softwareVersion": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "deliveredDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "downloadNote": { "type": "string", "minLength": 0, "maxLength": 240 },
         "courierName": { "type": "string", "minLength": 0, "maxLength": 80 },
         "trackingNumber": { "type": "string", "minLength": 0, "maxLength": 80 },
         "couponCode": { "type": "string", "minLength": 0, "maxLength": 32 },
@@ -366,6 +369,7 @@
         "priceBdt": { "type": "number" },
         "regularPriceBdt": { "type": "number" },
         "stockStatus": { "type": "string", "enum": ["in_stock", "pre_order", "out_of_stock"] },
+        "softwareVersion": { "type": "string", "minLength": 0, "maxLength": 60 },
         "imageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
         "isPublished": { "type": "boolean" },
         "autoDeliverEnabled": { "type": "boolean" },
@@ -415,6 +419,25 @@
         "assignedBuyerEmail",
         "createdByUid",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductServerLink": {
+      "title": "ProductServerLink",
+      "description": "Admin-only own-server software build download link and version template keyed by productId.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "softwareVersion": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "serverDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "downloadNote": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "productId",
+        "softwareVersion",
+        "serverDownloadUrl",
+        "downloadNote",
         "updatedAt"
       ]
     },
@@ -866,6 +889,10 @@
     "/productLicenses/{licenseId}": {
       "schema": { "$ref": "#/entities/ProductLicense" },
       "description": "Admin-only digital license keys & credentials stock vault."
+    },
+    "/productServerLinks/{productId}": {
+      "schema": { "$ref": "#/entities/ProductServerLink" },
+      "description": "Admin-only private own-server software build URL and version template attached to verified orders on fulfillment."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

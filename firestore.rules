@@ -221,6 +221,7 @@ service cloud.firestore {
         'orderCategory', 'itemId', 'itemTitle', 'quantity', 'deviceInfo',
         'paymentMethod', 'paymentMode', 'senderNumber', 'transactionId', 'amountBdt',
         'status', 'accessTokenCode', 'deliveredLicense',
+        'softwareVersion', 'deliveredDownloadUrl', 'downloadNote',
         'courierName', 'trackingNumber', 'couponCode', 'discountBdt',
         'referredByUid', 'referralCredited',
         'adminNote', 'createdAt', 'updatedAt'
@@ -242,6 +243,13 @@ service cloud.firestore {
       data.status in ['pending', 'approved', 'in_progress', 'completed', 'rejected', 'service_failed'] &&
       data.accessTokenCode is string && data.accessTokenCode.size() <= 40 &&
       (!('deliveredLicense' in data) || (data.deliveredLicense is string && data.deliveredLicense.size() <= 600)) &&
+      (!('softwareVersion' in data) || (data.softwareVersion is string && data.softwareVersion.size() <= 60)) &&
+      (!('deliveredDownloadUrl' in data) || (
+        data.deliveredDownloadUrl is string &&
+        data.deliveredDownloadUrl.size() <= 500 &&
+        (data.deliveredDownloadUrl == '' || data.deliveredDownloadUrl.matches('^https://.*'))
+      )) &&
+      (!('downloadNote' in data) || (data.downloadNote is string && data.downloadNote.size() <= 240)) &&
       (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 80)) &&
       (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80)) &&
       (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 32)) &&
@@ -438,7 +446,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'productCategory', 'title', 'subtitle', 'brand', 'deliveryType',
-        'priceBdt', 'regularPriceBdt', 'stockStatus', 'imageUrl', 'isPublished',
+        'priceBdt', 'regularPriceBdt', 'stockStatus', 'softwareVersion', 'imageUrl', 'isPublished',
         'autoDeliverEnabled', 'createdAt', 'updatedAt'
       ]) &&
       data.productCategory in ['software_license', 'hardware_tool'] &&
@@ -449,6 +457,7 @@ service cloud.firestore {
       data.priceBdt is number && data.priceBdt >= 1 && data.priceBdt <= 100000 &&
       data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 150000 &&
       data.stockStatus in ['in_stock', 'pre_order', 'out_of_stock'] &&
+      (!('softwareVersion' in data) || (data.softwareVersion is string && data.softwareVersion.size() <= 60)) &&
       (!('imageUrl' in data) || (
         data.imageUrl is string &&
         data.imageUrl.size() <= 150000 &&
@@ -488,6 +497,24 @@ service cloud.firestore {
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
       (!('assignedAt' in data) || data.assignedAt == null || data.assignedAt is timestamp);
+    }
+
+    // Validation blueprint: ProductServerLink (Admin-only own-server software link template)
+    function isValidProductServerLink(data, productId) {
+      return data.keys().hasAll([
+        'productId', 'softwareVersion', 'serverDownloadUrl', 'downloadNote', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'productId', 'softwareVersion', 'serverDownloadUrl', 'downloadNote', 'updatedAt'
+      ]) &&
+      isValidId(data.productId) &&
+      data.productId == productId &&
+      data.softwareVersion is string && data.softwareVersion.size() <= 60 &&
+      data.serverDownloadUrl is string &&
+      data.serverDownloadUrl.size() <= 500 &&
+      (data.serverDownloadUrl == '' || data.serverDownloadUrl.matches('^https://.*')) &&
+      data.downloadNote is string && data.downloadNote.size() <= 240 &&
+      data.updatedAt is timestamp;
     }
 
     // Validation blueprint: RefundRequest
@@ -889,6 +916,8 @@ service cloud.firestore {
         isValidOrder(incoming()) &&
         incoming().buyerUid == request.auth.uid &&
         (!('deliveredLicense' in incoming()) || incoming().deliveredLicense == '') &&
+        (!('deliveredDownloadUrl' in incoming()) || incoming().deliveredDownloadUrl == '') &&
+        (!('downloadNote' in incoming()) || incoming().downloadNote == '') &&
         (!('courierName' in incoming()) || incoming().courierName == '') &&
         (!('trackingNumber' in incoming()) || incoming().trackingNumber == '') &&
         (!('referralCredited' in incoming()) || incoming().referralCredited == false) &&
@@ -939,6 +968,7 @@ service cloud.firestore {
         isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'status', 'accessTokenCode', 'deliveredLicense',
+          'softwareVersion', 'deliveredDownloadUrl', 'downloadNote',
           'courierName', 'trackingNumber', 'referralCredited',
           'adminNote', 'updatedAt'
         ]) && (
@@ -1059,7 +1089,9 @@ service cloud.firestore {
     // Course Enrollments (Unlocks Course Lessons via Admin approval, Wallet purchase, or active token)
     match /enrollments/{enrollmentId} {
       allow get: if isValidId(enrollmentId) && isVerifiedUser() && (
-        isAdmin() || existing().buyerUid == request.auth.uid
+        isAdmin() ||
+        (resource == null && enrollmentId.matches('^' + request.auth.uid + '_.*')) ||
+        existing().buyerUid == request.auth.uid
       );
       allow list: if isVerifiedUser() && (
         isAdmin() || existing().buyerUid == request.auth.uid
@@ -1131,7 +1163,7 @@ service cloud.firestore {
     // Service-Failure Refund Applications (1 per failed service order, keyed by orderId)
     match /refundRequests/{requestId} {
       allow get: if isValidId(requestId) && isVerifiedUser() && (
-        existing().buyerUid == request.auth.uid || isAdmin()
+        isAdmin() || resource == null || existing().buyerUid == request.auth.uid
       );
       allow list: if isVerifiedUser() && (
         isAdmin() || existing().buyerUid == request.auth.uid
@@ -1318,6 +1350,17 @@ service cloud.firestore {
       allow delete: if isValidId(licenseId) && isAdmin();
     }
 
+    // Admin-only Private Own-Server Software Download Links & Build Notes
+    match /productServerLinks/{productId} {
+      allow get: if isValidId(productId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(productId) &&
+        isAdmin() &&
+        isValidProductServerLink(incoming(), productId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
     // Verified Student Certificates (Public exact CERT-ID verification, no PII)
     match /certificates/{certificateId} {
       allow get: if isValidCertId(certificateId);
@@ -1355,7 +1398,7 @@ service cloud.firestore {
     // Discount Coupon Codes (Admin CRUD; verified buyers can validate active code by exact get & atomically increment usedCount on order create)
     match /coupons/{couponId} {
       allow get: if isValidCouponId(couponId) && (
-        isAdmin() || (isVerifiedUser() && existing().isActive == true)
+        isAdmin() || (isVerifiedUser() && (resource == null || existing().isActive == true))
       );
       allow list: if isAdmin();
       allow create: if isValidCouponId(couponId) &&
@@ -1420,7 +1463,9 @@ service cloud.firestore {
     // Per-Student Course Lesson Progress & Quiz Score (Keyed by uid_courseId)
     match /courseProgress/{progressId} {
       allow get: if isValidId(progressId) && isVerifiedUser() && (
-        isAdmin() || existing().buyerUid == request.auth.uid
+        isAdmin() ||
+        (resource == null && progressId.matches('^' + request.auth.uid + '_.*')) ||
+        existing().buyerUid == request.auth.uid
       );
       allow list: if isVerifiedUser() && (
         isAdmin() || existing().buyerUid == request.auth.uid

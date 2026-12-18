@@ -60,6 +60,7 @@ import {
   resolveRefundRequestAdmin,
   saveCourse,
   saveCourseLesson,
+  saveProductServerLinkAdmin,
   saveRemoteService,
   saveSiteContent,
   saveStoreProduct,
@@ -74,6 +75,7 @@ import {
   subscribeToAdminDeviceChangeRequests,
   subscribeToAdminOrders,
   subscribeToAdminProductLicenses,
+  subscribeToAdminProductServerLinks,
   subscribeToAdminRefundRequests,
   subscribeToAdminSupportThreads,
   subscribeToAdminTokens,
@@ -107,6 +109,7 @@ import {
   type ProductCategory,
   type ProductDeliveryType,
   type ProductLicenseRecord,
+  type ProductServerLinkRecord,
   type ProductStockStatus,
   type RefundRequestRecord,
   type RemotePlatform,
@@ -255,6 +258,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     []
   );
   const [storeProducts, setStoreProducts] = useState<StoreProductRecord[]>([]);
+  const [productServerLinks, setProductServerLinks] = useState<
+    Record<string, ProductServerLinkRecord>
+  >({});
   const [coupons, setCoupons] = useState<CouponRecord[]>([]);
   const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
   const [techResources, setTechResources] = useState<TechResourceRecord[]>([]);
@@ -403,6 +409,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [productRegularPrice, setProductRegularPrice] = useState('5500');
   const [productStockStatus, setProductStockStatus] =
     useState<ProductStockStatus>('in_stock');
+  const [productSoftwareVersion, setProductSoftwareVersion] = useState('');
+  const [productServerDownloadUrl, setProductServerDownloadUrl] = useState('');
+  const [productDownloadNote, setProductDownloadNote] = useState('');
   const [productImageUrl, setProductImageUrl] = useState('');
   const [uploadingProductImage, setUploadingProductImage] = useState(false);
   const [productPublished, setProductPublished] = useState(true);
@@ -582,12 +591,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const unsubTokens = subscribeToAdminTokens(setTokens);
     const unsubWallets = subscribeToAdminWallets(setWallets);
     const unsubLicenses = subscribeToAdminProductLicenses(setProductLicenses);
+    const unsubServerLinks = subscribeToAdminProductServerLinks(setProductServerLinks);
     const unsubCoupons = subscribeToAdminCoupons(setCoupons);
     const unsubCertificates = subscribeToAdminCertificates(setCertificates);
-    void fetchAllCoursesAdmin().then(setCourses);
-    void fetchAllRemoteServicesAdmin().then(setRemoteServices);
-    void fetchAllStoreProductsAdmin().then(setStoreProducts);
-    void fetchAllTechResourcesAdmin().then(setTechResources);
+    void fetchAllCoursesAdmin()
+      .then(setCourses)
+      .catch((err) =>
+        setActionError(err instanceof Error ? err.message : 'Failed to load courses.')
+      );
+    void fetchAllRemoteServicesAdmin()
+      .then(setRemoteServices)
+      .catch((err) =>
+        setActionError(
+          err instanceof Error ? err.message : 'Failed to load remote services.'
+        )
+      );
+    void fetchAllStoreProductsAdmin()
+      .then(setStoreProducts)
+      .catch((err) =>
+        setActionError(
+          err instanceof Error ? err.message : 'Failed to load shop products.'
+        )
+      );
+    void fetchAllTechResourcesAdmin()
+      .then(setTechResources)
+      .catch((err) =>
+        setActionError(
+          err instanceof Error ? err.message : 'Failed to load tech resources.'
+        )
+      );
     return () => {
       unsubOrders?.();
       unsubRefunds?.();
@@ -597,6 +629,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       unsubTokens();
       unsubWallets();
       unsubLicenses();
+      unsubServerLinks();
       unsubCoupons();
       unsubCertificates();
     };
@@ -681,18 +714,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         if (!nextKey) continue;
         consumedKeyIds.add(nextKey.id);
         inFlightAutoOrderIdsRef.current.add(order.id);
+        const prod = eligibleProducts.get(order.itemId);
+        const serverLink = productServerLinks[order.itemId];
+        const autoVersion =
+          serverLink?.softwareVersion ||
+          prod?.softwareVersion ||
+          order.softwareVersion ||
+          '';
+        const autoDownloadUrl = serverLink?.serverDownloadUrl || '';
+        const autoDownloadNote = serverLink?.downloadNote || '';
         try {
           await deliverProductOrderWithLicenseAdmin({
             order,
             deliveredLicense: nextKey.licenseKey,
             vaultLicenseId: nextKey.id,
+            softwareVersion: autoVersion,
+            deliveredDownloadUrl: autoDownloadUrl,
+            downloadNote: autoDownloadNote,
             nextStatus: 'completed',
             adminNote:
               nextKey.note ||
-              'Wallet payment verified & digital license auto-delivered to your Account.',
+              (autoDownloadUrl
+                ? 'Wallet payment verified · Digital license & specific-version own-server download link auto-delivered.'
+                : 'Wallet payment verified & digital license auto-delivered to your Account.'),
           });
           deliveredCount += 1;
         } catch (err) {
+          inFlightAutoOrderIdsRef.current.delete(order.id);
           setActionError(
             err instanceof Error
               ? err.message
@@ -704,7 +752,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setProcessingAutoFulfill(false);
     }
     return deliveredCount;
-  }, [orders, productLicenses, storeProducts]);
+  }, [orders, productLicenses, productServerLinks, storeProducts]);
 
   useEffect(() => {
     if (!autoFulfillEnabled || processingAutoFulfill) return;
@@ -1637,6 +1685,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setProductPrice('4500');
     setProductRegularPrice('5500');
     setProductStockStatus('in_stock');
+    setProductSoftwareVersion('');
+    setProductServerDownloadUrl('');
+    setProductDownloadNote('');
     setProductImageUrl('');
     setProductPublished(true);
     setProductAutoDeliver(true);
@@ -1666,7 +1717,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setActionError('');
     setSavingProduct(true);
     try {
-      await saveStoreProduct({
+      const savedProductId = await saveStoreProduct({
         id: editingProductId,
         productCategory,
         title: productTitle,
@@ -1676,12 +1727,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         priceBdt: Number(productPrice),
         regularPriceBdt: Number(productRegularPrice),
         stockStatus: productStockStatus,
+        softwareVersion: productSoftwareVersion,
         imageUrl: productImageUrl,
         isPublished: productPublished,
         autoDeliverEnabled:
           productDeliveryType === 'instant_license'
             ? productAutoDeliver
             : false,
+      });
+      await saveProductServerLinkAdmin({
+        productId: savedProductId,
+        softwareVersion: productSoftwareVersion,
+        serverDownloadUrl: productServerDownloadUrl,
+        downloadNote: productDownloadNote,
       });
       resetProductForm();
       setStoreProducts(await fetchAllStoreProductsAdmin());
@@ -1695,6 +1753,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleEditStoreProduct = (p: StoreProductRecord) => {
+    const linked = productServerLinks[p.id];
     setEditingProductId(p.id);
     setProductCategory(p.productCategory);
     setProductTitle(p.title);
@@ -1704,6 +1763,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setProductPrice(String(p.priceBdt));
     setProductRegularPrice(String(p.regularPriceBdt));
     setProductStockStatus(p.stockStatus);
+    setProductSoftwareVersion(p.softwareVersion ?? linked?.softwareVersion ?? '');
+    setProductServerDownloadUrl(linked?.serverDownloadUrl ?? '');
+    setProductDownloadNote(linked?.downloadNote ?? '');
     setProductImageUrl(p.imageUrl ?? '');
     setProductPublished(p.isPublished);
     setProductAutoDeliver(p.autoDeliverEnabled !== false);
@@ -2543,6 +2605,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onOpenLicenseVault={() => navigateWithOptionalSearch('licenses')}
               onError={setActionError}
               storeProducts={storeProducts}
+              productServerLinks={productServerLinks}
               autoFulfillEnabled={autoFulfillEnabled}
               onToggleAutoFulfill={handleToggleAutoFulfill}
               onProcessAllAutoFulfill={processAllAutoFulfillMatches}
@@ -2566,6 +2629,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <ShopProductsView
               storeProducts={storeProducts}
               productLicenses={productLicenses}
+              productServerLinks={productServerLinks}
               seeding={seeding}
               onSeedStarterProducts={handleSeedStarterStoreProducts}
               editingProductId={editingProductId}
@@ -2579,6 +2643,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onChangeProductTitle={setProductTitle}
               productStockStatus={productStockStatus}
               onChangeProductStockStatus={setProductStockStatus}
+              productSoftwareVersion={productSoftwareVersion}
+              onChangeProductSoftwareVersion={setProductSoftwareVersion}
+              productServerDownloadUrl={productServerDownloadUrl}
+              onChangeProductServerDownloadUrl={setProductServerDownloadUrl}
+              productDownloadNote={productDownloadNote}
+              onChangeProductDownloadNote={setProductDownloadNote}
               productSubtitle={productSubtitle}
               onChangeProductSubtitle={setProductSubtitle}
               productPrice={productPrice}

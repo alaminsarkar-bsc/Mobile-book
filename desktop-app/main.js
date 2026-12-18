@@ -99,7 +99,14 @@ function renderOfflinePage(win) {
 }
 
 function createWindow() {
-  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  const icoPath = path.join(__dirname, 'build', 'icon.ico');
+  const pngPath = path.join(__dirname, 'build', 'icon.png');
+  const windowIcon =
+    process.platform === 'win32' && fs.existsSync(icoPath)
+      ? icoPath
+      : fs.existsSync(pngPath)
+      ? pngPath
+      : undefined;
   const persistentSession = session.fromPartition('persist:alamin_academy');
 
   mainWindow = new BrowserWindow({
@@ -109,7 +116,7 @@ function createWindow() {
     minHeight: 640,
     title: config.appTitle,
     backgroundColor: '#0B1F4D',
-    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    icon: windowIcon,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

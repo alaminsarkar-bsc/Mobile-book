@@ -138,7 +138,14 @@ export const PrintableInvoiceModal: React.FC<PrintableInvoiceModalProps> = ({
               <tbody>
                 <tr className="border-b border-slate-100">
                   <td className="py-3.5 px-4">
-                    <p className="font-bold text-slate-900">{order.itemTitle}</p>
+                    <p className="font-bold text-slate-900">
+                      {order.itemTitle}
+                      {order.softwareVersion && (
+                        <span className="ml-2 text-xs font-mono font-semibold text-indigo-700">
+                          ({order.softwareVersion})
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] font-mono text-slate-500 mt-0.5">
                       Ref: {order.itemId}
                     </p>
@@ -176,9 +183,10 @@ export const PrintableInvoiceModal: React.FC<PrintableInvoiceModalProps> = ({
             </table>
           </div>
 
-          {/* Fulfillment Details: Token / License / Courier Tracking */}
+          {/* Fulfillment Details: Token / License / Server Link / Courier Tracking */}
           {(order.accessTokenCode ||
             order.deliveredLicense ||
+            order.deliveredDownloadUrl ||
             order.trackingNumber) && (
             <div className="bg-blue-50/60 border border-blue-200 rounded-lg p-4 space-y-2 text-xs">
               <p className="font-mono uppercase text-[10px] font-bold text-[#0B1F4D]">
@@ -197,6 +205,21 @@ export const PrintableInvoiceModal: React.FC<PrintableInvoiceModalProps> = ({
                     {order.deliveredLicense}
                   </strong>
                 </p>
+              )}
+              {order.deliveredDownloadUrl && (
+                <div className="font-mono text-slate-800 break-all space-y-0.5">
+                  <p>
+                    Server Build Download{order.softwareVersion ? ` (${order.softwareVersion})` : ''}:{' '}
+                    <strong className="text-indigo-800">
+                      {order.deliveredDownloadUrl}
+                    </strong>
+                  </p>
+                  {order.downloadNote && (
+                    <p className="font-sans text-slate-600">
+                      Note: {order.downloadNote}
+                    </p>
+                  )}
+                </div>
               )}
               {order.trackingNumber && (
                 <p className="flex items-center gap-1.5 font-mono text-slate-800">

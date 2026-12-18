@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Gift,
   KeyRound,
   Link2,
@@ -24,6 +25,7 @@ import {
   buildRefundApplicationUrl,
   creditOrderReferralBonusAdmin,
   deliverProductOrderWithLicenseAdmin,
+  updateOrderSoftwareDownloadAdmin,
   updateOrderTrackingAdmin,
 } from '../../services/storeService';
 import {
@@ -34,6 +36,7 @@ import {
   type OrderRecord,
   type OrderStatus,
   type ProductLicenseRecord,
+  type ProductServerLinkRecord,
   type StoreProductRecord,
   type StoreSettings,
 } from '../../types/bookStore';
@@ -74,6 +77,7 @@ interface OrdersFulfillmentPanelProps {
   onOpenLicenseVault: () => void;
   onError: (msg: string) => void;
   storeProducts?: StoreProductRecord[];
+  productServerLinks?: Record<string, ProductServerLinkRecord>;
   autoFulfillEnabled?: boolean;
   onToggleAutoFulfill?: (next: boolean) => void;
   onProcessAllAutoFulfill?: () => Promise<number>;
@@ -107,6 +111,7 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
   onPreviewReaderWithToken,
   onOpenLicenseVault,
   onError,
+  productServerLinks = {},
   autoFulfillEnabled = true,
   onToggleAutoFulfill,
   onProcessAllAutoFulfill,
@@ -123,6 +128,15 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
     Record<string, { courierName: string; trackingNumber: string }>
   >({});
   const [savingTrackingId, setSavingTrackingId] = useState<string | null>(null);
+  const [downloadDrafts, setDownloadDrafts] = useState<
+    Record<
+      string,
+      { softwareVersion: string; deliveredDownloadUrl: string; downloadNote: string }
+    >
+  >({});
+  const [savingDownloadOrderId, setSavingDownloadOrderId] = useState<string | null>(
+    null
+  );
   const [creditingRefOrderId, setCreditingRefOrderId] = useState<string | null>(
     null
   );
@@ -178,6 +192,22 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
   const buildDirectTokenUrl = (tokenCode: string) =>
     `${window.location.origin}${window.location.pathname}?token=${encodeURIComponent(tokenCode)}`;
 
+  const getEffectiveDownloadDraft = (order: OrderRecord) => {
+    const existingDraft = downloadDrafts[order.id];
+    const template = productServerLinks[order.itemId];
+    return {
+      softwareVersion:
+        existingDraft?.softwareVersion ??
+        (order.softwareVersion || template?.softwareVersion || ''),
+      deliveredDownloadUrl:
+        existingDraft?.deliveredDownloadUrl ??
+        (order.deliveredDownloadUrl || template?.serverDownloadUrl || ''),
+      downloadNote:
+        existingDraft?.downloadNote ??
+        (order.downloadNote || template?.downloadNote || ''),
+    };
+  };
+
   const handleDeliverPastedLicense = async (order: OrderRecord) => {
     const draft = (licenseDrafts[order.id] ?? '').trim();
     if (draft.length < SCHEMA_LIMITS.licenseKey.min) {
@@ -186,12 +216,16 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
       );
       return;
     }
+    const dlDraft = getEffectiveDownloadDraft(order);
     onError('');
     setDeliveringOrderId(order.id);
     try {
       await deliverProductOrderWithLicenseAdmin({
         order,
         deliveredLicense: draft,
+        softwareVersion: dlDraft.softwareVersion,
+        deliveredDownloadUrl: dlDraft.deliveredDownloadUrl,
+        downloadNote: dlDraft.downloadNote,
         nextStatus: 'completed',
         adminNote: orderNotes[order.id],
       });
@@ -211,6 +245,7 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
     order: OrderRecord,
     vaultLicense: ProductLicenseRecord
   ) => {
+    const dlDraft = getEffectiveDownloadDraft(order);
     onError('');
     setDeliveringOrderId(order.id);
     try {
@@ -218,11 +253,16 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
         order,
         deliveredLicense: vaultLicense.licenseKey,
         vaultLicenseId: vaultLicense.id,
+        softwareVersion: dlDraft.softwareVersion,
+        deliveredDownloadUrl: dlDraft.deliveredDownloadUrl,
+        downloadNote: dlDraft.downloadNote,
         nextStatus: 'completed',
         adminNote:
           orderNotes[order.id]?.trim() ||
           vaultLicense.note ||
-          'Payment verified & instant digital license delivered to your Account.',
+          (dlDraft.deliveredDownloadUrl
+            ? 'Payment verified · Instant digital license & own-server download link delivered to Account.'
+            : 'Payment verified & instant digital license delivered to your Account.'),
       });
     } catch (err) {
       onError(
@@ -232,6 +272,36 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
       );
     } finally {
       setDeliveringOrderId(null);
+    }
+  };
+
+  const handleSaveOrderDownloadLink = async (order: OrderRecord) => {
+    const dlDraft = getEffectiveDownloadDraft(order);
+    const cleanUrl = dlDraft.deliveredDownloadUrl.trim();
+    if (cleanUrl && !cleanUrl.startsWith('https://')) {
+      onError(
+        'অনুগ্রহ করে https:// দিয়ে শুরু হওয়া আপনার Own Server সফটওয়্যার ডাউনলোড লিংক দিন।'
+      );
+      return;
+    }
+    onError('');
+    setSavingDownloadOrderId(order.id);
+    try {
+      await updateOrderSoftwareDownloadAdmin({
+        order,
+        softwareVersion: dlDraft.softwareVersion,
+        deliveredDownloadUrl: cleanUrl,
+        downloadNote: dlDraft.downloadNote,
+        adminNote: orderNotes[order.id],
+      });
+    } catch (err) {
+      onError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to share own-server software link.'
+      );
+    } finally {
+      setSavingDownloadOrderId(null);
     }
   };
 
@@ -808,6 +878,107 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                         </div>
                       </div>
                     )}
+
+                    {/* Specific Version & Own Server Software Download Link Sharing */}
+                    {isProductOrder && !isRejected && !isServiceFailed && (() => {
+                      const dlDraft = getEffectiveDownloadDraft(order);
+                      const hasTemplate = Boolean(
+                        productServerLinks[order.itemId]?.serverDownloadUrl
+                      );
+                      return (
+                        <div className="bg-indigo-50/70 border border-indigo-200 rounded-md p-3.5 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                              <Download className="w-3.5 h-3.5 text-indigo-700" />
+                              <span>
+                                Specific Version &amp; Own Server Download Link
+                              </span>
+                            </span>
+                            {order.deliveredDownloadUrl ? (
+                              <span className="text-[11px] font-mono font-bold text-emerald-700">
+                                Shared in Customer My Orders
+                              </span>
+                            ) : hasTemplate ? (
+                              <span className="text-[11px] font-mono font-semibold text-indigo-700">
+                                Product Server Link Pre-filled
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-mono text-slate-500">
+                                Optional · Specific Build URL
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input
+                              type="text"
+                              maxLength={SCHEMA_LIMITS.softwareVersion.max}
+                              value={dlDraft.softwareVersion}
+                              onChange={(e) =>
+                                setDownloadDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: {
+                                    ...dlDraft,
+                                    softwareVersion: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Version (e.g. v2026.04.12 x64)"
+                              className="sm:col-span-4 px-3 py-1.5 text-xs font-mono bg-white border border-indigo-200 rounded"
+                            />
+                            <input
+                              type="url"
+                              maxLength={SCHEMA_LIMITS.deliveredDownloadUrl.max}
+                              value={dlDraft.deliveredDownloadUrl}
+                              onChange={(e) =>
+                                setDownloadDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: {
+                                    ...dlDraft,
+                                    deliveredDownloadUrl: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="https://files.yourdomain.com/build.zip"
+                              className="sm:col-span-8 px-3 py-1.5 text-xs font-mono bg-white border border-indigo-200 rounded"
+                            />
+                            <input
+                              type="text"
+                              maxLength={SCHEMA_LIMITS.downloadNote.max}
+                              value={dlDraft.downloadNote}
+                              onChange={(e) =>
+                                setDownloadDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: {
+                                    ...dlDraft,
+                                    downloadNote: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Optional note / archive password / install tip"
+                              className="sm:col-span-9 px-3 py-1.5 text-xs bg-white border border-indigo-200 rounded"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingDownloadOrderId === order.id || busy}
+                              onClick={() => void handleSaveOrderDownloadLink(order)}
+                              className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-700 hover:bg-indigo-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded cursor-pointer"
+                            >
+                              {savingDownloadOrderId === order.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Download className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {order.deliveredDownloadUrl
+                                  ? 'Update Link'
+                                  : 'Share Link'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Courier Dispatch & Tracking Editor for Physical Hardware / Product Orders */}
                     {isProductOrder && !isRejected && !isServiceFailed && (

@@ -169,6 +169,9 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
       title: product.title,
       priceBdt: product.priceBdt,
       quantity: 1,
+      ...(product.softwareVersion
+        ? { softwareVersion: product.softwareVersion }
+        : {}),
       subtitle: `${product.brand} · ${DELIVERY_LABELS[product.deliveryType]}`,
     });
   };
@@ -436,6 +439,11 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                             Auto-Delivery
                           </span>
                         )}
+                      {product.softwareVersion && (
+                        <span className="px-1.5 py-0.5 bg-blue-50 border border-blue-200 text-blue-800 rounded font-mono text-[10px] font-semibold">
+                          {product.softwareVersion}
+                        </span>
+                      )}
                     </div>
                     <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <RatingSummaryInline
@@ -578,6 +586,9 @@ export function toCartItem(product: StoreProductRecord): CartItem {
     productCategory: product.productCategory,
     deliveryType: product.deliveryType,
     priceBdt: product.priceBdt,
+    ...(product.softwareVersion
+      ? { softwareVersion: product.softwareVersion }
+      : {}),
     imageUrl: product.imageUrl,
     quantity: 1,
   };

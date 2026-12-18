@@ -27,6 +27,7 @@ import {
   type ProductCategory,
   type ProductDeliveryType,
   type ProductLicenseRecord,
+  type ProductServerLinkRecord,
   type ProductStockStatus,
   type RemotePlatform,
   type RemoteServiceRecord,
@@ -816,6 +817,7 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
 interface ShopProductsViewProps {
   storeProducts: StoreProductRecord[];
   productLicenses: ProductLicenseRecord[];
+  productServerLinks: Record<string, ProductServerLinkRecord>;
   seeding: boolean;
   onSeedStarterProducts: () => void;
   editingProductId?: string;
@@ -829,6 +831,12 @@ interface ShopProductsViewProps {
   onChangeProductTitle: (v: string) => void;
   productStockStatus: ProductStockStatus;
   onChangeProductStockStatus: (v: ProductStockStatus) => void;
+  productSoftwareVersion: string;
+  onChangeProductSoftwareVersion: (v: string) => void;
+  productServerDownloadUrl: string;
+  onChangeProductServerDownloadUrl: (v: string) => void;
+  productDownloadNote: string;
+  onChangeProductDownloadNote: (v: string) => void;
   productSubtitle: string;
   onChangeProductSubtitle: (v: string) => void;
   productPrice: string;
@@ -854,6 +862,7 @@ interface ShopProductsViewProps {
 export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
   storeProducts,
   productLicenses,
+  productServerLinks,
   seeding,
   onSeedStarterProducts,
   editingProductId,
@@ -867,6 +876,12 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
   onChangeProductTitle,
   productStockStatus,
   onChangeProductStockStatus,
+  productSoftwareVersion,
+  onChangeProductSoftwareVersion,
+  productServerDownloadUrl,
+  onChangeProductServerDownloadUrl,
+  productDownloadNote,
+  onChangeProductDownloadNote,
   productSubtitle,
   onChangeProductSubtitle,
   productPrice,
@@ -1129,6 +1144,71 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
             )}
           </div>
 
+          {productCategory === 'software_license' && (
+            <div className="sm:col-span-3 bg-blue-50/60 border border-blue-200 rounded-md p-4 space-y-3">
+              <div>
+                <p className="text-xs font-bold text-[#0B1F4D] flex items-center gap-1.5">
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    Specific Software Version &amp; Own Server Download Link
+                    (Optional · Private to Paid Buyers)
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  লাইসেন্সের পাশাপাশি কাস্টমারকে আপনার নিজস্ব সার্ভার থেকে
+                  নির্দিষ্ট ভার্সনের সফটওয়্যার/সেটআপ ফাইল ডাউনলোড দিতে চাইলে এখানে
+                  বসান। শুধু অ্যাডমিন ও পেমেন্ট ভেরিফায়েড ক্রেতার My Orders-এ
+                  দৃশ্যমান হবে।
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Specific Software Version
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={SCHEMA_LIMITS.softwareVersion.max}
+                    value={productSoftwareVersion}
+                    onChange={(e) =>
+                      onChangeProductSoftwareVersion(e.target.value)
+                    }
+                    placeholder="e.g. v2026.04.12 (Win 10/11 x64)"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Own Server HTTPS Download Link (Private · Attached on Auto/Manual Delivery)
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={SCHEMA_LIMITS.deliveredDownloadUrl.max}
+                    value={productServerDownloadUrl}
+                    onChange={(e) =>
+                      onChangeProductServerDownloadUrl(e.target.value)
+                    }
+                    placeholder="https://files.yourdomain.com/software/Setup-v2026.zip"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                    Extract / Password / Version Instructions (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={SCHEMA_LIMITS.downloadNote.max}
+                    value={productDownloadNote}
+                    onChange={(e) => onChangeProductDownloadNote(e.target.value)}
+                    placeholder="e.g. ZIP Password: alamin2026 · Run as Administrator after disabling Defender"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1255,6 +1335,19 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
                           Auto-Deliver
                         </span>
                       )}
+                    {(item.softwareVersion ||
+                      productServerLinks[item.id]?.softwareVersion) && (
+                      <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-blue-50 border border-blue-200 text-blue-800 rounded">
+                        {item.softwareVersion ||
+                          productServerLinks[item.id]?.softwareVersion}
+                      </span>
+                    )}
+                    {productServerLinks[item.id]?.serverDownloadUrl && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded">
+                        <Download className="w-2.5 h-2.5" />
+                        Own Server Link
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

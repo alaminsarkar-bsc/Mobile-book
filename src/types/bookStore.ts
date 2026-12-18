@@ -104,6 +104,7 @@ export interface CheckoutItem {
   priceBdt: number;
   subtitle?: string;
   quantity?: number;
+  softwareVersion?: string;
 }
 
 export interface StoreProductRecord {
@@ -116,10 +117,19 @@ export interface StoreProductRecord {
   priceBdt: number;
   regularPriceBdt: number;
   stockStatus: ProductStockStatus;
+  softwareVersion?: string;
   imageUrl?: string;
   isPublished: boolean;
   autoDeliverEnabled?: boolean;
   createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface ProductServerLinkRecord {
+  productId: string;
+  softwareVersion: string;
+  serverDownloadUrl: string;
+  downloadNote: string;
   updatedAt?: Timestamp;
 }
 
@@ -130,6 +140,7 @@ export interface CartItem {
   productCategory: ProductCategory;
   deliveryType: ProductDeliveryType;
   priceBdt: number;
+  softwareVersion?: string;
   imageUrl?: string;
   quantity: number;
 }
@@ -236,6 +247,9 @@ export interface OrderRecord {
   status: OrderStatus;
   accessTokenCode: string;
   deliveredLicense?: string;
+  softwareVersion?: string;
+  deliveredDownloadUrl?: string;
+  downloadNote?: string;
   courierName?: string;
   trackingNumber?: string;
   couponCode?: string;
@@ -582,6 +596,9 @@ export const SCHEMA_LIMITS = {
   productPriceBdt: { min: 1, max: 100000 },
   productRegularPriceBdt: { min: 0, max: 150000 },
   deliveredLicense: { max: 600 },
+  softwareVersion: { max: 60 },
+  deliveredDownloadUrl: { max: 500 },
+  downloadNote: { max: 240 },
   licenseKey: { min: 3, max: 600 },
   licenseNote: { max: 200 },
   refundAccountDetails: { min: 4, max: 160 },

@@ -151,6 +151,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   useEffect(() => {
     if (!open) return;
+    const currentBalance = wallet?.balanceBdt ?? 0;
+    setPaymentMethod(currentBalance >= totalAmountBdt ? 'wallet' : 'bkash');
+  }, [open, wallet?.balanceBdt, totalAmountBdt]);
+
+  useEffect(() => {
+    if (!open) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -275,6 +281,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             itemId: item.productId,
             itemTitle: item.title,
             quantity: item.quantity,
+            ...(item.softwareVersion ? { softwareVersion: item.softwareVersion } : {}),
             deviceInfo: cleanDelivery,
             amountBdt: applyCouponHere ? Math.max(1, rawTotal - discountBdt) : rawTotal,
             ...(applyCouponHere && appliedCoupon
@@ -284,7 +291,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           });
         }
         setSuccessMsg(
-          `${items.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও ডেলিভারি My Orders-এ দেখা যাবে।`
+          `${items.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও সার্ভার ডাউনলোড লিংক My Orders-এ দেখা যাবে।`
         );
       } else {
         for (let idx = 0; idx < items.length; idx++) {
@@ -301,6 +308,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             itemId: item.productId,
             itemTitle: item.title,
             quantity: item.quantity,
+            ...(item.softwareVersion ? { softwareVersion: item.softwareVersion } : {}),
             deviceInfo: cleanDelivery,
             paymentMethod,
             paymentMode:
@@ -427,6 +435,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
                         {item.title}
                       </p>
+                      {item.softwareVersion && (
+                        <span className="inline-block px-1.5 py-0.5 bg-blue-50 border border-blue-200 text-blue-800 rounded font-mono text-[10px] font-semibold">
+                          Build: {item.softwareVersion}
+                        </span>
+                      )}
                       <p className="text-xs font-mono text-slate-600 tabular-nums">
                         ৳{item.priceBdt.toLocaleString()} × {item.quantity} ={' '}
                         <strong className="text-slate-900">

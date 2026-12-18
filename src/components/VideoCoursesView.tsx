@@ -69,6 +69,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   >({});
   const [allReviews, setAllReviews] = useState<ReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
   // Active course player state
@@ -85,6 +86,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   const [courseProgress, setCourseProgress] =
     useState<CourseProgressRecord | null>(null);
   const [togglingLessonId, setTogglingLessonId] = useState<string | null>(null);
+  const [lessonToggleError, setLessonToggleError] = useState('');
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
   const [quizFeedback, setQuizFeedback] = useState<{
@@ -105,6 +107,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   useEffect(() => {
     let mounted = true;
     setLoading(true);
+    setCatalogError('');
     void Promise.all([
       fetchPublishedCourses(),
       fetchAllPublishedReviewsSummary().catch(() => [] as ReviewRecord[]),
@@ -119,6 +122,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             setActiveCourse(match);
           }
         }
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setCatalogError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load video courses right now. Please refresh.'
+        );
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -144,7 +155,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
       if (!mounted) return;
       setEnrollments(list);
       setAllProgressMap(progMap);
-    });
+    }).catch(() => {});
     return () => {
       mounted = false;
     };
@@ -169,6 +180,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
       setPlayingPromoOnly(false);
       setCourseQuiz(null);
       setCourseProgress(null);
+      setLessonToggleError('');
       setQuizAnswers({});
       setQuizFeedback(null);
       setQuizError('');
@@ -176,6 +188,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
     }
     let mounted = true;
     setLoadingLessons(true);
+    setLessonToggleError('');
     setRedeemError('');
     setRedeemMessage('');
     setQuizAnswers({});
@@ -210,6 +223,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
           setActiveLesson(null);
           setPlayingPromoOnly(Boolean(activeCourse.previewVideoUrl));
         }
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setLessonToggleError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load course lessons right now.'
+        );
       })
       .finally(() => {
         if (mounted) setLoadingLessons(false);
@@ -255,6 +276,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
         ? forceNextState
         : !completedSet.has(lesson.id);
     setTogglingLessonId(lesson.id);
+    setLessonToggleError('');
     try {
       const updated = await toggleLessonProgress({
         buyerUid: user.uid,
@@ -267,8 +289,12 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
         ...prev,
         [activeCourse.id]: updated,
       }));
-    } catch {
-      // Ignore transient toggle errors
+    } catch (err) {
+      setLessonToggleError(
+        err instanceof Error
+          ? err.message
+          : 'Could not save lesson completion progress. Please try again.'
+      );
     } finally {
       setTogglingLessonId(null);
     }
@@ -569,6 +595,11 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                         </span>
                       </button>
                     )}
+                </div>
+              )}
+              {lessonToggleError && (
+                <div className="px-4 py-2 bg-rose-950/90 border-t border-rose-800 text-xs text-rose-200">
+                  {lessonToggleError}
                 </div>
               )}
             </div>
@@ -1022,6 +1053,10 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
         <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-3">
           <Loader2 className="w-6 h-6 animate-spin text-[#0B1F4D]" />
           <span className="text-xs font-mono">Loading courses...</span>
+        </div>
+      ) : catalogError ? (
+        <div className="my-8 bg-rose-50 border border-rose-200 rounded-lg p-6 text-center text-sm text-rose-800 max-w-2xl mx-auto">
+          {catalogError}
         </div>
       ) : visibleCourses.length === 0 ? (
         <div className="my-10 bg-white border border-slate-200 rounded-lg p-8 sm:p-12 text-center max-w-2xl mx-auto">

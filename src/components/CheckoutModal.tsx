@@ -280,6 +280,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           itemId: item.itemId,
           itemTitle: item.title,
           ...(isProduct ? { quantity } : {}),
+          ...(isProduct && item.softwareVersion
+            ? { softwareVersion: item.softwareVersion }
+            : {}),
           deviceInfo: composedDeviceInfo,
           amountBdt: totalAmount,
           ...(activeCouponCode ? { couponCode: activeCouponCode, discountBdt } : {}),
@@ -298,6 +301,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           itemId: item.itemId,
           itemTitle: item.title,
           ...(isProduct ? { quantity } : {}),
+          ...(isProduct && item.softwareVersion
+            ? { softwareVersion: item.softwareVersion }
+            : {}),
           deviceInfo: composedDeviceInfo,
           paymentMethod,
           paymentMode:
@@ -365,8 +371,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </h2>
               <p className="text-xs text-slate-500 truncate tabular-nums">
                 {item.title}
-                {isProduct && quantity > 1 ? ` × ${quantity}` : ''} · ৳
-                {totalAmount.toLocaleString()}
+                {isProduct && quantity > 1 ? ` × ${quantity}` : ''}
+                {isProduct && item.softwareVersion
+                  ? ` · ${item.softwareVersion}`
+                  : ''}{' '}
+                · ৳{totalAmount.toLocaleString()}
                 {discountBdt > 0 && ` (Saved ৳${discountBdt})`}
               </p>
             </div>
