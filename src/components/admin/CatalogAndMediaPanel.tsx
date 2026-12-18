@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import {
   fetchCourseQuiz,
@@ -852,6 +853,8 @@ interface ShopProductsViewProps {
   uploadingProductImage: boolean;
   onProductImageUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   savingProduct: boolean;
+  productSavedMsg?: string;
+  productFormError?: string;
   onSaveStoreProduct: (e: React.FormEvent) => void;
   onResetProductForm: () => void;
   onEditStoreProduct: (p: StoreProductRecord) => void;
@@ -897,6 +900,8 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
   uploadingProductImage,
   onProductImageUpload,
   savingProduct,
+  productSavedMsg,
+  productFormError,
   onSaveStoreProduct,
   onResetProductForm,
   onEditStoreProduct,
@@ -904,6 +909,7 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
   onOpenLicenseVault,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const formRef = React.useRef<HTMLFormElement | null>(null);
 
   const availableLicenseCountByProduct = useMemo(() => {
     const map = new Map<string, number>();
@@ -963,6 +969,7 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
 
       {/* Add / Edit Product Form */}
       <form
+        ref={formRef}
         onSubmit={onSaveStoreProduct}
         className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
       >
@@ -1076,6 +1083,73 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
             </select>
           </div>
 
+          <div className="sm:col-span-3 bg-blue-50/75 border border-blue-300 rounded-md p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#0B1F4D] flex items-center gap-1.5">
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    Specific Software Version &amp; Own Server Download Link
+                    (Optional · Private to Paid Buyers)
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  নতুন সফটওয়্যার পোস্ট করার সময়ই (অথবা পরে Edit করে) এখানে
+                  নির্দিষ্ট ভার্সন ও আপনার নিজস্ব সার্ভারের ডাউনলোড লিংক দিন। শুধু
+                  অ্যাডমিন ও পেমেন্ট ভেরিফায়েড ক্রেতার My Orders-এ দেখাবে।
+                </p>
+              </div>
+              <span className="text-[10px] font-mono uppercase font-bold px-2 py-0.5 bg-white border border-blue-200 text-[#0B1F4D] rounded">
+                Own Server HTTPS Link
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Specific Software Version
+                </label>
+                <input
+                  type="text"
+                  maxLength={SCHEMA_LIMITS.softwareVersion.max}
+                  value={productSoftwareVersion}
+                  onChange={(e) =>
+                    onChangeProductSoftwareVersion(e.target.value)
+                  }
+                  placeholder="e.g. v2026.04.12 (Win 10/11 x64)"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Own Server HTTPS Download Link (Private · Attached on Auto/Manual Delivery)
+                </label>
+                <input
+                  type="text"
+                  maxLength={SCHEMA_LIMITS.deliveredDownloadUrl.max}
+                  value={productServerDownloadUrl}
+                  onChange={(e) =>
+                    onChangeProductServerDownloadUrl(e.target.value)
+                  }
+                  placeholder="https://files.yourdomain.com/software/Setup-v2026.zip"
+                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                  Extract / Password / Version Instructions (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={SCHEMA_LIMITS.downloadNote.max}
+                  value={productDownloadNote}
+                  onChange={(e) => onChangeProductDownloadNote(e.target.value)}
+                  placeholder="e.g. ZIP Password: alamin2026 · Run as Administrator after disabling Defender"
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="sm:col-span-3">
             <label className="block text-xs font-medium text-slate-700 mb-1">
               Description / Specs *
@@ -1144,68 +1218,6 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
             )}
           </div>
 
-          <div className="sm:col-span-3 bg-blue-50/60 border border-blue-200 rounded-md p-4 space-y-3">
-            <div>
-              <p className="text-xs font-bold text-[#0B1F4D] flex items-center gap-1.5">
-                <Download className="w-3.5 h-3.5" />
-                <span>
-                  Specific Software Version &amp; Own Server Download Link
-                  (Optional · Private to Paid Buyers)
-                </span>
-              </p>
-              <p className="text-[11px] text-slate-600 mt-0.5">
-                নতুন সফটওয়্যার পোস্ট করার সময়ই (অথবা পরে এডিট করে) এখানে নির্দিষ্ট
-                ভার্সন ও আপনার নিজস্ব সার্ভারের ডাউনলোড লিংক দিতে পারবেন। শুধু
-                অ্যাডমিন ও পেমেন্ট ভেরিফায়েড ক্রেতার My Orders-এ দৃশ্যমান হবে।
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Specific Software Version
-                </label>
-                <input
-                  type="text"
-                  maxLength={SCHEMA_LIMITS.softwareVersion.max}
-                  value={productSoftwareVersion}
-                  onChange={(e) =>
-                    onChangeProductSoftwareVersion(e.target.value)
-                  }
-                  placeholder="e.g. v2026.04.12 (Win 10/11 x64)"
-                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Own Server HTTPS Download Link (Private · Attached on Auto/Manual Delivery)
-                </label>
-                <input
-                  type="text"
-                  maxLength={SCHEMA_LIMITS.deliveredDownloadUrl.max}
-                  value={productServerDownloadUrl}
-                  onChange={(e) =>
-                    onChangeProductServerDownloadUrl(e.target.value)
-                  }
-                  placeholder="https://files.yourdomain.com/software/Setup-v2026.zip"
-                  className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[11px] font-medium text-slate-700 mb-1">
-                  Extract / Password / Version Instructions (Optional)
-                </label>
-                <input
-                  type="text"
-                  maxLength={SCHEMA_LIMITS.downloadNote.max}
-                  value={productDownloadNote}
-                  onChange={(e) => onChangeProductDownloadNote(e.target.value)}
-                  placeholder="e.g. ZIP Password: alamin2026 · Run as Administrator after disabling Defender"
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
-                />
-              </div>
-            </div>
-          </div>
-
           <div className="sm:col-span-3 bg-slate-50 border border-slate-200 rounded-md p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1263,6 +1275,20 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
               className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
             />
           </div>
+
+          {productFormError && (
+            <div className="sm:col-span-3 bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium rounded px-3.5 py-2.5 flex items-center gap-2">
+              <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{productFormError}</span>
+            </div>
+          )}
+
+          {productSavedMsg && (
+            <div className="sm:col-span-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium rounded px-3.5 py-2.5 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>{productSavedMsg}</span>
+            </div>
+          )}
 
           <div className="sm:col-span-3 flex justify-end pt-1">
             <button
@@ -1363,7 +1389,13 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onEditStoreProduct(item)}
+                    onClick={() => {
+                      onEditStoreProduct(item);
+                      formRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                      });
+                    }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium rounded cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />

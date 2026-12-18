@@ -417,6 +417,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [productPublished, setProductPublished] = useState(true);
   const [productAutoDeliver, setProductAutoDeliver] = useState(true);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [productSavedMsg, setProductSavedMsg] = useState('');
+  const [productFormError, setProductFormError] = useState('');
 
   // Wallet & Token state
   const [walletDraftAmounts, setWalletDraftAmounts] = useState<
@@ -1715,8 +1717,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleSaveStoreProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionError('');
+    setProductFormError('');
+    setProductSavedMsg('');
+
+    const cleanServerUrl = productServerDownloadUrl.trim();
+    if (cleanServerUrl && !cleanServerUrl.startsWith('https://')) {
+      const msg =
+        'Own-server software download URL অবশ্যই https:// দিয়ে শুরু হতে হবে (যেমন: https://files.yourdomain.com/setup.zip)।';
+      setProductFormError(msg);
+      setActionError(msg);
+      return;
+    }
+
     setSavingProduct(true);
     try {
+      const wasEditing = Boolean(editingProductId);
+      const savedTitle = productTitle.trim();
       const savedProductId = await saveStoreProduct({
         id: editingProductId,
         productCategory,
@@ -1738,22 +1754,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await saveProductServerLinkAdmin({
         productId: savedProductId,
         softwareVersion: productSoftwareVersion,
-        serverDownloadUrl: productServerDownloadUrl,
+        serverDownloadUrl: cleanServerUrl,
         downloadNote: productDownloadNote,
       });
       resetProductForm();
       setStoreProducts(await fetchAllStoreProductsAdmin());
-    } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to save shop product.'
+      setProductSavedMsg(
+        cleanServerUrl
+          ? `"${savedTitle}" ${wasEditing ? 'আপডেট' : 'সেভ'} হয়েছে এবং Own Server Download Link প্রাইভেট ভল্টে সংযুক্ত হয়েছে।`
+          : `"${savedTitle}" শপ ক্যাটালগে ${wasEditing ? 'আপডেট' : 'সেভ'} হয়েছে।`
       );
+      setTimeout(() => setProductSavedMsg(''), 6000);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to save shop product.';
+      setProductFormError(msg);
+      setActionError(msg);
     } finally {
       setSavingProduct(false);
     }
   };
 
+  const handleSaveProductServerLinkFromVault = async (params: {
+    product: StoreProductRecord;
+    softwareVersion: string;
+    serverDownloadUrl: string;
+    downloadNote: string;
+  }) => {
+    const cleanUrl = params.serverDownloadUrl.trim();
+    if (cleanUrl && !cleanUrl.startsWith('https://')) {
+      throw new Error(
+        'Own-server software download URL অবশ্যই https:// দিয়ে শুরু হতে হবে।'
+      );
+    }
+    await saveStoreProduct({
+      id: params.product.id,
+      productCategory: params.product.productCategory,
+      title: params.product.title,
+      subtitle: params.product.subtitle,
+      brand: params.product.brand,
+      deliveryType: params.product.deliveryType,
+      priceBdt: params.product.priceBdt,
+      regularPriceBdt: params.product.regularPriceBdt,
+      stockStatus: params.product.stockStatus,
+      softwareVersion: params.softwareVersion,
+      imageUrl: params.product.imageUrl ?? '',
+      isPublished: params.product.isPublished,
+      autoDeliverEnabled: params.product.autoDeliverEnabled !== false,
+    });
+    await saveProductServerLinkAdmin({
+      productId: params.product.id,
+      softwareVersion: params.softwareVersion,
+      serverDownloadUrl: cleanUrl,
+      downloadNote: params.downloadNote,
+    });
+    setStoreProducts(await fetchAllStoreProductsAdmin());
+  };
+
   const handleEditStoreProduct = (p: StoreProductRecord) => {
     const linked = productServerLinks[p.id];
+    setProductFormError('');
+    setProductSavedMsg('');
     setEditingProductId(p.id);
     setProductCategory(p.productCategory);
     setProductTitle(p.title);
@@ -2618,6 +2679,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               adminUid={user.uid}
               storeProducts={storeProducts}
               productLicenses={productLicenses}
+              productServerLinks={productServerLinks}
+              onSaveProductServerLink={handleSaveProductServerLinkFromVault}
+              onOpenShopCatalog={() => navigateWithOptionalSearch('shop')}
               copiedText={copiedText}
               onCopy={handleCopy}
               onError={setActionError}
@@ -2646,7 +2710,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               productSoftwareVersion={productSoftwareVersion}
               onChangeProductSoftwareVersion={setProductSoftwareVersion}
               productServerDownloadUrl={productServerDownloadUrl}
-              onChangeProductServerDownloadUrl={setProductServerDownloadUrl}
+              onChangeProductServerDownloadUrl={(v) => {
+                setProductServerDownloadUrl(v);
+                if (productFormError) setProductFormError('');
+              }}
               productDownloadNote={productDownloadNote}
               onChangeProductDownloadNote={setProductDownloadNote}
               productSubtitle={productSubtitle}
@@ -2664,8 +2731,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               uploadingProductImage={uploadingProductImage}
               onProductImageUpload={handleProductImageUpload}
               savingProduct={savingProduct}
+              productSavedMsg={productSavedMsg}
+              productFormError={productFormError}
               onSaveStoreProduct={handleSaveStoreProduct}
-              onResetProductForm={resetProductForm}
+              onResetProductForm={() => {
+                resetProductForm();
+                setProductFormError('');
+                setProductSavedMsg('');
+              }}
               onEditStoreProduct={handleEditStoreProduct}
               onDeleteStoreProduct={handleDeleteStoreProduct}
               onOpenLicenseVault={() => navigateWithOptionalSearch('licenses')}

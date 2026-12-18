@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   KeyRound,
   Loader2,
   Plus,
   RotateCcw,
   ShieldOff,
+  ShoppingBag,
   Trash2,
 } from 'lucide-react';
 import {
@@ -18,6 +20,7 @@ import {
   SCHEMA_LIMITS,
   type ProductLicenseRecord,
   type ProductLicenseStatus,
+  type ProductServerLinkRecord,
   type StoreProductRecord,
 } from '../../types/bookStore';
 import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
@@ -26,6 +29,14 @@ interface LicenseVaultPanelProps {
   adminUid: string;
   storeProducts: StoreProductRecord[];
   productLicenses: ProductLicenseRecord[];
+  productServerLinks: Record<string, ProductServerLinkRecord>;
+  onSaveProductServerLink: (params: {
+    product: StoreProductRecord;
+    softwareVersion: string;
+    serverDownloadUrl: string;
+    downloadNote: string;
+  }) => Promise<void>;
+  onOpenShopCatalog?: () => void;
   copiedText: string | null;
   onCopy: (text: string) => void;
   onError: (msg: string) => void;
@@ -36,6 +47,9 @@ export const LicenseVaultPanel: React.FC<LicenseVaultPanelProps> = ({
   adminUid,
   storeProducts,
   productLicenses,
+  productServerLinks,
+  onSaveProductServerLink,
+  onOpenShopCatalog,
   copiedText,
   onCopy,
   onError,
@@ -74,6 +88,34 @@ export const LicenseVaultPanel: React.FC<LicenseVaultPanelProps> = ({
 
   const activeProductId =
     selectedProductId || softwareProducts[0]?.id || storeProducts[0]?.id || '';
+
+  const activeProduct = useMemo(
+    () => storeProducts.find((p) => p.id === activeProductId) ?? null,
+    [storeProducts, activeProductId]
+  );
+
+  const [serverVersionDraft, setServerVersionDraft] = useState('');
+  const [serverUrlDraft, setServerUrlDraft] = useState('');
+  const [serverNoteDraft, setServerNoteDraft] = useState('');
+  const [savingServerLink, setSavingServerLink] = useState(false);
+  const [serverLinkSavedBanner, setServerLinkSavedBanner] = useState('');
+  const [serverLinkError, setServerLinkError] = useState('');
+
+  useEffect(() => {
+    if (!activeProductId) {
+      setServerVersionDraft('');
+      setServerUrlDraft('');
+      setServerNoteDraft('');
+      return;
+    }
+    const linked = productServerLinks[activeProductId];
+    setServerVersionDraft(
+      activeProduct?.softwareVersion ?? linked?.softwareVersion ?? ''
+    );
+    setServerUrlDraft(linked?.serverDownloadUrl ?? '');
+    setServerNoteDraft(linked?.downloadNote ?? '');
+    setServerLinkError('');
+  }, [activeProductId, activeProduct, productServerLinks]);
 
   const countsByStatus = useMemo(() => {
     let available = 0;
@@ -163,6 +205,50 @@ export const LicenseVaultPanel: React.FC<LicenseVaultPanelProps> = ({
       );
     } finally {
       setAddingKeys(false);
+    }
+  };
+
+  const handleSaveSelectedServerLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    onError('');
+    setServerLinkError('');
+    setServerLinkSavedBanner('');
+    if (!activeProduct) {
+      setServerLinkError(
+        'আগে Shop & Software Catalog থেকে অন্তত ১টি প্রোডাক্ট যোগ করুন।'
+      );
+      return;
+    }
+    const cleanUrl = serverUrlDraft.trim();
+    if (cleanUrl && !cleanUrl.startsWith('https://')) {
+      setServerLinkError(
+        'Own-server software download URL অবশ্যই https:// দিয়ে শুরু হতে হবে।'
+      );
+      return;
+    }
+    setSavingServerLink(true);
+    try {
+      await onSaveProductServerLink({
+        product: activeProduct,
+        softwareVersion: serverVersionDraft,
+        serverDownloadUrl: cleanUrl,
+        downloadNote: serverNoteDraft,
+      });
+      setServerLinkSavedBanner(
+        cleanUrl
+          ? `"${activeProduct.title}" এর ভার্সন ও নিজস্ব সার্ভার ডাউনলোড লিংক সেভ হয়েছে।`
+          : `"${activeProduct.title}" এর ভার্সন আপডেট হয়েছে।`
+      );
+      setTimeout(() => setServerLinkSavedBanner(''), 5000);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not save own-server download link.';
+      setServerLinkError(msg);
+      onError(msg);
+    } finally {
+      setSavingServerLink(false);
     }
   };
 
@@ -345,6 +431,115 @@ export const LicenseVaultPanel: React.FC<LicenseVaultPanelProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Own-Server Specific Version & Download Link Editor for Selected Product */}
+      {activeProduct && (
+        <form
+          onSubmit={handleSaveSelectedServerLink}
+          className="bg-blue-50/60 border border-blue-200 rounded-lg p-5 space-y-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#0B1F4D] flex items-center gap-2">
+                <Download className="w-4 h-4" />
+                <span>
+                  Specific Software Version &amp; Own Server Download Link ·{' '}
+                  <span className="underline">{activeProduct.title}</span>
+                </span>
+              </h3>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                উপরের ড্রপডাউন থেকে যে সফটওয়্যার সিলেক্ট করবেন, তার নির্দিষ্ট ভার্সন ও
+                আপনার নিজস্ব সার্ভারের ডাউনলোড লিংক এখান থেকেই সেভ করতে পারবেন। অর্ডার
+                ডেলিভারির সময় লাইসেন্স কী-এর সাথে এই লিংকটিও ক্রেতার My Orders-এ যুক্ত
+                হবে।
+              </p>
+            </div>
+            {onOpenShopCatalog && (
+              <button
+                type="button"
+                onClick={onOpenShopCatalog}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-blue-300 text-[#0B1F4D] hover:bg-blue-100/60 text-xs font-semibold rounded cursor-pointer shrink-0"
+              >
+                <ShoppingBag className="w-3.5 h-3.5" />
+                <span>Post New Software Product</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Specific Software Version
+              </label>
+              <input
+                type="text"
+                maxLength={SCHEMA_LIMITS.softwareVersion.max}
+                value={serverVersionDraft}
+                onChange={(e) => setServerVersionDraft(e.target.value)}
+                placeholder="e.g. v2026.04.12 (Win 10/11 x64)"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Own Server HTTPS Download Link (Private · Buyers Only)
+              </label>
+              <input
+                type="text"
+                maxLength={SCHEMA_LIMITS.deliveredDownloadUrl.max}
+                value={serverUrlDraft}
+                onChange={(e) => {
+                  setServerUrlDraft(e.target.value);
+                  if (serverLinkError) setServerLinkError('');
+                }}
+                placeholder="https://files.yourdomain.com/software/Setup-v2026.zip"
+                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-[11px] font-medium text-slate-700 mb-1">
+                Extract / Password / Setup Instructions (Optional)
+              </label>
+              <input
+                type="text"
+                maxLength={SCHEMA_LIMITS.downloadNote.max}
+                value={serverNoteDraft}
+                onChange={(e) => setServerNoteDraft(e.target.value)}
+                placeholder="e.g. ZIP Password: alamin2026 · Run as Administrator"
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          {serverLinkError && (
+            <div className="bg-rose-50 border border-rose-200 text-rose-900 text-xs font-medium rounded px-3.5 py-2">
+              {serverLinkError}
+            </div>
+          )}
+
+          {serverLinkSavedBanner && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium rounded px-3.5 py-2 flex items-center gap-2">
+              <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>{serverLinkSavedBanner}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingServerLink}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+            >
+              {savingServerLink ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>Save Version &amp; Own Server Link</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Search & Filters */}
       <AdminSearchBar
