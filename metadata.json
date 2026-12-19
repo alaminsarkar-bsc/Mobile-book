@@ -1,6 +1,6 @@
 {
   "name": "Al Amin Hardware Academy — Mobile Repair Book",
-  "description": "Official storefront, software license shop, training & schematic repair PDF reader for Android Mobile Hardware Repair by MD Al Amin Sarkar.",
+  "description": "UnlockA2Z by Al Amin Hardware Academy — mobile repair book, software licenses, tools, live training, courses & schematic PDF by MD Al Amin Sarkar.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

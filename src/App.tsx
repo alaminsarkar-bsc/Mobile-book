@@ -1494,6 +1494,9 @@ function AppShell() {
                   <p className="text-blue-200/80 mt-0.5">
                     {siteContent.footerTagline}
                   </p>
+                  <p className="text-blue-200/70 text-[11px] mt-0.5 font-mono">
+                    Official Web Portal: UnlockA2Z (unlocka2z.pages.dev)
+                  </p>
                 </div>
               </div>
               {(() => {
