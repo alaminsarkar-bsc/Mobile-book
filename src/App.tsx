@@ -135,7 +135,7 @@ function AppShell() {
   const [wallet, setWallet] = useState<WalletRecord | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('storefront');
-  const [accountTab, setAccountTab] = useState<AccountTab>('wallet');
+  const [accountTab, setAccountTab] = useState<AccountTab>('overview');
   const [adminTab, setAdminTab] = useState<AdminTab>('orders');
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [initialCertId, setInitialCertId] = useState<string>('');
@@ -582,7 +582,7 @@ function AppShell() {
           }
           setActiveView(view);
         }}
-        onOpenAccount={(tab = 'wallet') => {
+        onOpenAccount={(tab = 'overview') => {
           setAccountTab(tab);
           setActiveView('account');
         }}

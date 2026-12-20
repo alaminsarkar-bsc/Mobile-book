@@ -228,6 +228,45 @@ export interface WalletRecord {
   updatedAt?: Timestamp;
 }
 
+export type UserProfileExperience =
+  | ''
+  | 'beginner'
+  | 'intermediate'
+  | 'professional';
+
+export interface UserProfileRecord {
+  uid: string;
+  customerId: string;
+  email: string;
+  displayName: string;
+  phone: string;
+  whatsapp: string;
+  shopName: string;
+  district: string;
+  address: string;
+  experienceLevel: UserProfileExperience;
+  bio: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+/**
+ * Generates a clean, permanent, human-friendly Support ID (e.g. AAH-482913)
+ * deterministically from any Firebase UID so users and Admin always see the
+ * exact same short code even before the user saves a profile document.
+ */
+export function formatCustomerId(uid: string): string {
+  const clean = (uid || '').trim();
+  if (!clean) return 'AAH-000000';
+  let hash = 2166136261;
+  for (let i = 0; i < clean.length; i++) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = (Math.abs(hash >>> 0) % 900000) + 100000;
+  return `AAH-${num}`;
+}
+
 export interface OrderRecord {
   id: string;
   buyerUid: string;
@@ -552,7 +591,15 @@ export const SCHEMA_LIMITS = {
   idPattern: /^[a-zA-Z0-9_-]+$/,
   tokenPattern: /^[A-Z0-9-]+$/,
   certIdPattern: /^CERT-[A-Z0-9-]+$/,
+  customerIdPattern: /^AAH-[0-9]{6}$/,
   couponCodePattern: /^[A-Z0-9_-]{3,32}$/,
+  profileName: { min: 1, max: 100 },
+  profileEmail: { max: 150 },
+  profilePhone: { max: 25 },
+  profileShopName: { max: 120 },
+  profileDistrict: { max: 60 },
+  profileAddress: { max: 240 },
+  profileBio: { max: 300 },
   bookTitle: { min: 3, max: 160 },
   bookSubtitle: { min: 3, max: 320 },
   priceBdt: { min: 1, max: 50000 },

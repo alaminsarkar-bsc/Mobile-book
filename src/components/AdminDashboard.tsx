@@ -22,6 +22,7 @@ import {
   ShoppingBag,
   Star,
   Tag,
+  Users,
   Video,
   Wallet,
   Wrench,
@@ -81,6 +82,7 @@ import {
   subscribeToAdminSupportThreads,
   subscribeToAdminTokens,
   subscribeToAdminTrainingApplications,
+  subscribeToAdminUserProfiles,
   subscribeToAdminWallets,
   subscribeToThreadMessages,
   toggleAccessTokenStatus,
@@ -93,6 +95,7 @@ import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
   DEFAULT_SITE_CONTENT,
+  formatCustomerId,
   SCHEMA_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
   type AccessScope,
@@ -124,6 +127,7 @@ import {
   type TrainingApplicationRecord,
   type TrainingPaymentStatus,
   type TrainingStatus,
+  type UserProfileRecord,
   type WalletRecord,
 } from '../types/bookStore';
 import {
@@ -140,6 +144,7 @@ import {
   VideoCoursesView,
 } from './admin/CatalogAndMediaPanel';
 import {
+  CustomerProfilesView,
   DeviceRequestsView,
   LiveSupportChatView,
   OverviewWorkspaceView,
@@ -177,6 +182,7 @@ export type AdminTab =
   | 'bundles'
   | 'remote'
   | 'training'
+  | 'customers'
   | 'wallets'
   | 'refunds'
   | 'chat'
@@ -250,6 +256,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     RefundRequestRecord[]
   >([]);
   const [tokens, setTokens] = useState<AccessTokenRecord[]>([]);
+  const [userProfiles, setUserProfiles] = useState<UserProfileRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [productLicenses, setProductLicenses] = useState<
     ProductLicenseRecord[]
@@ -592,6 +599,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? subscribeToAdminDeviceChangeRequests(setLocalDeviceChangeRequests)
         : undefined;
     const unsubTokens = subscribeToAdminTokens(setTokens);
+    const unsubProfiles = subscribeToAdminUserProfiles(setUserProfiles, (err) => {
+      setActionError(
+        err instanceof Error
+          ? `Customer profiles could not load: ${err.message}`
+          : 'Customer profiles could not load.'
+      );
+    });
     const unsubWallets = subscribeToAdminWallets(setWallets);
     const unsubLicenses = subscribeToAdminProductLicenses(setProductLicenses);
     const unsubServerLinks = subscribeToAdminProductServerLinks(setProductServerLinks);
@@ -630,6 +644,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       unsubChat?.();
       unsubDeviceReqs?.();
       unsubTokens();
+      unsubProfiles();
       unsubWallets();
       unsubLicenses();
       unsubServerLinks();
@@ -881,9 +896,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (q.length < 2) return [];
     const results: GlobalMatchItem[] = [];
 
+    for (const p of userProfiles) {
+      if (results.length >= 16) break;
+      const cid = p.customerId || formatCustomerId(p.uid);
+      if (
+        cid.toLowerCase().includes(q) ||
+        p.displayName.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        p.phone.toLowerCase().includes(q) ||
+        p.whatsapp.toLowerCase().includes(q) ||
+        p.shopName.toLowerCase().includes(q) ||
+        p.district.toLowerCase().includes(q) ||
+        p.uid.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: `profile-${p.uid}`,
+          tab: 'customers',
+          subject: `Customer · ${cid}`,
+          primary: `${p.displayName || 'Unnamed'}${p.shopName ? ` — ${p.shopName}` : ''}`,
+          secondary: [p.phone, p.district, p.email].filter(Boolean).join(' · ') || `UID: ${p.uid.slice(0, 10)}`,
+          filterText: cid,
+        });
+      }
+    }
+
     for (const o of orders) {
       if (results.length >= 16) break;
+      const buyerCustomerId = formatCustomerId(o.buyerUid);
       if (
+        buyerCustomerId.toLowerCase().includes(q) ||
         o.buyerName.toLowerCase().includes(q) ||
         o.buyerEmail.toLowerCase().includes(q) ||
         o.buyerPhone.toLowerCase().includes(q) ||
@@ -897,7 +938,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           tab: 'orders',
           subject: `Order · ${o.status}`,
           primary: `${o.buyerName} — ${o.itemTitle} (৳${o.amountBdt})`,
-          secondary: `${o.buyerEmail} · TrxID: ${o.transactionId}`,
+          secondary: `${buyerCustomerId} · ${o.buyerEmail} · TrxID: ${o.transactionId}`,
           filterText: o.buyerEmail || o.buyerName || o.transactionId,
         });
       }
@@ -905,7 +946,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
     for (const w of wallets) {
       if (results.length >= 16) break;
+      const walletCustomerId = formatCustomerId(w.uid);
       if (
+        walletCustomerId.toLowerCase().includes(q) ||
         w.displayName.toLowerCase().includes(q) ||
         w.email.toLowerCase().includes(q) ||
         w.uid.toLowerCase().includes(q)
@@ -915,8 +958,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           tab: 'wallets',
           subject: 'Customer Wallet',
           primary: `${w.displayName} — Balance ৳${w.balanceBdt.toLocaleString()}`,
-          secondary: `${w.email} · UID: ${w.uid.slice(0, 10)}`,
-          filterText: w.email || w.displayName,
+          secondary: `ID: ${walletCustomerId} · ${w.email}`,
+          filterText: walletCustomerId,
         });
       }
     }
@@ -1073,6 +1116,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return results;
   }, [
     globalQuery,
+    userProfiles,
     orders,
     wallets,
     productLicenses,
@@ -2398,6 +2442,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     {
       groupLabel: 'Wallets, Support & System',
       items: [
+        { id: 'customers', label: 'Customer Profiles', icon: Users },
         { id: 'wallets', label: 'Customer Wallets', icon: Wallet },
         {
           id: 'refunds',
@@ -3022,6 +3067,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )
               }
               onError={setActionError}
+            />
+          )}
+
+          {tab === 'customers' && (
+            <CustomerProfilesView
+              profiles={userProfiles}
+              wallets={wallets}
+              orders={orders}
+              whatsappNumber={settings.whatsappNumber}
+              searchSeed={searchSeed}
+              onOpenWalletForUser={(customerId) =>
+                navigateWithOptionalSearch('wallets', customerId)
+              }
+              onOpenOrdersForUser={(searchText) =>
+                navigateWithOptionalSearch('orders', searchText)
+              }
+              onOpenChatForUser={(uid) => {
+                setSelectedChatUid(uid);
+                setTab('chat');
+                setMobileNavOpen(false);
+              }}
             />
           )}
 

@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Home,
   KeyRound,
+  LayoutDashboard,
   LogOut,
   Menu,
   MessageCircle,
@@ -437,6 +438,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                       type="button"
                       onClick={() => {
                         setAccountMenuOpen(false);
+                        onOpenAccount('overview');
+                      }}
+                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <LayoutDashboard className="w-4 h-4 text-[#0B1F4D]" />
+                      <span>Account Overview</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
                         onOpenAccount('wallet');
                       }}
                       className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
@@ -472,6 +485,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <Award className="w-4 h-4 text-amber-600" />
                       <span>My Certificates</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        onOpenAccount('profile');
+                      }}
+                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                    >
+                      <UserCircle2 className="w-4 h-4 text-slate-600" />
+                      <span>Profile &amp; Security</span>
                     </button>
 
                     {isAdmin && (
@@ -859,7 +884,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={() =>
                     tab.id === 'account'
-                      ? onOpenAccount('wallet')
+                      ? onOpenAccount('overview')
                       : onNavigate(tab.id)
                   }
                   className={`relative h-full flex flex-col items-center justify-center gap-1 text-[11px] transition-colors cursor-pointer ${

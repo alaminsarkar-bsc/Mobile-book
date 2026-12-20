@@ -15,6 +15,7 @@ import {
   signInWithPhoneNumber,
   signInWithPopup,
   signOut,
+  updateProfile,
   type ConfirmationResult,
   type User,
 } from 'firebase/auth';
@@ -193,6 +194,19 @@ export async function refreshCurrentUser(): Promise<User | null> {
   if (!auth.currentUser) return null;
   await reload(auth.currentUser);
   await auth.currentUser.getIdToken(true);
+  return auth.currentUser;
+}
+
+export async function updateUserDisplayName(displayName: string): Promise<User> {
+  if (!auth.currentUser) {
+    throw new Error('Please sign in first.');
+  }
+  const cleanName = displayName.trim();
+  if (cleanName.length < 2) {
+    throw new Error('অনুগ্রহ করে কমপক্ষে ২ অক্ষরের একটি সঠিক নাম লিখুন।');
+  }
+  await updateProfile(auth.currentUser, { displayName: cleanName });
+  await reload(auth.currentUser);
   return auth.currentUser;
 }
 

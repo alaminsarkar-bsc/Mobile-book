@@ -28,6 +28,7 @@ import {
   DEFAULT_SITE_CONTENT,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
+  formatCustomerId,
   formatSupportContact,
   normalizeMfsMode,
   SCHEMA_LIMITS,
@@ -88,6 +89,8 @@ import {
   type SupportThreadRecord,
   type TechResourceAccessLevel,
   type TechResourceCategory,
+  type UserProfileExperience,
+  type UserProfileRecord,
   type TechResourceRecord,
   type TokenStatus,
   type TrainingApplicationRecord,
@@ -6262,4 +6265,201 @@ export async function deleteNoticeAdmin(noticeId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ==================== USER PROFILES & FRIENDLY SUPPORT IDs ====================
+
+function mapUserProfileDoc(
+  uid: string,
+  data: Record<string, unknown>
+): UserProfileRecord {
+  const rawExp = String(data.experienceLevel ?? '');
+  const experienceLevel: UserProfileExperience =
+    rawExp === 'beginner' ||
+    rawExp === 'intermediate' ||
+    rawExp === 'professional'
+      ? rawExp
+      : '';
+  const rawCustomerId = String(data.customerId ?? '').trim();
+  const customerId = SCHEMA_LIMITS.customerIdPattern.test(rawCustomerId)
+    ? rawCustomerId
+    : formatCustomerId(uid);
+  return {
+    uid,
+    customerId,
+    email: String(data.email ?? ''),
+    displayName: String(data.displayName ?? ''),
+    phone: String(data.phone ?? ''),
+    whatsapp: String(data.whatsapp ?? ''),
+    shopName: String(data.shopName ?? ''),
+    district: String(data.district ?? ''),
+    address: String(data.address ?? ''),
+    experienceLevel,
+    bio: String(data.bio ?? ''),
+    createdAt: data.createdAt as UserProfileRecord['createdAt'],
+    updatedAt: data.updatedAt as UserProfileRecord['updatedAt'],
+  };
+}
+
+export async function fetchUserProfile(
+  uid: string
+): Promise<UserProfileRecord | null> {
+  if (!uid || !SCHEMA_LIMITS.idPattern.test(uid)) return null;
+  const path = `userProfiles/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'userProfiles', uid));
+    if (!snap.exists()) return null;
+    return mapUserProfileDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveUserProfile(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  phone: string;
+  whatsapp: string;
+  shopName: string;
+  district: string;
+  address: string;
+  experienceLevel: UserProfileExperience;
+  bio: string;
+}): Promise<UserProfileRecord> {
+  const uid = params.uid.trim();
+  if (!uid || !SCHEMA_LIMITS.idPattern.test(uid)) {
+    throw new Error('Invalid user account ID.');
+  }
+  const displayName = params.displayName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.profileName.max);
+  if (displayName.length < SCHEMA_LIMITS.profileName.min) {
+    throw new Error('অনুগ্রহ করে আপনার পুরো নাম লিখুন।');
+  }
+  const email = params.email.trim().slice(0, SCHEMA_LIMITS.profileEmail.max);
+  const phone = params.phone.trim().slice(0, SCHEMA_LIMITS.profilePhone.max);
+  const whatsapp = params.whatsapp
+    .trim()
+    .slice(0, SCHEMA_LIMITS.profilePhone.max);
+  const shopName = params.shopName
+    .trim()
+    .slice(0, SCHEMA_LIMITS.profileShopName.max);
+  const district = params.district
+    .trim()
+    .slice(0, SCHEMA_LIMITS.profileDistrict.max);
+  const address = params.address
+    .trim()
+    .slice(0, SCHEMA_LIMITS.profileAddress.max);
+  const bio = params.bio.trim().slice(0, SCHEMA_LIMITS.profileBio.max);
+  const experienceLevel: UserProfileExperience =
+    params.experienceLevel === 'beginner' ||
+    params.experienceLevel === 'intermediate' ||
+    params.experienceLevel === 'professional'
+      ? params.experienceLevel
+      : '';
+
+  const path = `userProfiles/${uid}`;
+  const ref = doc(db, 'userProfiles', uid);
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as Record<string, unknown>;
+      const existingCustomerId = String(existingData.customerId ?? '').trim();
+      const customerId = SCHEMA_LIMITS.customerIdPattern.test(
+        existingCustomerId
+      )
+        ? existingCustomerId
+        : formatCustomerId(uid);
+      await updateDoc(ref, {
+        email,
+        displayName,
+        phone,
+        whatsapp,
+        shopName,
+        district,
+        address,
+        experienceLevel,
+        bio,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        uid,
+        customerId,
+        email,
+        displayName,
+        phone,
+        whatsapp,
+        shopName,
+        district,
+        address,
+        experienceLevel,
+        bio,
+        createdAt: existingData.createdAt as UserProfileRecord['createdAt'],
+      };
+    }
+
+    const customerId = formatCustomerId(uid);
+    await setDoc(ref, {
+      uid,
+      customerId,
+      email,
+      displayName,
+      phone,
+      whatsapp,
+      shopName,
+      district,
+      address,
+      experienceLevel,
+      bio,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      uid,
+      customerId,
+      email,
+      displayName,
+      phone,
+      whatsapp,
+      shopName,
+      district,
+      address,
+      experienceLevel,
+      bio,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeToAdminUserProfiles(
+  onData: (profiles: UserProfileRecord[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const path = 'userProfiles';
+  const q = query(
+    collection(db, path),
+    orderBy('updatedAt', 'desc'),
+    limit(150)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(
+        snapshot.docs.map((d) =>
+          mapUserProfileDoc(d.id, d.data() as Record<string, unknown>)
+        )
+      );
+    },
+    (error) => {
+      if (onError) {
+        console.error('Firestore Error on userProfiles:', error);
+        onError(error);
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
 

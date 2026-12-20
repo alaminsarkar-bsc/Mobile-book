@@ -24,6 +24,10 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
     }
 
+    function isValidCustomerId(id) {
+      return id is string && id.size() == 10 && id.matches('^AAH-[0-9]{6}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -840,6 +844,33 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: UserProfile (PII isolated to owner or Admin; permanent AAH-XXXXXX support ID)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'customerId', 'email', 'displayName', 'phone', 'whatsapp',
+        'shopName', 'district', 'address', 'experienceLevel', 'bio',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'customerId', 'email', 'displayName', 'phone', 'whatsapp',
+        'shopName', 'district', 'address', 'experienceLevel', 'bio',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      isValidCustomerId(data.customerId) &&
+      data.email is string && data.email.size() <= 150 &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+      data.phone is string && data.phone.size() <= 25 &&
+      data.whatsapp is string && data.whatsapp.size() <= 25 &&
+      data.shopName is string && data.shopName.size() <= 120 &&
+      data.district is string && data.district.size() <= 60 &&
+      data.address is string && data.address.size() <= 240 &&
+      data.experienceLevel in ['', 'beginner', 'intermediate', 'professional'] &&
+      data.bio is string && data.bio.size() <= 300 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book)
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
@@ -1564,6 +1595,37 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time;
       allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    // Private Customer Profiles & Friendly Support IDs (Owner or Admin only; no cross-user scraping)
+    match /userProfiles/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isVerifiedUser() &&
+        uid == request.auth.uid &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'displayName', 'phone', 'whatsapp',
+              'shopName', 'district', 'address', 'experienceLevel', 'bio', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
     }
   }
 }

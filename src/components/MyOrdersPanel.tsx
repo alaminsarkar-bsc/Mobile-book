@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   BookOpen,
@@ -16,10 +16,12 @@ import {
   Printer,
   ReceiptText,
   RefreshCcw,
+  Search,
   Tag,
   Truck,
   Wallet,
   Wrench,
+  X,
   XCircle,
 } from 'lucide-react';
 import { buildRefundApplicationUrl } from '../services/storeService';
@@ -62,7 +64,89 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'approved' | 'issues'
+  >('all');
+  const [categoryFilter, setCategoryFilter] = useState<
+    'all' | 'book' | 'product' | 'course' | 'remote' | 'wallet'
+  >('all');
   const refundByOrderId = new Map(refundRequests.map((r) => [r.orderId, r]));
+
+  const statusCounts = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    let issues = 0;
+    for (const o of orders) {
+      if (o.status === 'pending' || o.status === 'in_progress') pending++;
+      else if (o.status === 'approved' || o.status === 'completed') approved++;
+      else if (o.status === 'rejected' || o.status === 'service_failed')
+        issues++;
+    }
+    return { all: orders.length, pending, approved, issues };
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (
+        statusFilter === 'pending' &&
+        o.status !== 'pending' &&
+        o.status !== 'in_progress'
+      ) {
+        return false;
+      }
+      if (
+        statusFilter === 'approved' &&
+        o.status !== 'approved' &&
+        o.status !== 'completed'
+      ) {
+        return false;
+      }
+      if (
+        statusFilter === 'issues' &&
+        o.status !== 'rejected' &&
+        o.status !== 'service_failed'
+      ) {
+        return false;
+      }
+      if (categoryFilter !== 'all') {
+        const cat = o.orderCategory || 'book';
+        if (categoryFilter === 'book') {
+          if (cat !== 'book' && cat !== 'bundle') return false;
+        } else if (cat !== categoryFilter) {
+          return false;
+        }
+      }
+      if (q) {
+        const haystack = [
+          o.id,
+          o.itemTitle,
+          o.transactionId,
+          o.accessTokenCode,
+          o.deliveredLicense,
+          o.softwareVersion,
+          o.orderCategory,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, searchQuery, statusFilter, categoryFilter]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    statusFilter !== 'all' ||
+    categoryFilter !== 'all';
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCategoryFilter('all');
+  };
 
   const handleCopyToken = async (tokenCode: string) => {
     try {
@@ -182,7 +266,114 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {orders.map((order) => {
+          {/* Compact Search & Filter Bar */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by order ID, product, TrxID, token or license..."
+                  className="w-full min-h-[40px] pl-9 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={categoryFilter}
+                onChange={(e) =>
+                  setCategoryFilter(
+                    e.target.value as
+                      | 'all'
+                      | 'book'
+                      | 'product'
+                      | 'course'
+                      | 'remote'
+                      | 'wallet'
+                  )
+                }
+                aria-label="Filter by category"
+                className="min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer shrink-0"
+              >
+                <option value="all">All Categories</option>
+                <option value="book">Books &amp; Bundles</option>
+                <option value="product">Shop &amp; Software</option>
+                <option value="course">Video Courses</option>
+                <option value="remote">Remote Services</option>
+                <option value="wallet">Wallet Deposits</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+                {(
+                  [
+                    { id: 'all', label: `All (${statusCounts.all})` },
+                    { id: 'pending', label: `Pending (${statusCounts.pending})` },
+                    {
+                      id: 'approved',
+                      label: `Approved (${statusCounts.approved})`,
+                    },
+                    { id: 'issues', label: `Issues (${statusCounts.issues})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`min-h-[32px] px-3 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      statusFilter === tab.id
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center">
+              <Search className="w-8 h-8 text-slate-300 mx-auto mb-2.5" />
+              <p className="text-sm font-semibold text-slate-900">
+                No matching orders found
+              </p>
+              <p className="text-xs text-slate-500 mt-1 mb-4">
+                আপনার সার্চ বা ফিল্টারের সাথে কোনো অর্ডার মেলেনি।
+              </p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[38px] px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Show All Orders
+              </button>
+            </div>
+          ) : (
+            filteredOrders.map((order) => {
             const isApprovedToken =
               order.status === 'approved' && Boolean(order.accessTokenCode);
             const hasDeliveredLicense =
@@ -716,7 +907,8 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
       )}
 

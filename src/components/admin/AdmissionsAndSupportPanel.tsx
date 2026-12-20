@@ -11,23 +11,31 @@ import {
   Laptop,
   Link2,
   Loader2,
+  MapPin,
+  MessageCircle,
   MessageSquare,
   MonitorSmartphone,
   Pencil,
+  Phone,
   Plus,
+  ReceiptText,
   RefreshCcw,
   Send,
   Settings,
   ShieldAlert,
   Smartphone,
+  Store,
   Trash2,
   Unlink,
+  Users,
   Wallet,
   XCircle,
 } from 'lucide-react';
 import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
+  formatCustomerId,
+  formatSupportContact,
   SOFTWARE_BOOK_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
@@ -46,6 +54,8 @@ import {
   type TrainingApplicationRecord,
   type TrainingPaymentStatus,
   type TrainingStatus,
+  type UserProfileExperience,
+  type UserProfileRecord,
   type WalletRecord,
 } from '../../types/bookStore';
 import {
@@ -1301,6 +1311,7 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
     if (!q) return wallets;
     return wallets.filter(
       (w) =>
+        formatCustomerId(w.uid).toLowerCase().includes(q) ||
         w.displayName.toLowerCase().includes(q) ||
         w.email.toLowerCase().includes(q) ||
         w.uid.toLowerCase().includes(q)
@@ -1312,13 +1323,13 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
       <AdminSubjectHeader
         subjectGroup="Wallets, Support & System"
         title="Customer Wallet Balances"
-        description="যেকোনো কাস্টমারের নাম, ইমেইল বা UID দিয়ে খুঁজে সরাসরি ওয়ালেট ব্যালেন্স এডিট অথবা রিসেট করুন।"
+        description="যেকোনো কাস্টমারের Support ID (AAH-XXXXXX), নাম, ইমেইল বা UID দিয়ে খুঁজে সরাসরি ওয়ালেট ব্যালেন্স এডিট অথবা রিসেট করুন।"
       />
 
       <AdminSearchBar
         value={searchQuery}
         onChange={setSearchQuery}
-        placeholder="Search wallets by user display name, email, or UID..."
+        placeholder="Search by Support ID (AAH-XXXXXX), name, email, or UID..."
         totalCount={wallets.length}
         filteredCount={filteredWallets.length}
       />
@@ -1339,10 +1350,14 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
               {filteredWallets.map((w) => {
                 const busy = updatingWalletUid === w.uid;
                 const draft = walletDraftAmounts[w.uid] ?? String(w.balanceBdt);
+                const customerId = formatCustomerId(w.uid);
                 return (
                   <tr key={w.uid} className="hover:bg-slate-50/60">
                     <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900">
+                      <p className="font-mono text-xs font-bold text-[#0B1F4D] tabular-nums">
+                        ID: {customerId}
+                      </p>
+                      <p className="font-semibold text-slate-900 mt-0.5">
                         {w.displayName}
                       </p>
                       <p className="text-xs text-slate-500 break-all">
@@ -1400,6 +1415,493 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
                     className="py-10 text-center text-sm text-slate-500"
                   >
                     No customer wallets match your search.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ==================== 5B. CUSTOMER PROFILES DIRECTORY ====================
+
+interface CustomerDirectoryEntry {
+  uid: string;
+  customerId: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  whatsapp: string;
+  shopName: string;
+  district: string;
+  address: string;
+  experienceLevel: UserProfileExperience;
+  bio: string;
+  hasProfile: boolean;
+  walletBalanceBdt: number;
+  totalSpentBdt: number;
+  orderCount: number;
+}
+
+const EXPERIENCE_LABEL_MAP: Record<UserProfileExperience, string> = {
+  '': 'Not set',
+  beginner: 'Beginner',
+  intermediate: 'Intermediate',
+  professional: 'Professional',
+};
+
+type CustomerFilterMode =
+  | 'all'
+  | 'saved'
+  | 'professional'
+  | 'intermediate'
+  | 'beginner'
+  | 'unfilled';
+
+interface CustomerProfilesViewProps {
+  profiles: UserProfileRecord[];
+  wallets: WalletRecord[];
+  orders: OrderRecord[];
+  whatsappNumber?: string;
+  searchSeed?: SearchSeed;
+  onOpenWalletForUser?: (customerId: string) => void;
+  onOpenOrdersForUser?: (searchText: string) => void;
+  onOpenChatForUser?: (uid: string) => void;
+}
+
+export const CustomerProfilesView: React.FC<CustomerProfilesViewProps> = ({
+  profiles,
+  wallets,
+  orders,
+  searchSeed,
+  onOpenWalletForUser,
+  onOpenOrdersForUser,
+  onOpenChatForUser,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterMode, setFilterMode] = useState<CustomerFilterMode>('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchSeed && searchSeed.seq > 0) {
+      setSearchQuery(searchSeed.text);
+      setFilterMode('all');
+    }
+  }, [searchSeed]);
+
+  const entries = useMemo<CustomerDirectoryEntry[]>(() => {
+    const byUid = new Map<string, CustomerDirectoryEntry>();
+
+    const ensureEntry = (uid: string): CustomerDirectoryEntry => {
+      const existing = byUid.get(uid);
+      if (existing) return existing;
+      const created: CustomerDirectoryEntry = {
+        uid,
+        customerId: formatCustomerId(uid),
+        displayName: '',
+        email: '',
+        phone: '',
+        whatsapp: '',
+        shopName: '',
+        district: '',
+        address: '',
+        experienceLevel: '',
+        bio: '',
+        hasProfile: false,
+        walletBalanceBdt: 0,
+        totalSpentBdt: 0,
+        orderCount: 0,
+      };
+      byUid.set(uid, created);
+      return created;
+    };
+
+    for (const p of profiles) {
+      if (!p.uid) continue;
+      const item = ensureEntry(p.uid);
+      item.customerId = p.customerId || formatCustomerId(p.uid);
+      item.displayName = p.displayName || item.displayName;
+      item.email = p.email || item.email;
+      item.phone = p.phone || item.phone;
+      item.whatsapp = p.whatsapp || item.whatsapp;
+      item.shopName = p.shopName || item.shopName;
+      item.district = p.district || item.district;
+      item.address = p.address || item.address;
+      item.experienceLevel = p.experienceLevel || item.experienceLevel;
+      item.bio = p.bio || item.bio;
+      item.hasProfile = true;
+    }
+
+    for (const w of wallets) {
+      if (!w.uid) continue;
+      const item = ensureEntry(w.uid);
+      item.displayName = item.displayName || w.displayName || '';
+      item.email = item.email || w.email || '';
+      item.walletBalanceBdt = w.balanceBdt;
+      item.totalSpentBdt = w.totalSpentBdt;
+    }
+
+    for (const o of orders) {
+      if (!o.buyerUid) continue;
+      const item = ensureEntry(o.buyerUid);
+      item.displayName = item.displayName || o.buyerName || '';
+      item.email = item.email || o.buyerEmail || '';
+      item.phone = item.phone || o.buyerPhone || '';
+      item.orderCount += 1;
+    }
+
+    return Array.from(byUid.values()).sort((a, b) => {
+      if (a.hasProfile !== b.hasProfile) return a.hasProfile ? -1 : 1;
+      if (b.orderCount !== a.orderCount) return b.orderCount - a.orderCount;
+      if (b.walletBalanceBdt !== a.walletBalanceBdt) {
+        return b.walletBalanceBdt - a.walletBalanceBdt;
+      }
+      return (a.displayName || a.email || a.customerId).localeCompare(
+        b.displayName || b.email || b.customerId
+      );
+    });
+  }, [profiles, wallets, orders]);
+
+  const stats = useMemo(() => {
+    let savedCount = 0;
+    let walletCount = 0;
+    let totalOrders = 0;
+    for (const e of entries) {
+      if (e.hasProfile) savedCount += 1;
+      if (e.walletBalanceBdt > 0) walletCount += 1;
+      totalOrders += e.orderCount;
+    }
+    return { total: entries.length, savedCount, walletCount, totalOrders };
+  }, [entries]);
+
+  const filteredEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return entries.filter((e) => {
+      if (filterMode === 'saved' && !e.hasProfile) return false;
+      if (filterMode === 'unfilled' && e.hasProfile) return false;
+      if (
+        (filterMode === 'professional' ||
+          filterMode === 'intermediate' ||
+          filterMode === 'beginner') &&
+        e.experienceLevel !== filterMode
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        e.customerId.toLowerCase().includes(q) ||
+        e.displayName.toLowerCase().includes(q) ||
+        e.email.toLowerCase().includes(q) ||
+        e.phone.toLowerCase().includes(q) ||
+        e.whatsapp.toLowerCase().includes(q) ||
+        e.shopName.toLowerCase().includes(q) ||
+        e.district.toLowerCase().includes(q) ||
+        e.address.toLowerCase().includes(q) ||
+        e.bio.toLowerCase().includes(q) ||
+        e.uid.toLowerCase().includes(q)
+      );
+    });
+  }, [entries, filterMode, searchQuery]);
+
+  const handleCopyId = async (idText: string) => {
+    try {
+      await navigator.clipboard.writeText(idText);
+      setCopiedId(idText);
+      setTimeout(() => setCopiedId((prev) => (prev === idText ? null : prev)), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const filterTabs: Array<{ id: CustomerFilterMode; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'saved', label: 'Biodata Saved' },
+    { id: 'professional', label: 'Professional' },
+    { id: 'intermediate', label: 'Intermediate' },
+    { id: 'beginner', label: 'Beginner' },
+    { id: 'unfilled', label: 'Not Filled' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <AdminSubjectHeader
+        subjectGroup="Wallets, Support & System"
+        title="Customer Profiles & Support IDs"
+        description="কাস্টমারের Support ID (AAH-XXXXXX), নাম, মোবাইল, WhatsApp, দোকানের নাম, জেলা বা ইমেইল দিয়ে যেকোনো ইউজারকে সাথে সাথে খুঁজে বের করুন।"
+      />
+
+      {/* Compact single-elevation summary metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-lg px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+            Total Customers
+          </p>
+          <p className="mt-1 text-xl font-bold font-mono text-[#0B1F4D] tabular-nums">
+            {stats.total}
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+            Biodata Saved
+          </p>
+          <p className="mt-1 text-xl font-bold font-mono text-emerald-700 tabular-nums">
+            {stats.savedCount}
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+            Active Wallet Bal
+          </p>
+          <p className="mt-1 text-xl font-bold font-mono text-[#0B1F4D] tabular-nums">
+            {stats.walletCount}
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg px-4 py-3">
+          <p className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+            Linked Orders
+          </p>
+          <p className="mt-1 text-xl font-bold font-mono text-slate-900 tabular-nums">
+            {stats.totalOrders}
+          </p>
+        </div>
+      </div>
+
+      <AdminSearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Search by Support ID (AAH-XXXXXX), name, phone, WhatsApp, shop, district, or email..."
+        totalCount={entries.length}
+        filteredCount={filteredEntries.length}
+      />
+
+      {/* Filter segmented bar */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {filterTabs.map((t) => {
+          const active = filterMode === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setFilterMode(t.id)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-mono uppercase text-slate-500">
+                <th className="py-3 px-4">Support ID</th>
+                <th className="py-3 px-4">Customer & Shop</th>
+                <th className="py-3 px-4">Contact & Location</th>
+                <th className="py-3 px-4">Wallet / Orders</th>
+                <th className="py-3 px-4 text-right">Quick Open</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {filteredEntries.map((c) => {
+                const displayName = c.displayName || 'Unnamed Customer';
+                const initial = displayName.charAt(0).toUpperCase();
+                const hasPhone = c.phone.trim().length > 0;
+                const waSource = c.whatsapp.trim() || c.phone.trim();
+                const waInfo = waSource
+                  ? formatSupportContact(
+                      waSource,
+                      `আসসালামু আলাইকুম ${displayName}, Al Amin Hardware Academy থেকে বলছি (Support ID: ${c.customerId})।`
+                    )
+                  : null;
+                const telInfo = hasPhone ? formatSupportContact(c.phone) : null;
+                const isCopied = copiedId === c.customerId;
+
+                return (
+                  <tr key={c.uid} className="hover:bg-slate-50/70 align-top">
+                    {/* Support ID */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyId(c.customerId)}
+                        className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#0B1F4D] bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded px-2 py-1 tabular-nums cursor-pointer transition-colors"
+                        title="Copy Support ID"
+                      >
+                        {c.customerId}
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-slate-500" />
+                        )}
+                      </button>
+                      <p className="mt-1.5 text-[10px] font-mono text-slate-400">
+                        {c.hasProfile ? 'Biodata saved' : 'Auto from orders/wallet'}
+                      </p>
+                      <p className="text-[10px] font-mono text-slate-400 truncate max-w-[130px]" title={c.uid}>
+                        UID: {c.uid.slice(0, 10)}...
+                      </p>
+                    </td>
+
+                    {/* Customer & Shop */}
+                    <td className="py-3.5 px-4 min-w-[200px]">
+                      <div className="flex items-start gap-2.5">
+                        <span className="w-8 h-8 rounded-md bg-[#0B1F4D]/8 text-[#0B1F4D] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                          {initial}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 leading-snug">
+                            {displayName}
+                          </p>
+                          {c.shopName && (
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-slate-700">
+                              <Store className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span>{c.shopName}</span>
+                            </p>
+                          )}
+                          {c.email && (
+                            <p className="text-xs text-slate-500 break-all mt-0.5">
+                              {c.email}
+                            </p>
+                          )}
+                          {c.bio && (
+                            <p className="mt-1.5 text-[11px] text-slate-600 leading-relaxed max-w-sm border-l-2 border-slate-200 pl-2">
+                              {c.bio}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Contact & Location */}
+                    <td className="py-3.5 px-4 min-w-[210px]">
+                      <div className="space-y-1 text-xs">
+                        {hasPhone ? (
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-slate-800 tabular-nums">
+                              {c.phone}
+                            </span>
+                            {telInfo && (
+                              <a
+                                href={telInfo.telHref}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B1F4D] hover:underline"
+                                title="Call customer"
+                              >
+                                <Phone className="w-3 h-3" />
+                                Call
+                              </a>
+                            )}
+                            {waInfo && (
+                              <a
+                                href={waInfo.whatsappHref}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                                title="Open WhatsApp chat"
+                              >
+                                <MessageCircle className="w-3 h-3" />
+                                WA
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-slate-400">No phone added</p>
+                        )}
+                        {c.whatsapp && c.whatsapp !== c.phone && (
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            WA: {c.whatsapp}
+                          </p>
+                        )}
+                        {(c.district || c.address) && (
+                          <p className="inline-flex items-start gap-1 text-slate-600">
+                            <MapPin className="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />
+                            <span>
+                              {[c.district, c.address].filter(Boolean).join(' · ')}
+                            </span>
+                          </p>
+                        )}
+                        {c.experienceLevel && (
+                          <p className="text-[11px] font-medium text-slate-500">
+                            Level: {EXPERIENCE_LABEL_MAP[c.experienceLevel]}
+                          </p>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Wallet / Orders */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <p className="font-mono font-bold text-emerald-700 tabular-nums">
+                        ৳{c.walletBalanceBdt.toLocaleString()}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-500 tabular-nums mt-0.5">
+                        Spent: ৳{c.totalSpentBdt.toLocaleString()}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-700 tabular-nums mt-0.5">
+                        Orders: {c.orderCount}
+                      </p>
+                    </td>
+
+                    {/* Quick Open */}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {onOpenOrdersForUser && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenOrdersForUser(c.email || c.phone || c.displayName || c.uid)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded cursor-pointer"
+                            title="View customer orders"
+                          >
+                            <ReceiptText className="w-3.5 h-3.5" />
+                            Orders
+                          </button>
+                        )}
+                        {onOpenWalletForUser && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenWalletForUser(c.customerId)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 rounded cursor-pointer"
+                            title="Open customer wallet"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                            Wallet
+                          </button>
+                        )}
+                        {onOpenChatForUser && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenChatForUser(c.uid)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-[#0B1F4D] hover:bg-[#132F73] text-white rounded cursor-pointer"
+                            title="Open live chat"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            Chat
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filteredEntries.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center">
+                    <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-medium text-slate-600">
+                      No matching customer found.
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Try searching with a Support ID like AAH-482913, phone number, email, or name.
+                    </p>
                   </td>
                 </tr>
               )}
