@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   AlertCircle,
   BookOpen,
@@ -347,7 +347,6 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       cMapUrl: `${PDFJS_ASSET_BASE}cmaps/`,
       cMapPacked: true,
       standardFontDataUrl: `${PDFJS_ASSET_BASE}standard_fonts/`,
-      wasmUrl: `${PDFJS_ASSET_BASE}wasm/`,
       // Render embedded font glyphs directly as crisp canvas vector paths so
       // Android/iOS browser font sanitizers never mangle Bengali conjuncts.
       disableFontFace: true,
@@ -481,7 +480,6 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         const task = page.render({
           canvasContext: ctx,
           viewport,
-          canvas,
         });
         renderTaskRef.current = task;
         return task.promise;
