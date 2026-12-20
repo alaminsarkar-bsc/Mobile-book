@@ -1495,7 +1495,7 @@ function AppShell() {
                     {siteContent.footerTagline}
                   </p>
                   <p className="text-blue-200/70 text-[11px] mt-0.5 font-mono">
-                    Official Web Portal: UnlockA2Z (unlocka2z.pages.dev)
+                    Official Web Portal: UnlockA2Z (https://unlocka2z.pages.dev)
                   </p>
                 </div>
               </div>

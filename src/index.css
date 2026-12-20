@@ -95,3 +95,21 @@
 .reader-scroll::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+@media print {
+  body.printing-id-card * {
+    visibility: hidden;
+  }
+  body.printing-id-card .id-card-print-overlay,
+  body.printing-id-card .id-card-print-overlay * {
+    visibility: visible;
+  }
+  body.printing-id-card .id-card-print-overlay {
+    position: absolute;
+    inset: 0;
+    background: #ffffff !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+

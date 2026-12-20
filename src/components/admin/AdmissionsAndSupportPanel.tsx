@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   GraduationCap,
+  IdCard,
   KeyRound,
   Laptop,
   Link2,
@@ -63,6 +64,10 @@ import {
   AdminSubjectHeader,
   ChatUserAvatar,
 } from './AdminShared';
+import {
+  StudentIdCardModal,
+  type StudentIdCardData,
+} from '../StudentIdCardModal';
 
 export interface SearchSeed {
   text: string;
@@ -1476,6 +1481,7 @@ export const CustomerProfilesView: React.FC<CustomerProfilesViewProps> = ({
   profiles,
   wallets,
   orders,
+  whatsappNumber,
   searchSeed,
   onOpenWalletForUser,
   onOpenOrdersForUser,
@@ -1484,6 +1490,8 @@ export const CustomerProfilesView: React.FC<CustomerProfilesViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<CustomerFilterMode>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedIdCard, setSelectedIdCard] =
+    useState<StudentIdCardData | null>(null);
 
   useEffect(() => {
     if (searchSeed && searchSeed.seq > 0) {
@@ -1851,6 +1859,29 @@ export const CustomerProfilesView: React.FC<CustomerProfilesViewProps> = ({
                     {/* Quick Open */}
                     <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedIdCard({
+                              uid: c.uid,
+                              customerId: c.customerId,
+                              displayName: displayName,
+                              email: c.email,
+                              phone: c.phone,
+                              whatsapp: c.whatsapp,
+                              shopName: c.shopName,
+                              district: c.district,
+                              address: c.address,
+                              experienceLevel: c.experienceLevel,
+                              isVerified: c.hasProfile || c.orderCount > 0,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-[#0B1F4D] rounded cursor-pointer"
+                          title="View / Print Student ID Card"
+                        >
+                          <IdCard className="w-3.5 h-3.5" />
+                          ID Card
+                        </button>
                         {onOpenOrdersForUser && (
                           <button
                             type="button"
@@ -1909,6 +1940,14 @@ export const CustomerProfilesView: React.FC<CustomerProfilesViewProps> = ({
           </table>
         </div>
       </div>
+
+      <StudentIdCardModal
+        isOpen={Boolean(selectedIdCard)}
+        data={selectedIdCard}
+        supportPhone={whatsappNumber}
+        allowPhotoUpload
+        onClose={() => setSelectedIdCard(null)}
+      />
     </div>
   );
 };

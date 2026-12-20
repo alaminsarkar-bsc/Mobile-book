@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   FileText,
+  IdCard,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -50,6 +51,11 @@ import {
 } from '../types/bookStore';
 import { PrintableCertificateModal } from './CertificatePortalView';
 import { MyOrdersPanel } from './MyOrdersPanel';
+import {
+  StudentIdCardFace,
+  StudentIdCardModal,
+  type StudentIdCardData,
+} from './StudentIdCardModal';
 import { WalletPanel } from './WalletPanel';
 
 export type AccountTab =
@@ -194,7 +200,23 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
     message: string;
   } | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [showIdCardModal, setShowIdCardModal] = useState(false);
+  const [idCardPhotoPreview, setIdCardPhotoPreview] = useState('');
   const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    if (!user || typeof window === 'undefined') {
+      setIdCardPhotoPreview('');
+      return;
+    }
+    try {
+      setIdCardPhotoPreview(
+        window.localStorage.getItem(`alamin_id_card_photo_v1_${user.uid}`) || ''
+      );
+    } catch {
+      setIdCardPhotoPreview('');
+    }
+  }, [user, showIdCardModal]);
 
   // Load saved biodata profile from Firestore whenever user changes
   useEffect(() => {
@@ -283,6 +305,40 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
       ),
     [settings.whatsappNumber, customerId, user, savedDisplayName]
   );
+
+  const studentIdCardData = useMemo<StudentIdCardData | null>(() => {
+    if (!user) return null;
+    return {
+      uid: user.uid,
+      customerId: customerId || formatCustomerId(user.uid),
+      displayName:
+        displayNameDraft.trim() ||
+        savedDisplayName.trim() ||
+        user.displayName?.trim() ||
+        user.email?.split('@')[0] ||
+        user.phoneNumber ||
+        'Academy Member',
+      email: user.email || '',
+      phone: phoneDraft || user.phoneNumber || '',
+      whatsapp: whatsappDraft || phoneDraft || user.phoneNumber || '',
+      shopName: shopNameDraft,
+      district: districtDraft,
+      address: addressDraft,
+      experienceLevel: experienceDraft,
+      isVerified: user.emailVerified,
+    };
+  }, [
+    user,
+    customerId,
+    displayNameDraft,
+    savedDisplayName,
+    phoneDraft,
+    whatsappDraft,
+    shopNameDraft,
+    districtDraft,
+    addressDraft,
+    experienceDraft,
+  ]);
 
   if (!user) {
     return (
@@ -745,6 +801,14 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowIdCardModal(true)}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <IdCard className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                    <span>View ID Card</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => onChangeTab('profile')}
                     className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
                   >
@@ -1182,6 +1246,65 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 </div>
               </div>
 
+              {/* Live Digital Student ID Card Preview */}
+              {studentIdCardData && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col md:flex-row items-center gap-6">
+                  <button
+                    type="button"
+                    onClick={() => setShowIdCardModal(true)}
+                    className="cursor-pointer transition-transform hover:scale-[1.015] shrink-0"
+                    title="Open full Student ID Card (Front & Back)"
+                  >
+                    <StudentIdCardFace
+                      side="front"
+                      data={studentIdCardData}
+                      photoDataUrl={idCardPhotoPreview}
+                      supportPhone={settings.whatsappNumber}
+                      compact
+                    />
+                  </button>
+
+                  <div className="flex-1 min-w-0 space-y-3 text-center md:text-left">
+                    <div>
+                      <p className="text-xs font-mono font-bold uppercase tracking-wider text-blue-700">
+                        Digital Student ID Card · CR80 Print Ready
+                      </p>
+                      <h2 className="text-lg font-bold text-slate-900 mt-1">
+                        Official Academy ID Card (Front &amp; Back)
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-lg">
+                        নিচের ফর্ম থেকে আপনার নাম, দোকান, মোবাইল, জেলা ও ঠিকানা
+                        আপডেট করলেই এই আইডি কার্ডটি স্বয়ংক্রিয়ভাবে আপডেট হবে।
+                        ভেতরে নিজের পাসপোর্ট ছবি যোগ করে{' '}
+                        <strong className="text-slate-900">
+                          Front / Back PNG
+                        </strong>{' '}
+                        ডাউনলোড বা সরাসরি PVC কার্ড প্রিন্ট করতে পারবেন।
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowIdCardModal(true)}
+                        className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <IdCard className="w-4 h-4" />
+                        <span>Open Front &amp; Back / Add Photo</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowIdCardModal(true)}
+                        className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Printer className="w-4 h-4 text-[#0B1F4D]" />
+                        <span>Print / Save PNG</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Editable Biodata Form */}
               <form
                 onSubmit={(e) => void handleSaveProfile(e)}
@@ -1550,6 +1673,14 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
           )}
         </div>
       </div>
+
+      <StudentIdCardModal
+        isOpen={showIdCardModal}
+        data={studentIdCardData}
+        supportPhone={settings.whatsappNumber}
+        allowPhotoUpload
+        onClose={() => setShowIdCardModal(false)}
+      />
     </div>
   );
 };
