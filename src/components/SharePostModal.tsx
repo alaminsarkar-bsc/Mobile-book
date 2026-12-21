@@ -95,7 +95,12 @@ function sanitizeFileName(raw: string): string {
 function loadImage(src: string, crossOrigin?: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    if (crossOrigin) {
+    const isInlineOrSameOrigin =
+      src.startsWith('data:') ||
+      src.startsWith('blob:') ||
+      src.startsWith('/') ||
+      (typeof window !== 'undefined' && src.startsWith(window.location.origin));
+    if (crossOrigin && !isInlineOrSameOrigin) {
       img.crossOrigin = crossOrigin;
     }
     img.onload = () => resolve(img);
@@ -542,6 +547,10 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
   const [caption, setCaption] = useState('');
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedImage, setCopiedImage] = useState(false);
+  const [cachedPngBlob, setCachedPngBlob] = useState<Blob | null>(null);
+  const [cachedPngUrl, setCachedPngUrl] = useState('');
+  const [preparingPng, setPreparingPng] = useState(false);
   const [generatingPng, setGeneratingPng] = useState(false);
   const [downloadedPng, setDownloadedPng] = useState(false);
   const [nativeShareBusy, setNativeShareBusy] = useState(false);
@@ -552,13 +561,46 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
     [payload]
   );
 
+  // Pre-generate the 1080x1080 PNG right when modal opens so Share Image & Copy Image keep user gesture activation
   useEffect(() => {
-    if (!payload) return;
+    if (!payload) {
+      setCachedPngBlob(null);
+      setCachedPngUrl('');
+      setPreparingPng(false);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = '';
     setCaption(buildDefaultCaption(payload, shareUrl));
     setCopiedCaption(false);
     setCopiedLink(false);
+    setCopiedImage(false);
     setDownloadedPng(false);
     setStatusMessage('');
+    setCachedPngBlob(null);
+    setCachedPngUrl('');
+    setPreparingPng(true);
+
+    void generateSharePostPng(payload)
+      .then((blob) => {
+        if (cancelled || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setCachedPngBlob(blob);
+        setCachedPngUrl(objectUrl);
+      })
+      .catch(() => {
+        // Keep DOM preview fallback if canvas generation fails
+      })
+      .finally(() => {
+        if (!cancelled) setPreparingPng(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
   }, [payload, shareUrl]);
 
   useEffect(() => {
@@ -585,6 +627,26 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(caption)}`;
   const canUseNativeShare =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const canCopyImage =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.clipboard !== 'undefined' &&
+    typeof navigator.clipboard.write === 'function' &&
+    typeof ClipboardItem !== 'undefined';
+
+  const canShareFiles = (() => {
+    if (!canUseNativeShare || !cachedPngBlob) return false;
+    if (typeof navigator.canShare !== 'function') return false;
+    try {
+      const testFile = new File(
+        [cachedPngBlob],
+        `${sanitizeFileName(payload.title)}-post.png`,
+        { type: 'image/png' }
+      );
+      return navigator.canShare({ files: [testFile] });
+    } catch {
+      return false;
+    }
+  })();
 
   const handleCopy = async (text: string, type: 'caption' | 'link') => {
     try {
@@ -614,11 +676,33 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
     }
   };
 
+  const handleCopyImage = async () => {
+    if (!canCopyImage) {
+      setStatusMessage('এই ব্রাউজারে Copy Image সাপোর্ট করে না — Download PNG ব্যবহার করুন।');
+      return;
+    }
+    try {
+      const blob = cachedPngBlob ?? (await generateSharePostPng(payload));
+      if (!blob) {
+        setStatusMessage('পোস্ট কার্ড ছবি তৈরি করা যায়নি।');
+        return;
+      }
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob }),
+      ]);
+      setCopiedImage(true);
+      setStatusMessage('ছবি কপি হয়েছে! এখন Facebook বা WhatsApp-এ Paste (Ctrl+V) করুন।');
+      window.setTimeout(() => setCopiedImage(false), 3000);
+    } catch {
+      setStatusMessage('ছবি কপি করা যায়নি — Download Post PNG দিয়ে আপলোড করুন।');
+    }
+  };
+
   const handleDownloadPng = async () => {
     setGeneratingPng(true);
     setStatusMessage('');
     try {
-      const blob = await generateSharePostPng(payload);
+      const blob = cachedPngBlob ?? (await generateSharePostPng(payload));
       if (!blob) {
         setStatusMessage('পোস্ট কার্ড ছবি তৈরি করা যায়নি।');
         return;
@@ -645,35 +729,41 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
     setNativeShareBusy(true);
     setStatusMessage('');
     try {
-      const shareData: ShareData = {
+      // Use pre-generated blob synchronously so mobile browsers preserve user-activation and attach the PNG file
+      if (cachedPngBlob) {
+        const file = new File(
+          [cachedPngBlob],
+          `${sanitizeFileName(payload.title)}-post.png`,
+          { type: 'image/png' }
+        );
+        if (
+          typeof navigator.canShare === 'function' &&
+          navigator.canShare({ files: [file] })
+        ) {
+          // Omit separate `url` when sharing `files` — `caption` already contains the link,
+          // and many apps (WhatsApp/Facebook) drop the image if both `url` and `files` are sent.
+          await navigator.share({
+            title: payload.title,
+            text: caption,
+            files: [file],
+          });
+          setStatusMessage('ছবি ও ক্যাপশন শেয়ার হয়েছে।');
+          return;
+        }
+      }
+
+      // Fallback when browser does not support file sharing
+      await navigator.share({
         title: payload.title,
         text: caption,
         url: shareUrl,
-      };
-      try {
-        const blob = await generateSharePostPng(payload);
-        if (blob) {
-          const file = new File(
-            [blob],
-            `${sanitizeFileName(payload.title)}-post.png`,
-            { type: 'image/png' }
-          );
-          if (
-            typeof navigator.canShare === 'function' &&
-            navigator.canShare({ files: [file] })
-          ) {
-            shareData.files = [file];
-          }
-        }
-      } catch {
-        // Fallback to sharing text + URL without image file
-      }
-      await navigator.share(shareData);
+      });
+      setStatusMessage('এই ডিভাইসে ফাইল শেয়ার সাপোর্ট নেই—শুধু লেখা/লিংক গেছে। ছবির জন্য Download PNG বা Copy Image ব্যবহার করুন।');
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return;
       }
-      setStatusMessage('এই ব্রাউজারে সরাসরি শেয়ার চালু নেই—PNG ডাউনলোড ও কপি ব্যবহার করুন।');
+      setStatusMessage('সরাসরি ছবি শেয়ার হয়নি — Copy Image অথবা Download Post PNG ব্যবহার করুন।');
     } finally {
       setNativeShareBusy(false);
     }
@@ -728,7 +818,16 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                 </span>
               </div>
 
-              <div className="rounded-xl overflow-hidden border border-slate-300 bg-[#0B1F4D] academy-loader-grid p-3 sm:p-4 shadow-md">
+              {cachedPngUrl ? (
+                <div className="rounded-xl overflow-hidden border border-slate-300 bg-[#0B1F4D] shadow-md aspect-square w-full">
+                  <img
+                    src={cachedPngUrl}
+                    alt={`${payload.title} share card`}
+                    className="w-full h-full object-contain block"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-xl overflow-hidden border border-slate-300 bg-[#0B1F4D] academy-loader-grid p-3 sm:p-4 shadow-md">
                 {/* Mini Branded Header */}
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2 min-w-0">
@@ -845,11 +944,23 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                   </span>
                 </div>
               </div>
+              )}
 
               <p className="text-[11px] text-slate-600 leading-relaxed bg-blue-50 border border-blue-200 rounded-md px-3 py-2">
-                <strong>হুবহু একই পোস্ট দিতে:</strong> প্রথমে{' '}
-                <strong>Download PNG</strong> করুন → Facebook-এ ছবিটি আপলোড করে{' '}
-                <strong>Copy Caption</strong> লেখাটা Paste করুন।
+                <strong>ছবি সহ পোস্ট দিতে:</strong>{' '}
+                {canShareFiles ? (
+                  <>
+                    নিচের <strong>Share Image + Text</strong> বাটনে চাপ দিন, অথবা{' '}
+                    <strong>Copy Image</strong> / <strong>Download PNG</strong>{' '}
+                    করে Facebook-এ ছবিটি দিয়ে লেখাটা Paste করুন।
+                  </>
+                ) : (
+                  <>
+                    Facebook/WhatsApp-এর লিংক বাটন থেকে ব্রাউজার অটো ছবি নিতে
+                    পারে না। তাই <strong>Copy Image</strong> (Ctrl+V Paste) অথবা{' '}
+                    <strong>Download PNG</strong> করে ছবিটি আপলোড করুন।
+                  </>
+                )}
               </p>
             </div>
 
@@ -902,18 +1013,18 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                 </div>
               </div>
 
-              {/* Main Manual Post Actions */}
+              {/* Main Manual Post Actions: Image Share / Copy / Download */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={handleDownloadPng}
-                  disabled={generatingPng}
+                  onClick={() => void handleDownloadPng()}
+                  disabled={generatingPng || preparingPng}
                   className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
                 >
-                  {generatingPng ? (
+                  {generatingPng || preparingPng ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Creating PNG...</span>
+                      <span>Preparing PNG...</span>
                     </>
                   ) : downloadedPng ? (
                     <>
@@ -930,65 +1041,89 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => void handleCopy(caption, 'caption')}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                  onClick={() => void handleCopyImage()}
+                  disabled={preparingPng || !canCopyImage}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 disabled:bg-slate-100 disabled:text-slate-400 border border-blue-300 text-blue-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
-                  {copiedCaption ? (
+                  {copiedImage ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-600" />
-                      <span>Caption Copied!</span>
+                      <span>Image Copied!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-4 h-4 text-blue-700" />
-                      <span>Copy Caption & Link</span>
+                      <ImageIcon className="w-4 h-4 text-blue-700" />
+                      <span>Copy Image (Ctrl+V)</span>
                     </>
                   )}
                 </button>
               </div>
 
-              {/* Platform Share Links (standard anchors, no window.open) */}
-              <div className="pt-2 border-t border-slate-200 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCopy(caption, 'caption')}
+                className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                {copiedCaption ? (
+                  <>
+                    <Check className="w-4 h-4 text-emerald-600" />
+                    <span>Caption & Link Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-blue-700" />
+                    <span>Copy Caption & Link</span>
+                  </>
+                )}
+              </button>
+
+              {/* Direct Image Share via Phone Apps (best way on Android / iOS) */}
+              {canUseNativeShare && (
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShare()}
+                  disabled={nativeShareBusy || preparingPng}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {nativeShareBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Share2 className="w-4 h-4" />
+                  )}
+                  <span>
+                    {canShareFiles
+                      ? 'Share Image + Text (FB / WhatsApp)'
+                      : 'Share via Apps (Text / Link)'}
+                  </span>
+                </button>
+              )}
+
+              {/* Platform Share Links (standard anchors, text/link only) */}
+              <div className="pt-2 border-t border-slate-200 space-y-2">
                 <p className="text-[11px] font-mono uppercase text-slate-500">
-                  Direct Share Platforms
+                  Web Links (শুধু লেখা ও লিংক)
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <a
                     href={facebookHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs sm:text-sm font-semibold rounded-md transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold rounded-md transition-colors"
                   >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>Share on Facebook</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Facebook</span>
                   </a>
 
                   <a
                     href={whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md transition-colors"
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>Share on WhatsApp</span>
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Open WhatsApp</span>
                   </a>
                 </div>
-
-                {canUseNativeShare && (
-                  <button
-                    type="button"
-                    onClick={() => void handleNativeShare()}
-                    disabled={nativeShareBusy}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    {nativeShareBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Share2 className="w-4 h-4" />
-                    )}
-                    <span>Share Image + Text via Phone Apps</span>
-                  </button>
-                )}
               </div>
 
               {statusMessage && (
