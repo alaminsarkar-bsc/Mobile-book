@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  Globe,
   GraduationCap,
   Home,
   KeyRound,
@@ -33,6 +34,7 @@ import brandLogoImg from '../assets/images/alamin_brand_logo.png';
 import type { AccountTab } from './AccountPanel';
 import { PWAInstallButton } from './PWAInstallButton';
 import { formatSupportContact } from '../types/bookStore';
+import { LANGUAGE_OPTIONS, useLanguage } from '../i18n/LanguageContext';
 
 export type AppView =
   | 'storefront'
@@ -47,21 +49,6 @@ export type AppView =
   | 'admin'
   | 'terms'
   | 'refund';
-
-const MOBILE_VIEW_TITLES: Record<AppView, string> = {
-  storefront: 'Al Amin Academy',
-  shop: 'Software & Tools',
-  training: 'Live Training',
-  courses: 'Video Courses',
-  remote: 'Remote Service',
-  tools: 'Tools & Drivers',
-  certificates: 'Certificates',
-  account: 'My Account',
-  reader: 'PDF Reader',
-  admin: 'Seller Admin',
-  terms: 'Terms & Privacy',
-  refund: 'Refund Policy',
-};
 
 interface NavbarProps {
   activeView: AppView;
@@ -98,14 +85,20 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCart,
   onSignOut,
 }) => {
+  const { language, setLanguage, currentOption, t } = useLanguage();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const langMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
+      }
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -114,18 +107,20 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   useEffect(() => {
     setDrawerOpen(false);
+    setLangMenuOpen(false);
   }, [activeView]);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerOpen && !langMenuOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDrawerOpen(false);
+        setLangMenuOpen(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [drawerOpen]);
+  }, [drawerOpen, langMenuOpen]);
 
   const navigateFromDrawer = (view: AppView) => {
     setDrawerOpen(false);
@@ -151,8 +146,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isSubView = activeView !== 'storefront';
   const mobileScreenTitle =
     activeView === 'storefront'
-      ? brandShortName || 'Al Amin Academy'
-      : MOBILE_VIEW_TITLES[activeView];
+      ? language === 'bn' || language === 'hi' || language === 'ur'
+        ? t.mobileTitles.storefront
+        : brandShortName || t.mobileTitles.storefront
+      : t.mobileTitles[activeView];
 
   return (
     <>
@@ -163,7 +160,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="Open App Menu Bar"
+              aria-label={t.nav.openMenu}
               className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/20 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-[18px] h-[18px]" />
@@ -173,10 +170,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('storefront')}
-                aria-label="Back to Home"
+                aria-label={t.nav.backToHome}
                 className="w-8 h-9 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
-                <ArrowLeft className="w-[18px] h-[18px]" />
+                <ArrowLeft className="w-[18px] h-[18px] rtl:rotate-180" />
               </button>
             )}
 
@@ -185,7 +182,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() =>
                 isSubView ? onNavigate('storefront') : setDrawerOpen(true)
               }
-              className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+              className="flex items-center gap-2 min-w-0 flex-1 text-start cursor-pointer"
             >
               {!isSubView && (
                 <img
@@ -252,7 +249,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="ml-1 inline-flex items-center gap-1 px-2.5 h-8 rounded-full bg-white text-[#0B1F4D] text-xs font-bold active:bg-blue-50 cursor-pointer shrink-0"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>PDF</span>
+              <span>{t.nav.pdfShort}</span>
             </button>
           </div>
         </div>
@@ -260,23 +257,23 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Desktop Sticky Header (Preserved for md+ screens with Top-Left Menu Bar button) */}
       <header className="hidden md:block sticky top-0 z-40 bg-white border-b border-slate-200">
-        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-5 lg:px-6 xl:px-10 h-16 flex items-center justify-between gap-2 lg:gap-3">
           {/* Zone 1: Top-Left Menu Bar Button + Brand Wordmark */}
-          <div className="flex items-center gap-2.5 shrink-0 min-w-0">
+          <div className="flex items-center gap-2 shrink-0 min-w-0">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="Open Navigation Menu Bar"
+              aria-label={t.nav.openMenu}
               className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4 text-[#0B1F4D]" />
-              <span className="hidden xl:inline">Menu</span>
+              <span className="hidden xl:inline">{t.nav.menu}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
-              className="flex items-center gap-2 text-left shrink-0 cursor-pointer whitespace-nowrap min-w-0"
+              className="flex items-center gap-2 text-start shrink-0 cursor-pointer whitespace-nowrap min-w-0"
             >
               <img
                 src={brandLogoImg}
@@ -284,14 +281,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 rounded-md object-cover border border-[#0B1F4D]/15 shadow-xs shrink-0"
               />
-              <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] sm:max-w-none">
+              <span className="font-bold text-sm xl:text-base tracking-tight text-slate-900 whitespace-nowrap truncate max-w-[125px] xl:max-w-none">
                 {brandShortName || 'Al Amin Academy'}
               </span>
             </button>
           </div>
 
           {/* Zone 2: Concise Single-Line Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center md:gap-3 lg:gap-5 xl:gap-7 text-xs lg:text-sm font-medium">
+          <nav className="hidden md:flex items-center md:gap-2 lg:gap-3 xl:gap-6 text-xs xl:text-sm font-medium">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
@@ -301,7 +298,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Repair Book
+              {t.nav.repairBook}
             </button>
             <button
               type="button"
@@ -312,7 +309,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Shop / Software
+              {t.nav.shop}
             </button>
             <button
               type="button"
@@ -323,7 +320,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Live Training
+              {t.nav.training}
             </button>
             <button
               type="button"
@@ -334,7 +331,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Courses
+              {t.nav.courses}
             </button>
             <button
               type="button"
@@ -345,7 +342,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Remote Service
+              {t.nav.remote}
             </button>
             <button
               type="button"
@@ -357,7 +354,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Wrench className="w-3.5 h-3.5" />
-              <span>Tools &amp; Drivers</span>
+              <span>{t.nav.tools}</span>
             </button>
             {isAdmin && (
               <button
@@ -370,7 +367,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Admin</span>
+                <span>{t.nav.admin}</span>
                 {adminActionCount > 0 && (
                   <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
                     +{adminActionCount}
@@ -380,8 +377,48 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </nav>
 
-          {/* Zone 3: Cart, App Install, Account Dropdown + Access PDF CTA */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Zone 3: Language Switcher, Cart, App Install, Account Dropdown + Access PDF CTA */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="relative" ref={langMenuRef}>
+              <button
+                type="button"
+                onClick={() => setLangMenuOpen((prev) => !prev)}
+                aria-label={t.common.selectLanguage}
+                title={t.common.selectLanguage}
+                className="min-h-[38px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-bold border border-slate-300 text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Globe className="w-3.5 h-3.5 text-[#0B1F4D] shrink-0" />
+                <span>{currentOption.shortLabel}</span>
+              </button>
+              {langMenuOpen && (
+                <div className="absolute end-0 mt-2 w-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-50">
+                  {LANGUAGE_OPTIONS.map((opt) => {
+                    const active = opt.code === language;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => {
+                          setLanguage(opt.code);
+                          setLangMenuOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-start text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-blue-50 text-[#0B1F4D] font-bold'
+                            : 'text-slate-700 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        <span>{opt.nativeLabel}</span>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {opt.englishName}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {onOpenCart && (
               <button
                 type="button"
@@ -414,7 +451,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }`}
                 >
                   <UserCircle2 className="w-4 h-4 text-[#0B1F4D] shrink-0" />
-                  <span className="hidden sm:inline">Account</span>
+                  <span className="hidden xl:inline">{t.nav.account}</span>
                   {walletBalance !== null && (
                     <span className="font-mono text-xs text-emerald-700 font-bold tabular-nums">
                       ৳{walletBalance.toLocaleString()}
@@ -424,7 +461,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
 
                 {accountMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-60 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
+                  <div className="absolute end-0 mt-2 w-60 bg-white border border-slate-200 rounded-lg shadow-lg py-1.5 z-50">
                     <div className="px-4 py-2.5 border-b border-slate-100">
                       <p className="text-xs font-bold text-slate-900 truncate">
                         {user.displayName || 'Customer Account'}
@@ -440,10 +477,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onOpenAccount('overview');
                       }}
-                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <LayoutDashboard className="w-4 h-4 text-[#0B1F4D]" />
-                      <span>Account Overview</span>
+                      <span>{t.nav.accountOverview}</span>
                     </button>
 
                     <button
@@ -452,11 +489,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onOpenAccount('wallet');
                       }}
-                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
                     >
                       <span className="inline-flex items-center gap-2">
                         <Wallet className="w-4 h-4 text-blue-700" />
-                        <span>My Wallet &amp; Deposit</span>
+                        <span>{t.nav.myWallet}</span>
                       </span>
                       <span className="font-mono font-bold text-emerald-700 tabular-nums">
                         ৳{(walletBalance ?? 0).toLocaleString()}
@@ -469,10 +506,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onOpenAccount('orders');
                       }}
-                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <ReceiptText className="w-4 h-4 text-blue-700" />
-                      <span>My Orders &amp; Tokens</span>
+                      <span>{t.nav.myOrders}</span>
                     </button>
 
                     <button
@@ -481,10 +518,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onOpenAccount('certificates');
                       }}
-                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <Award className="w-4 h-4 text-amber-600" />
-                      <span>My Certificates</span>
+                      <span>{t.nav.myCertificates}</span>
                     </button>
 
                     <button
@@ -493,10 +530,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onOpenAccount('profile');
                       }}
-                      className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <UserCircle2 className="w-4 h-4 text-slate-600" />
-                      <span>Profile &amp; Security</span>
+                      <span>{t.nav.profileSecurity}</span>
                     </button>
 
                     {isAdmin && (
@@ -506,11 +543,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setAccountMenuOpen(false);
                           onNavigate('admin');
                         }}
-                        className="w-full min-h-[42px] px-4 py-2.5 text-left text-xs font-semibold text-[#0B1F4D] hover:bg-blue-50 flex items-center justify-between gap-2 cursor-pointer"
+                        className="w-full min-h-[42px] px-4 py-2.5 text-start text-xs font-semibold text-[#0B1F4D] hover:bg-blue-50 flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-2">
                           <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
-                          <span>Seller Admin Panel</span>
+                          <span>{t.nav.sellerAdmin}</span>
                         </span>
                         {adminActionCount > 0 && (
                           <span className="font-mono text-[11px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums leading-none">
@@ -525,10 +562,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       type="button"
                       onClick={handleReloadPage}
-                      className="w-full min-h-[42px] px-4 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2 text-start text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                     >
                       <RefreshCw className="w-4 h-4 text-blue-700" />
-                      <span>Refresh / Reload Page</span>
+                      <span>{t.nav.refreshReload}</span>
                     </button>
 
                     <button
@@ -537,10 +574,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setAccountMenuOpen(false);
                         onSignOut();
                       }}
-                      className="w-full min-h-[42px] px-4 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
+                      className="w-full min-h-[42px] px-4 py-2 text-start text-xs font-medium text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
-                      <span>Sign Out</span>
+                      <span>{t.nav.signOut}</span>
                     </button>
                   </div>
                 )}
@@ -549,14 +586,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAccount('wallet')}
-                className={`min-h-[38px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium border rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                aria-label={t.nav.account}
+                className={`min-h-[38px] inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 text-xs xl:text-sm font-medium border rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'account'
                     ? 'border-[#0B1F4D] bg-blue-50 text-[#0B1F4D]'
                     : 'border-slate-300 text-slate-700 hover:bg-slate-100'
                 }`}
               >
                 <UserCircle2 className="w-4 h-4" />
-                <span>Account</span>
+                <span className="hidden xl:inline">{t.nav.account}</span>
               </button>
             )}
 
@@ -566,7 +604,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white bg-[#0B1F4D] hover:bg-[#132F73] rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              <span>Access PDF</span>
+              <span>{t.nav.accessPdf}</span>
             </button>
           </div>
         </div>
@@ -619,10 +657,37 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
 
                 <div className="mt-3 flex items-center justify-between gap-2 bg-white/10 rounded-lg px-3 py-2 text-xs">
-                  <span className="text-blue-100">Wallet Balance</span>
+                  <span className="text-blue-100">{t.nav.walletBalance}</span>
                   <span className="font-mono font-bold text-emerald-300 tabular-nums">
                     ৳{(walletBalance ?? 0).toLocaleString()}
                   </span>
+                </div>
+
+                {/* 4-Language Selector Grid (Bangla, English, Hindi, Urdu) */}
+                <div className="mt-2.5">
+                  <p className="text-[10px] font-mono uppercase tracking-wider text-blue-200/90 mb-1.5 flex items-center gap-1">
+                    <Globe className="w-3 h-3" />
+                    <span>{t.common.language}</span>
+                  </p>
+                  <div className="grid grid-cols-4 gap-1">
+                    {LANGUAGE_OPTIONS.map((opt) => {
+                      const active = opt.code === language;
+                      return (
+                        <button
+                          key={opt.code}
+                          type="button"
+                          onClick={() => setLanguage(opt.code)}
+                          className={`min-h-[34px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-white text-[#0B1F4D] shadow-xs'
+                              : 'bg-white/10 text-blue-100 hover:bg-white/20'
+                          }`}
+                        >
+                          {opt.nativeLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
@@ -641,53 +706,50 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <span className="flex items-center gap-3">
                       <RefreshCw className="w-4 h-4 text-[#0B1F4D]" />
-                      <span>Refresh / Reload Page</span>
-                    </span>
-                    <span className="text-[10px] font-mono uppercase text-blue-700 font-bold">
-                      Reload
+                      <span>{t.nav.refreshReload}</span>
                     </span>
                   </button>
                 </div>
 
                 <div>
                   <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-                    Academy &amp; Store
+                    {t.nav.academyStore}
                   </p>
                   <div className="space-y-0.5">
                     {[
                       {
                         view: 'storefront' as AppView,
-                        label: 'Home · Repair Books',
+                        label: `${t.nav.home} · ${t.nav.repairBook}`,
                         icon: Home,
                       },
                       {
                         view: 'shop' as AppView,
-                        label: 'Software & Tools Shop',
+                        label: t.nav.shop,
                         icon: ShoppingBag,
                       },
                       {
                         view: 'training' as AppView,
-                        label: 'Live Lab Training',
+                        label: t.nav.training,
                         icon: GraduationCap,
                       },
                       {
                         view: 'courses' as AppView,
-                        label: 'Video Courses',
+                        label: t.nav.courses,
                         icon: Video,
                       },
                       {
                         view: 'remote' as AppView,
-                        label: 'Remote Servicing',
+                        label: t.nav.remote,
                         icon: MonitorSmartphone,
                       },
                       {
                         view: 'tools' as AppView,
-                        label: 'Tools, Drivers & Pinouts',
+                        label: t.nav.tools,
                         icon: Wrench,
                       },
                       {
                         view: 'certificates' as AppView,
-                        label: 'Verify Certificate',
+                        label: t.nav.verifyCert,
                         icon: Award,
                       },
                     ].map((item) => {
@@ -712,7 +774,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             />
                             <span>{item.label}</span>
                           </span>
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
                         </button>
                       );
                     })}
@@ -721,7 +783,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 <div>
                   <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-                    Reader &amp; Account
+                    {t.nav.readerAccount}
                   </p>
                   <div className="space-y-0.5">
                     <button
@@ -731,9 +793,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <span className="flex items-center gap-3">
                         <KeyRound className="w-4 h-4 text-blue-700" />
-                        <span>Access PDF with Token</span>
+                        <span>{t.nav.accessPdfToken}</span>
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
                     </button>
 
                     {onOpenSample && (
@@ -747,9 +809,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <span className="flex items-center gap-3">
                           <BookOpen className="w-4 h-4 text-emerald-600" />
-                          <span>Read Free Book Sample</span>
+                          <span>{t.nav.readFreeSample}</span>
                         </span>
-                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
                       </button>
                     )}
 
@@ -760,9 +822,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <span className="flex items-center gap-3">
                         <Wallet className="w-4 h-4 text-emerald-700" />
-                        <span>My Wallet &amp; Deposit</span>
+                        <span>{t.nav.myWallet}</span>
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
                     </button>
 
                     <button
@@ -772,9 +834,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <span className="flex items-center gap-3">
                         <ReceiptText className="w-4 h-4 text-blue-700" />
-                        <span>My Orders &amp; Licenses</span>
+                        <span>{t.nav.myOrders}</span>
                       </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 rtl:rotate-180" />
                     </button>
 
                     {isAdmin && (
@@ -785,7 +847,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <span className="flex items-center gap-3">
                           <ShieldCheck className="w-4 h-4 text-[#0B1F4D]" />
-                          <span>Seller Admin Panel</span>
+                          <span>{t.nav.sellerAdmin}</span>
                         </span>
                         {adminActionCount > 0 && (
                           <span className="font-mono text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded tabular-nums">
@@ -799,7 +861,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 <div>
                   <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">
-                    Support &amp; Legal
+                    {t.nav.supportLegal}
                   </p>
                   <div className="px-3 py-1.5 grid grid-cols-1 gap-1.5">
                     <a
@@ -807,7 +869,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-[#0B1F4D] text-white text-xs font-mono font-semibold rounded-lg"
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>Call: {contact.displayNumber}</span>
+                      <span>{t.nav.call}: {contact.displayNumber}</span>
                     </a>
                     <a
                       href={contact.whatsappHref}
@@ -816,7 +878,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="min-h-[38px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 text-white text-xs font-mono font-semibold rounded-lg"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp: {contact.displayNumber}</span>
+                      <span>{t.nav.whatsapp}: {contact.displayNumber}</span>
                     </a>
                   </div>
                   <div className="space-y-0.5 mt-1">
@@ -826,7 +888,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full min-h-[40px] px-3 rounded-lg flex items-center gap-3 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4 text-slate-400" />
-                      <span>Refund Policy</span>
+                      <span>{t.nav.refundPolicy}</span>
                     </button>
                     <button
                       type="button"
@@ -834,7 +896,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       className="w-full min-h-[40px] px-3 rounded-lg flex items-center gap-3 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
                     >
                       <FileText className="w-4 h-4 text-slate-400" />
-                      <span>Terms &amp; Conditions</span>
+                      <span>{t.nav.termsConditions}</span>
                     </button>
                   </div>
                 </div>
@@ -851,7 +913,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     className="w-full min-h-[42px] rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
-                    <span>Sign Out</span>
+                    <span>{t.nav.signOut}</span>
                   </button>
                 </div>
               )}
@@ -869,11 +931,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="grid h-16 items-stretch grid-cols-5">
             {(
               [
-                { id: 'storefront', label: 'Home', icon: Home },
-                { id: 'shop', label: 'Shop', icon: ShoppingBag },
-                { id: 'training', label: 'Training', icon: GraduationCap },
-                { id: 'courses', label: 'Courses', icon: Video },
-                { id: 'account', label: 'Account', icon: UserCircle2 },
+                { id: 'storefront', label: t.nav.home, icon: Home },
+                { id: 'shop', label: t.nav.shop, icon: ShoppingBag },
+                { id: 'training', label: t.nav.training, icon: GraduationCap },
+                { id: 'courses', label: t.nav.courses, icon: Video },
+                { id: 'account', label: t.nav.account, icon: UserCircle2 },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;

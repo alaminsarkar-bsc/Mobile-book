@@ -2,8 +2,11 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {fileURLToPath} from 'url';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 const pwaManifest = {
   id: './',
@@ -130,7 +133,7 @@ export default defineConfig(() => {
           },
         },
         configureServer(server) {
-          const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const pdfjsRoot = path.resolve(configDir, 'node_modules/pdfjs-dist');
           const allowedDirs = new Set(['cmaps', 'standard_fonts', 'wasm']);
           const mimeTypes: Record<string, string> = {
             '.bcmap': 'application/octet-stream',
@@ -189,13 +192,13 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(configDir, 'dist');
+          const srcAssets = path.resolve(configDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
+          const pdfjsRoot = path.resolve(configDir, 'node_modules/pdfjs-dist');
           for (const folder of ['cmaps', 'standard_fonts', 'wasm']) {
             const srcFolder = path.resolve(pdfjsRoot, folder);
             const destFolder = path.resolve(distDir, 'pdfjs', folder);
@@ -208,7 +211,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(configDir, '.'),
       },
     },
     server: {

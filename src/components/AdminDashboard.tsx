@@ -1397,6 +1397,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const formatAdminError = (err: unknown, fallback: string): string => {
+    const raw = err instanceof Error ? err.message : fallback;
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+    } catch {
+      // Not a JSON-wrapped Firestore error
+    }
+    return raw || fallback;
+  };
+
   const handleUpdateTrainingFee = async (
     app: TrainingApplicationRecord,
     totalFeeBdt: number,
@@ -1413,10 +1426,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         feeNote,
       });
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to update course fee.'
-      );
-      throw err;
+      const msg = formatAdminError(err, 'Failed to update course fee.');
+      setActionError(msg);
+      throw new Error(msg);
     } finally {
       setProcessingTrainingId(null);
     }
@@ -1441,10 +1453,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ...payload,
       });
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to add installment payment.'
-      );
-      throw err;
+      const msg = formatAdminError(err, 'Failed to add installment payment.');
+      setActionError(msg);
+      throw new Error(msg);
     } finally {
       setProcessingTrainingId(null);
     }
@@ -1463,12 +1474,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         installmentId,
       });
     } catch (err) {
-      setActionError(
-        err instanceof Error
-          ? err.message
-          : 'Failed to remove installment entry.'
-      );
-      throw err;
+      const msg = formatAdminError(err, 'Failed to remove installment entry.');
+      setActionError(msg);
+      throw new Error(msg);
     } finally {
       setProcessingTrainingId(null);
     }

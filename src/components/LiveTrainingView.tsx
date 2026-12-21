@@ -183,6 +183,9 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   const [copiedSeatId, setCopiedSeatId] = useState<string | null>(null);
   const [selectedAdmitApp, setSelectedAdmitApp] =
     useState<TrainingApplicationRecord | null>(null);
+  const liveAdmitApp = selectedAdmitApp
+    ? myApplications.find((a) => a.id === selectedAdmitApp.id) ?? selectedAdmitApp
+    : null;
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -336,6 +339,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     let y = 308;
     rows.forEach(([label, value], idx) => {
       const colX = idx % 2 === 0 ? 48 : 540;
+      const maxWidth = idx % 2 === 0 ? 464 : 452;
       if (idx > 0 && idx % 2 === 0) y += 74;
 
       ctx.fillStyle = '#64748B';
@@ -343,10 +347,20 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
       ctx.fillText(label, colX, y);
 
       ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 20px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
-      const clipped =
-        value.length > 34 ? `${value.slice(0, 32)}...` : value;
-      ctx.fillText(clipped, colX, y + 28);
+      let fontSize = 20;
+      ctx.font = `bold ${fontSize}px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif`;
+      while (fontSize > 15 && ctx.measureText(value).width > maxWidth) {
+        fontSize -= 1;
+        ctx.font = `bold ${fontSize}px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif`;
+      }
+      let displayVal = value;
+      while (
+        displayVal.length > 3 &&
+        ctx.measureText(displayVal).width > maxWidth
+      ) {
+        displayVal = `${displayVal.slice(0, -2)}…`;
+      }
+      ctx.fillText(displayVal, colX, y + 28);
     });
 
     // Footer instruction bar
@@ -1479,7 +1493,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
         )}
 
       {/* Official Seat Admit Pass Modal */}
-      {selectedAdmitApp &&
+      {liveAdmitApp &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
@@ -1518,11 +1532,11 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     Seat Confirmation ID
                   </span>
                   <p className="text-xl font-mono font-extrabold text-[#0B1F4D] tracking-wide">
-                    {selectedAdmitApp.seatConfirmationId}
+                    {liveAdmitApp.seatConfirmationId}
                   </p>
                 </div>
                 <span className="font-mono text-xs uppercase font-bold text-emerald-800">
-                  {selectedAdmitApp.status === 'completed'
+                  {liveAdmitApp.status === 'completed'
                     ? 'Completed'
                     : 'Seat Confirmed'}
                 </span>
@@ -1534,7 +1548,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     Student Name
                   </span>
                   <strong className="text-slate-900">
-                    {selectedAdmitApp.applicantName}
+                    {liveAdmitApp.applicantName}
                   </strong>
                 </div>
                 <div>
@@ -1542,7 +1556,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     Mobile / WhatsApp
                   </span>
                   <strong className="font-mono text-slate-900">
-                    {selectedAdmitApp.applicantPhone}
+                    {liveAdmitApp.applicantPhone}
                   </strong>
                 </div>
                 <div>
@@ -1550,7 +1564,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     District & Address
                   </span>
                   <strong className="text-slate-900">
-                    {selectedAdmitApp.districtAddress}
+                    {liveAdmitApp.districtAddress}
                   </strong>
                 </div>
                 <div>
@@ -1558,7 +1572,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     Batch Shift
                   </span>
                   <strong className="text-slate-900">
-                    {SHIFT_LABELS[selectedAdmitApp.preferredShift]}
+                    {SHIFT_LABELS[liveAdmitApp.preferredShift]}
                   </strong>
                 </div>
                 <div>
@@ -1566,7 +1580,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                     Course Fee & Shop Balance
                   </span>
                   {(() => {
-                    const admitFee = computeTrainingFeeSummary(selectedAdmitApp);
+                    const admitFee = computeTrainingFeeSummary(liveAdmitApp);
                     return (
                       <strong className="text-emerald-700 font-mono">
                         Paid ৳{admitFee.totalPaidBdt.toLocaleString()} · Due ৳
@@ -1590,10 +1604,10 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 </div>
               </div>
 
-              {selectedAdmitApp.adminNote && (
+              {liveAdmitApp.adminNote && (
                 <div className="bg-blue-50 border border-blue-200 rounded-md p-3 text-xs text-blue-950">
                   <strong>Batch & Shop Arrival Note:</strong>{' '}
-                  {selectedAdmitApp.adminNote}
+                  {liveAdmitApp.adminNote}
                 </div>
               )}
 
@@ -1608,11 +1622,11 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    void handleCopySeatId(selectedAdmitApp.seatConfirmationId)
+                    void handleCopySeatId(liveAdmitApp.seatConfirmationId)
                   }
                   className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-md cursor-pointer"
                 >
-                  {copiedSeatId === selectedAdmitApp.seatConfirmationId ? (
+                  {copiedSeatId === liveAdmitApp.seatConfirmationId ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-600" />
                       <span>Copied ID</span>
@@ -1626,7 +1640,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDownloadAdmitPassPng(selectedAdmitApp)}
+                  onClick={() => handleDownloadAdmitPassPng(liveAdmitApp)}
                   className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
                 >
                   <Download className="w-4 h-4" />

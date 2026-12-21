@@ -104,10 +104,69 @@ import {
   type WalletRecord,
 } from './types/bookStore';
 
+import { useLanguage } from './i18n/LanguageContext';
+
 const CART_STORAGE_KEY = 'alamin_shop_cart_v1';
 
+function isEditableOrAllowedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable="true"], .allow-select'
+    )
+  );
+}
+
 function AppShell() {
+  const { t } = useLanguage();
   const [authReady, setAuthReady] = useState(false);
+
+  // Global anti-copy / anti-cut / non-selectable protection outside form inputs & opt-in elements
+  useEffect(() => {
+    const preventIfProtected = (e: Event) => {
+      if (!isEditableOrAllowedTarget(e.target)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      // Always allow normal copy/cut/paste/select-all inside inputs & textareas (e.g., TrxID paste)
+      if (isEditableOrAllowedTarget(e.target)) {
+        if (key === 's' || key === 'p' || key === 'u') {
+          e.preventDefault();
+        }
+        return;
+      }
+      if (
+        key === 'c' ||
+        key === 'x' ||
+        key === 'a' ||
+        key === 's' ||
+        key === 'u' ||
+        key === 'p'
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('contextmenu', preventIfProtected);
+    document.addEventListener('copy', preventIfProtected);
+    document.addEventListener('cut', preventIfProtected);
+    document.addEventListener('selectstart', preventIfProtected);
+    document.addEventListener('dragstart', preventIfProtected);
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+
+    return () => {
+      document.removeEventListener('contextmenu', preventIfProtected);
+      document.removeEventListener('copy', preventIfProtected);
+      document.removeEventListener('cut', preventIfProtected);
+      document.removeEventListener('selectstart', preventIfProtected);
+      document.removeEventListener('dragstart', preventIfProtected);
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, []);
   const [user, setUser] = useState<User | null>(null);
   const [authRevision, setAuthRevision] = useState(0);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
@@ -1059,7 +1118,7 @@ function AppShell() {
                         className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer self-start"
                       >
                         <KeyRound className="w-4 h-4 text-emerald-700" />
-                        <span>Browse Software Licenses</span>
+                        <span>{t.home.browseSoftwareLicenses}</span>
                       </button>
                     </div>
                   </div>
@@ -1090,7 +1149,7 @@ function AppShell() {
                         className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-900 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer self-start"
                       >
                         <Wrench className="w-4 h-4 text-[#0B1F4D]" />
-                        <span>Browse Hardware Tools</span>
+                        <span>{t.home.browseHardwareTools}</span>
                       </button>
                     </div>
                   </div>
@@ -1187,7 +1246,7 @@ function AppShell() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-mono font-semibold rounded"
                               >
                                 <Phone className="w-3.5 h-3.5" />
-                                <span>Call: {contact.displayNumber}</span>
+                                <span>{t.nav.call}: {contact.displayNumber}</span>
                               </a>
                               <a
                                 href={contact.whatsappHref}
@@ -1196,7 +1255,7 @@ function AppShell() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-mono font-semibold rounded"
                               >
                                 <MessageCircle className="w-3.5 h-3.5" />
-                                <span>WhatsApp: {contact.displayNumber}</span>
+                                <span>{t.nav.whatsapp}: {contact.displayNumber}</span>
                               </a>
                             </div>
                           </div>
@@ -1210,7 +1269,7 @@ function AppShell() {
                           className="w-full min-h-[46px] py-3 px-4 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                         >
                           <GraduationCap className="w-4 h-4" />
-                          <span>Apply Live Training (৳2,000 Seat Book)</span>
+                          <span>{t.home.applyLiveTraining}</span>
                         </button>
                         <button
                           type="button"
@@ -1223,8 +1282,8 @@ function AppShell() {
                           className="w-full min-h-[46px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
                         >
                           {selectedBookId === SOFTWARE_BOOK_ITEM_ID
-                            ? `Buy Software PDF — ৳${softwareSettings.priceBdt}`
-                            : `Buy Hardware PDF — ৳${settings.priceBdt}`}
+                            ? `${t.home.buySoftwarePdf} — ৳${softwareSettings.priceBdt}`
+                            : `${t.home.buyHardwarePdf} — ৳${settings.priceBdt}`}
                         </button>
                       </div>
 
@@ -1234,14 +1293,14 @@ function AppShell() {
                           onClick={() => setActiveView('shop')}
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
-                          Software &amp; Tools
+                          {t.home.softwareAndTools}
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveView('tools')}
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
-                          Drivers &amp; Pinouts
+                          {t.home.driversAndPinouts}
                         </button>
                         <button
                           type="button"
@@ -1251,21 +1310,21 @@ function AppShell() {
                           }}
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
-                          My Account
+                          {t.home.myAccount}
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveView('courses')}
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
-                          Video Courses
+                          {t.home.videoCourses}
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveView('remote')}
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                         >
-                          Remote Service
+                          {t.home.remoteService}
                         </button>
                         <button
                           type="button"
@@ -1273,7 +1332,7 @@ function AppShell() {
                           className="min-h-[42px] py-2 px-3 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer inline-flex items-center justify-center gap-1"
                         >
                           <Award className="w-3.5 h-3.5 text-amber-600" />
-                          <span>Verify Cert</span>
+                          <span>{t.home.verifyCertShort}</span>
                         </button>
                       </div>
                     </div>
@@ -1514,7 +1573,7 @@ function AppShell() {
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/10 hover:bg-white/20 text-white font-mono font-semibold rounded"
                     >
                       <Phone className="w-3.5 h-3.5 text-blue-300" />
-                      <span>Call: {contact.displayNumber}</span>
+                      <span>{t.nav.call}: {contact.displayNumber}</span>
                     </a>
                     <a
                       href={contact.whatsappHref}
@@ -1523,7 +1582,7 @@ function AppShell() {
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-semibold rounded"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp: {contact.displayNumber}</span>
+                      <span>{t.nav.whatsapp}: {contact.displayNumber}</span>
                     </a>
                   </div>
                 );
@@ -1535,49 +1594,49 @@ function AppShell() {
                 onClick={() => handleOpenSample(1)}
                 className="hover:text-white cursor-pointer"
               >
-                Free Sample
+                {t.home.freeSampleFooter}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('shop')}
                 className="hover:text-white cursor-pointer"
               >
-                Shop / Software
+                {t.nav.shop}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('training')}
                 className="hover:text-white cursor-pointer"
               >
-                Live Training
+                {t.nav.training}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('courses')}
                 className="hover:text-white cursor-pointer"
               >
-                Video Courses
+                {t.home.videoCourses}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('remote')}
                 className="hover:text-white cursor-pointer"
               >
-                Remote Service
+                {t.home.remoteService}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('tools')}
                 className="hover:text-white cursor-pointer"
               >
-                Tools &amp; Drivers
+                {t.nav.tools}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('certificates')}
                 className="hover:text-white cursor-pointer"
               >
-                Verify Certificate
+                {t.nav.verifyCert}
               </button>
               <button
                 type="button"
@@ -1587,7 +1646,7 @@ function AppShell() {
                 }}
                 className="hover:text-white cursor-pointer"
               >
-                Account & Wallet
+                {t.home.accountWalletFooter}
               </button>
               <button
                 type="button"
@@ -1597,7 +1656,7 @@ function AppShell() {
                 }}
                 className="hover:text-white cursor-pointer"
               >
-                My Orders
+                {t.home.myOrdersFooter}
               </button>
               <button
                 type="button"
@@ -1607,14 +1666,14 @@ function AppShell() {
                 }}
                 className="hover:text-white cursor-pointer"
               >
-                Refund Policy
+                {t.nav.refundPolicy}
               </button>
               <button
                 type="button"
                 onClick={() => setActiveView('terms')}
                 className="hover:text-white cursor-pointer"
               >
-                Terms & Conditions
+                {t.nav.termsConditions}
               </button>
               {isAdmin && (
                 <button
@@ -1625,7 +1684,7 @@ function AppShell() {
                   }}
                   className="hover:text-white font-semibold cursor-pointer"
                 >
-                  Seller Admin
+                  {t.nav.sellerAdmin}
                 </button>
               )}
             </div>

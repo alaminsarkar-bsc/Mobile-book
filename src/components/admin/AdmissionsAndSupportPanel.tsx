@@ -496,6 +496,7 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
   const [instRefDraft, setInstRefDraft] = useState<string>('');
   const [instNoteDraft, setInstNoteDraft] = useState<string>('');
   const [localFeeMessage, setLocalFeeMessage] = useState<string>('');
+  const [localFeeError, setLocalFeeError] = useState<string>('');
 
   useEffect(() => {
     if (searchSeed && searchSeed.seq > 0) {
@@ -505,6 +506,7 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
 
   const toggleFeePanel = (app: TrainingApplicationRecord) => {
     setLocalFeeMessage('');
+    setLocalFeeError('');
     if (expandedFeeAppId === app.id) {
       setExpandedFeeAppId(null);
       return;
@@ -964,6 +966,12 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                   {/* Expanded Course Fee Adjustment & Installment Ledger Panel */}
                   {isFeeOpen && onUpdateTrainingFee && onAddTrainingInstallment && (
                     <div className="border border-blue-200 bg-blue-50/40 rounded-lg p-4 space-y-5">
+                      {localFeeError && (
+                        <div className="bg-rose-50 border border-rose-200 text-rose-900 rounded px-3 py-2 text-xs font-semibold flex items-center gap-2">
+                          <XCircle className="w-4 h-4 text-rose-700 shrink-0" />
+                          <span>{localFeeError}</span>
+                        </div>
+                      )}
                       {localFeeMessage && (
                         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded px-3 py-2 text-xs font-semibold flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -1060,15 +1068,24 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                             disabled={busy}
                             onClick={async () => {
                               setLocalFeeMessage('');
-                              await onUpdateTrainingFee(
-                                app,
-                                draftTotalNum,
-                                draftDiscountNum,
-                                feeNoteDraft
-                              );
-                              setLocalFeeMessage(
-                                `Course fee updated to ৳${draftNetPreview.toLocaleString()} (saved).`
-                              );
+                              setLocalFeeError('');
+                              try {
+                                await onUpdateTrainingFee(
+                                  app,
+                                  draftTotalNum,
+                                  draftDiscountNum,
+                                  feeNoteDraft
+                                );
+                                setLocalFeeMessage(
+                                  `Course fee updated to ৳${draftNetPreview.toLocaleString()} (saved).`
+                                );
+                              } catch (err) {
+                                setLocalFeeError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Failed to update course fee.'
+                                );
+                              }
                             }}
                             className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
                           >
@@ -1162,13 +1179,22 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                                       disabled={busy}
                                       onClick={async () => {
                                         setLocalFeeMessage('');
-                                        await onRemoveTrainingInstallment(
-                                          app,
-                                          inst.id
-                                        );
-                                        setLocalFeeMessage(
-                                          `Removed installment #${idx + 1} (৳${inst.amountBdt.toLocaleString()}).`
-                                        );
+                                        setLocalFeeError('');
+                                        try {
+                                          await onRemoveTrainingInstallment(
+                                            app,
+                                            inst.id
+                                          );
+                                          setLocalFeeMessage(
+                                            `Removed installment #${idx + 1} (৳${inst.amountBdt.toLocaleString()}).`
+                                          );
+                                        } catch (err) {
+                                          setLocalFeeError(
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Failed to remove installment entry.'
+                                          );
+                                        }
                                       }}
                                       aria-label={`Remove installment ${idx + 1}`}
                                       className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
@@ -1276,19 +1302,28 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                                 const amt = Math.round(Number(instAmountDraft) || 0);
                                 if (amt <= 0) return;
                                 setLocalFeeMessage('');
-                                await onAddTrainingInstallment(app, {
-                                  amountBdt: amt,
-                                  method: instMethodDraft,
-                                  reference: instRefDraft,
-                                  note: instNoteDraft,
-                                  paidDate: instDateDraft,
-                                });
-                                setInstAmountDraft('');
-                                setInstRefDraft('');
-                                setInstNoteDraft('');
-                                setLocalFeeMessage(
-                                  `Added installment of ৳${amt.toLocaleString()} (${INSTALLMENT_METHOD_LABELS[instMethodDraft]}).`
-                                );
+                                setLocalFeeError('');
+                                try {
+                                  await onAddTrainingInstallment(app, {
+                                    amountBdt: amt,
+                                    method: instMethodDraft,
+                                    reference: instRefDraft,
+                                    note: instNoteDraft,
+                                    paidDate: instDateDraft,
+                                  });
+                                  setInstAmountDraft('');
+                                  setInstRefDraft('');
+                                  setInstNoteDraft('');
+                                  setLocalFeeMessage(
+                                    `Added installment of ৳${amt.toLocaleString()} (${INSTALLMENT_METHOD_LABELS[instMethodDraft]}).`
+                                  );
+                                } catch (err) {
+                                  setLocalFeeError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Failed to add installment payment.'
+                                  );
+                                }
                               }}
                               className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
                             >

@@ -25,6 +25,7 @@ import {
   type SiteContent,
   type StoreSettings,
 } from '../types/bookStore';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface StorefrontHeroProps {
   selectedBookId: BookId;
@@ -51,6 +52,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   onOpenTraining,
   onOpenRemote,
 }) => {
+  const { t } = useLanguage();
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
   const activeSettings = isSoftware ? softwareSettings : hardwareSettings;
 
@@ -66,18 +68,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   const totalPages = isSoftware ? SOFTWARE_TOTAL_BOOK_PAGES : TOTAL_BOOK_PAGES;
 
   const features = isSoftware
-    ? [
-        'All 12 Chapters · Start-to-Finish Any-CPU IMEI & Locks',
-        'MTK, Qualcomm, Unisoc, Exynos, Kirin & Tensor Step-by-Step',
-        'FRP, Mi Account, Samsung KG, MDM, Demo & iCloud Unlock',
-        'Dead Boot, UFS/eMMC RPMB, Network NV/QCN & iPhone iOS Fix',
-      ]
-    : [
-        'DC Power Supply & 6-Port Ampere Charts',
-        'PMIC, Charging, Display, RF & CPU Repair',
-        'BGA Reballing & Water Damage Recovery',
-        'Interactive Chapter-Indexed PDF Reader',
-      ];
+    ? [t.hero.swFeat1, t.hero.swFeat2, t.hero.swFeat3, t.hero.swFeat4]
+    : [t.hero.hwFeat1, t.hero.hwFeat2, t.hero.hwFeat3, t.hero.hwFeat4];
 
   return (
     <section id="hero" className="bg-white border-b border-slate-200">
@@ -105,7 +97,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     !isSoftware ? 'text-blue-200' : 'text-blue-700'
                   }`}
                 >
-                  Book 01 · Hardware & Schematic
+                  {t.hero.book01Badge}
                 </span>
                 <span className="block text-sm font-bold truncate mt-0.5">
                   {hardwareSettings.bookTitle}
@@ -115,7 +107,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     !isSoftware ? 'text-blue-100/80' : 'text-slate-500'
                   }`}
                 >
-                  18 Chapters · {TOTAL_BOOK_PAGES} Pages
+                  {t.hero.chapters18} · {TOTAL_BOOK_PAGES} {t.hero.pagesLabel}
                 </span>
               </div>
             </div>
@@ -149,7 +141,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     isSoftware ? 'text-emerald-200' : 'text-emerald-700'
                   }`}
                 >
-                  Book 02 · New · Software & iPhone iOS
+                  {t.hero.book02Badge}
                 </span>
                 <span className="block text-sm font-bold truncate mt-0.5">
                   {softwareSettings.bookTitle}
@@ -159,7 +151,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     isSoftware ? 'text-emerald-100/80' : 'text-slate-500'
                   }`}
                 >
-                  12 Chapters · {SOFTWARE_TOTAL_BOOK_PAGES} Pages
+                  {t.hero.chapters12} · {SOFTWARE_TOTAL_BOOK_PAGES} {t.hero.pagesLabel}
                 </span>
               </div>
             </div>
@@ -182,10 +174,10 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="text-[11px] font-mono uppercase tracking-wider font-bold text-emerald-800">
-                  1-Month Live Practical Shop Training · Max 6 Seats
+                  {t.hero.trainingStripEyebrow}
                 </p>
                 <p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
-                  দোকানে বসে সরাসরি লাইভ কাস্টমার ফোন রিপেয়ারিং শিখুন (সিট বুকিং ৳২,০০০ · PDF বই ফ্রি)
+                  {t.hero.trainingStripTitle}
                 </p>
               </div>
             </div>
@@ -198,8 +190,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer"
                 >
                   <GraduationCap className="w-4 h-4" />
-                  <span>Live Training (৳2,000 Seat Book)</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{t.hero.liveTrainingBtn} (৳2,000)</span>
+                  <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
                 </button>
               )}
               {onOpenRemote && (
@@ -209,7 +201,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer"
                 >
                   <MonitorSmartphone className="w-3.5 h-3.5 text-blue-700" />
-                  <span>Remote Unlock</span>
+                  <span>{t.hero.remoteUnlockBtn}</span>
                 </button>
               )}
             </div>
@@ -234,10 +226,12 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                Read Free Sample (Pages 1–{FREE_SAMPLE_END_PAGE})
+                {t.hero.readFreeSampleBtn} (1–{FREE_SAMPLE_END_PAGE})
               </button>
               <span className="hidden sm:inline text-slate-300">|</span>
-              <span className="tabular-nums">{totalPages} Pages · Instant Token</span>
+              <span className="tabular-nums">
+                {totalPages} {t.hero.pagesLabel} · {t.hero.instantTokenLabel}
+              </span>
             </div>
           </div>
 
@@ -265,7 +259,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 border-y border-slate-200 mb-6 text-sm">
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
-                  Author
+                  {t.hero.author}
                 </span>
                 <span className="font-semibold text-slate-900 block">
                   {siteContent.founderName}
@@ -280,26 +274,26 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               </div>
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
-                  Curriculum
+                  {t.hero.curriculum}
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {isSoftware ? '12 Chapters · Master' : '18 Chapters'}
+                  {isSoftware ? t.hero.chapters12 : t.hero.chapters18}
                 </span>
               </div>
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
-                  Length
+                  {t.hero.length}
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {totalPages} Pages
+                  {totalPages} {t.hero.pagesLabel}
                 </span>
               </div>
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
-                  Delivery
+                  {t.hero.delivery}
                 </span>
                 <span className="font-semibold text-slate-900">
-                  Access Token PDF
+                  {t.hero.accessTokenPdf}
                 </span>
               </div>
             </div>
@@ -309,7 +303,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               <div className="flex flex-wrap items-baseline justify-between gap-4 mb-4">
                 <div>
                   <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-                    Digital License Price
+                    {t.hero.digitalLicensePrice}
                   </span>
                   <div className="flex items-baseline gap-3">
                     <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-mono tabular-nums">
@@ -322,17 +316,17 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     )}
                     {discountPercent > 0 && (
                       <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
-                        Save {discountPercent}%
+                        {t.hero.save} {discountPercent}%
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="text-left sm:text-right text-xs text-slate-600">
+                <div className="text-start sm:text-end text-xs text-slate-600">
                   <span className="block font-medium text-slate-900">
                     bKash · Nagad · Rocket · Bank · Wallet
                   </span>
-                  <span>Instant wallet or fast manual verification</span>
+                  <span>{t.hero.paymentMethodsNote}</span>
                 </div>
               </div>
 
@@ -350,10 +344,10 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold block">
-                      1+1 Combo Offer Active — ১টি বই কিনলে অপর বইটি সম্পূর্ণ ফ্রি!
+                      {t.hero.comboTitle}
                     </span>
                     <span className="text-emerald-800">
-                      যেকোনো ১টি বই অর্ডার করলেই একই অ্যাক্সেস টোকেনে Hardware (308 P) এবং Software &amp; iPhone (26 P) — ২টি বই একসাথে আনলক হবে।
+                      {t.hero.comboDesc}
                     </span>
                   </div>
                 </div>
@@ -373,11 +367,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   <span>
                     {activeSettings.isAvailable
                       ? hardwareSettings.comboFreeBookEnabled
-                        ? `Buy ${isSoftware ? 'Software' : 'Hardware'} + Get Both Books — ৳${activeSettings.priceBdt}`
-                        : `Buy ${isSoftware ? 'Software Book' : 'Hardware Book'} — ৳${activeSettings.priceBdt}`
-                      : 'Sales Temporarily Paused'}
+                        ? `${t.hero.buyBothPrefix} — ৳${activeSettings.priceBdt}`
+                        : `${isSoftware ? t.hero.buySoftware : t.hero.buyHardware} — ৳${activeSettings.priceBdt}`
+                      : t.hero.salesPaused}
                   </span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                 </button>
 
                 <button
@@ -390,7 +384,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                       isSoftware ? 'text-emerald-700' : 'text-blue-700'
                     }`}
                   />
-                  <span>I Have a Token</span>
+                  <span>{t.hero.haveToken}</span>
                 </button>
               </div>
             </div>
@@ -405,7 +399,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <span className="inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>Token-protected online reader</span>
+                      <span>{t.hero.tokenProtectedReader}</span>
                     </span>
                     <span className="text-slate-300">·</span>
                     <a
@@ -413,7 +407,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                       className="inline-flex items-center gap-1 font-mono font-semibold text-blue-700 hover:underline"
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>Call: {contact.displayNumber}</span>
+                      <span>{t.nav.call}: {contact.displayNumber}</span>
                     </a>
                     <span className="text-slate-300">·</span>
                     <a
@@ -423,7 +417,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                       className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 hover:underline"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp: {contact.displayNumber}</span>
+                      <span>{t.nav.whatsapp}: {contact.displayNumber}</span>
                     </a>
                   </div>
                 );
@@ -437,8 +431,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 className="font-semibold text-blue-700 hover:underline cursor-pointer"
               >
                 {isSoftware
-                  ? `Switch to Book 01: Hardware (৳${hardwareSettings.priceBdt})`
-                  : `View Book 02: Software & iPhone PDF (৳${softwareSettings.priceBdt})`}
+                  ? `${t.hero.switchToHardware} (৳${hardwareSettings.priceBdt})`
+                  : `${t.hero.switchToSoftware} (৳${softwareSettings.priceBdt})`}
               </button>
             </div>
           </div>
