@@ -27,6 +27,24 @@ export function formatOfferCountdown(
   return `${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
 }
 
+export function stripInlineMarkdown(raw: string): string {
+  return raw.replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/__([^_\n]+)__/g, '$1');
+}
+
+function renderFormattedNoticeText(raw: string): React.ReactNode {
+  const parts = raw.split(/(\*\*[^*\n]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-bold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 interface NoticeBoardModalProps {
   isOpen: boolean;
   notices: NoticeRecord[];
@@ -173,7 +191,7 @@ export const NoticeBoardModal: React.FC<NoticeBoardModalProps> = ({
                     {notice.title}
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                    {notice.message}
+                    {renderFormattedNoticeText(notice.message)}
                   </p>
 
                   {hasCta && (

@@ -40,6 +40,7 @@ import { Navbar, type AppView } from './components/Navbar';
 import {
   formatOfferCountdown,
   NoticeBoardModal,
+  stripInlineMarkdown,
 } from './components/NoticeBoardModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PdfReader } from './components/PdfReader';
@@ -611,9 +612,11 @@ function AppShell() {
         const tone = hasNotice
           ? pinnedNotice!.tone
           : settings.announcementTone;
-        const text = hasNotice
-          ? `${pinnedNotice!.title} — ${pinnedNotice!.message}`
-          : settings.announcementText!;
+        const text = stripInlineMarkdown(
+          hasNotice
+            ? `${pinnedNotice!.title} — ${pinnedNotice!.message}`
+            : settings.announcementText!
+        );
         const countdown = hasNotice
           ? formatOfferCountdown(pinnedNotice!.offerEndsAtMs, liveNowMs)
           : '';

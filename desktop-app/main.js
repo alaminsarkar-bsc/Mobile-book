@@ -38,19 +38,31 @@ function isInternalOrAuthUrl(targetUrl) {
       host.endsWith('.google.com') ||
       host.endsWith('.firebaseapp.com') ||
       host.endsWith('.web.app') ||
-      host.endsWith('.run.app')
+      host.endsWith('.run.app') ||
+      host.endsWith('.pages.dev')
     );
   } catch {
     return false;
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function renderOfflinePage(win) {
+  const safeTitle = escapeHtml(config.appTitle);
+  const safeUrl = escapeHtml(config.appUrl);
   const html = `<!doctype html>
 <html lang="bn">
   <head>
     <meta charset="UTF-8" />
-    <title>${config.appTitle} — Offline</title>
+    <title>${safeTitle} — Offline</title>
     <style>
       body {
         margin: 0;
@@ -91,7 +103,7 @@ function renderOfflinePage(win) {
     <div class="card">
       <h1>ইন্টারনেট সংযোগ পাওয়া যায়নি</h1>
       <p>Al Amin Hardware Academy চালু করতে ইন্টারনেট সংযোগ প্রয়োজন। ওয়াইফাই বা মোবাইল ডাটা চালু করে আবার চেষ্টা করুন।</p>
-      <button onclick="location.href='${config.appUrl}'">আবার চেষ্টা করুন</button>
+      <a href="${safeUrl}" style="display:inline-block;background:#0b1f4d;color:#fff;text-decoration:none;padding:10px 18px;font-size:14px;font-weight:600;border-radius:6px;">আবার চেষ্টা করুন</a>
     </div>
   </body>
 </html>`;

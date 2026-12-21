@@ -20,6 +20,7 @@ import {
   Minimize2,
   RefreshCw,
   RotateCcw,
+  ScanSearch,
   ShieldCheck,
   Smartphone,
   X,
@@ -106,6 +107,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [pageJumpInput, setPageJumpInput] = useState(String(initialPage));
   const [zoomMultiplier, setZoomMultiplier] = useState(1);
+  const [pinchPreviewZoom, setPinchPreviewZoom] = useState<number | null>(null);
+  const [magnifierEnabled, setMagnifierEnabled] = useState(false);
+  const [magnifierPower, setMagnifierPower] = useState<2 | 3 | 4>(2);
+  const [magnifierPos, setMagnifierPos] = useState<{
+    x: number;
+    y: number;
+    lensX: number;
+    lensY: number;
+    lensSize: number;
+    isTouch: boolean;
+  } | null>(null);
   const [containerWidth, setContainerWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 900
   );
@@ -120,10 +132,31 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [immersiveChromeHidden, setImmersiveChromeHidden] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pageWrapperRef = useRef<HTMLDivElement | null>(null);
+  const magnifierCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const readerContainerRef = useRef<HTMLDivElement | null>(null);
   const viewportScrollRef = useRef<HTMLDivElement | null>(null);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const loadingTaskRef = useRef<pdfjsLib.PDFDocumentLoadingTask | null>(null);
+  const zoomMultiplierRef = useRef(1);
+  const pinchStateRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    currentZoom: number;
+    originX: number;
+    originY: number;
+    midClientX: number;
+    midClientY: number;
+    anchorRatioX: number;
+    anchorRatioY: number;
+  } | null>(null);
+  const pendingScrollAnchorRef = useRef<{
+    ratioX: number;
+    ratioY: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
 
   const isSoftwareBook = activeBookId === SOFTWARE_BOOK_ITEM_ID;
   const hasUnlockedFull = canTokenAccessBook(activeToken, activeBookId);
@@ -411,8 +444,12 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   }, [containerWidth, pageBaseWidth, isFullscreen]);
 
   const effectiveScale = useMemo(() => {
-    return Math.max(0.35, Math.min(4, fitScale * zoomMultiplier));
+    return Math.max(0.25, Math.min(5.2, fitScale * zoomMultiplier));
   }, [fitScale, zoomMultiplier]);
+
+  useEffect(() => {
+    zoomMultiplierRef.current = zoomMultiplier;
+  }, [zoomMultiplier]);
 
   // Clamp current page in sample mode
   const maxAllowedPage = hasUnlockedFull ? numPages : FREE_SAMPLE_END_PAGE;
@@ -482,7 +519,19 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           viewport,
         });
         renderTaskRef.current = task;
-        return task.promise;
+        return task.promise.then(() => {
+          if (cancelled || !pendingScrollAnchorRef.current) return;
+          const anchor = pendingScrollAnchorRef.current;
+          pendingScrollAnchorRef.current = null;
+          const scroller = viewportScrollRef.current;
+          const wrapper = pageWrapperRef.current;
+          if (!scroller || !wrapper) return;
+          const wrapperRect = wrapper.getBoundingClientRect();
+          const newTargetX = wrapperRect.left + anchor.ratioX * wrapperRect.width;
+          const newTargetY = wrapperRect.top + anchor.ratioY * wrapperRect.height;
+          scroller.scrollLeft += newTargetX - anchor.clientX;
+          scroller.scrollTop += newTargetY - anchor.clientY;
+        });
       })
       .catch((err: unknown) => {
         if (
@@ -517,6 +566,199 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     maxAllowedPage,
     pageBaseWidth,
   ]);
+
+  // Clear magnifier lens position when switching page or book or turning off
+  useEffect(() => {
+    setMagnifierPos(null);
+  }, [currentPage, activeBookId, magnifierEnabled, loadingPdf]);
+
+  // Draw crisp zoomed crop into the circular magnifier loupe canvas
+  useEffect(() => {
+    if (!magnifierEnabled || !magnifierPos) return;
+    const srcCanvas = canvasRef.current;
+    const lensCanvas = magnifierCanvasRef.current;
+    if (!srcCanvas || !lensCanvas || srcCanvas.width === 0 || srcCanvas.height === 0) {
+      return;
+    }
+    const ctx = lensCanvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const lensSize = magnifierPos.lensSize;
+    if (lensCanvas.width !== Math.round(lensSize * dpr) || lensCanvas.height !== Math.round(lensSize * dpr)) {
+      lensCanvas.width = Math.round(lensSize * dpr);
+      lensCanvas.height = Math.round(lensSize * dpr);
+    }
+
+    const rect = srcCanvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const scaleX = srcCanvas.width / rect.width;
+    const scaleY = srcCanvas.height / rect.height;
+    const centerSrcX = magnifierPos.x * scaleX;
+    const centerSrcY = magnifierPos.y * scaleY;
+
+    const sampleWidth = (lensSize / magnifierPower) * scaleX;
+    const sampleHeight = (lensSize / magnifierPower) * scaleY;
+    const sx = centerSrcX - sampleWidth / 2;
+    const sy = centerSrcY - sampleHeight / 2;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, lensSize, lensSize);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, lensSize, lensSize);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    ctx.drawImage(
+      srcCanvas,
+      sx,
+      sy,
+      sampleWidth,
+      sampleHeight,
+      0,
+      0,
+      lensSize,
+      lensSize
+    );
+  }, [magnifierEnabled, magnifierPos, magnifierPower, renderingPage]);
+
+  // 2-finger pinch zoom (touchscreens) + Ctrl/Cmd+Wheel pinch zoom (laptop trackpads)
+  useEffect(() => {
+    const scroller = viewportScrollRef.current;
+    if (!scroller || !canReadCurrent || loadingPdf || pdfError) return;
+
+    const clampZoom = (z: number) => Math.max(0.5, Math.min(4, Number(z.toFixed(2))));
+
+    const getTouchDistance = (t1: Touch, t2: Touch) =>
+      Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+    const applyLiveTransform = (ratio: number, originX: number, originY: number) => {
+      const wrapper = pageWrapperRef.current;
+      if (!wrapper) return;
+      wrapper.style.transformOrigin = `${originX}px ${originY}px`;
+      wrapper.style.transform = `scale(${ratio})`;
+      wrapper.style.willChange = 'transform';
+    };
+
+    const clearLiveTransform = () => {
+      const wrapper = pageWrapperRef.current;
+      if (!wrapper) return;
+      wrapper.style.transform = '';
+      wrapper.style.transformOrigin = '';
+      wrapper.style.willChange = '';
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const wrapper = pageWrapperRef.current;
+        if (!wrapper) return;
+        const [t1, t2] = [e.touches[0], e.touches[1]];
+        const dist = getTouchDistance(t1, t2);
+        if (dist < 10) return;
+
+        // Hide magnifier lens automatically during 2-finger pinch
+        setMagnifierPos(null);
+
+        const midClientX = (t1.clientX + t2.clientX) / 2;
+        const midClientY = (t1.clientY + t2.clientY) / 2;
+        const rect = wrapper.getBoundingClientRect();
+        const originX = Math.max(0, Math.min(rect.width, midClientX - rect.left));
+        const originY = Math.max(0, Math.min(rect.height, midClientY - rect.top));
+        const startZoom = zoomMultiplierRef.current;
+
+        pinchStateRef.current = {
+          active: true,
+          startDist: dist,
+          startZoom,
+          currentZoom: startZoom,
+          originX,
+          originY,
+          midClientX,
+          midClientY,
+          anchorRatioX: rect.width > 0 ? (midClientX - rect.left) / rect.width : 0.5,
+          anchorRatioY: rect.height > 0 ? (midClientY - rect.top) / rect.height : 0.5,
+        };
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const st = pinchStateRef.current;
+      if (!st || !st.active || e.touches.length !== 2) return;
+      e.preventDefault();
+      const [t1, t2] = [e.touches[0], e.touches[1]];
+      const dist = getTouchDistance(t1, t2);
+      if (dist < 10) return;
+
+      const rawZoom = st.startZoom * (dist / st.startDist);
+      const nextZoom = clampZoom(rawZoom);
+      st.currentZoom = nextZoom;
+      st.midClientX = (t1.clientX + t2.clientX) / 2;
+      st.midClientY = (t1.clientY + t2.clientY) / 2;
+
+      const ratio = nextZoom / st.startZoom;
+      applyLiveTransform(ratio, st.originX, st.originY);
+      setPinchPreviewZoom(nextZoom);
+    };
+
+    const finishPinch = () => {
+      const st = pinchStateRef.current;
+      if (!st || !st.active) return;
+      pinchStateRef.current = null;
+      const finalZoom = clampZoom(st.currentZoom);
+      clearLiveTransform();
+      setPinchPreviewZoom(null);
+
+      if (Math.abs(finalZoom - st.startZoom) >= 0.02) {
+        pendingScrollAnchorRef.current = {
+          ratioX: st.anchorRatioX,
+          ratioY: st.anchorRatioY,
+          clientX: st.midClientX,
+          clientY: st.midClientY,
+        };
+        setZoomMultiplier(finalZoom);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      // Laptop trackpad pinch or Ctrl/Cmd + mouse wheel zoom
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const wrapper = pageWrapperRef.current;
+      const deltaFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      const nextZoom = clampZoom(zoomMultiplierRef.current * deltaFactor);
+      if (Math.abs(nextZoom - zoomMultiplierRef.current) < 0.01) return;
+
+      if (wrapper) {
+        const rect = wrapper.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          pendingScrollAnchorRef.current = {
+            ratioX: (e.clientX - rect.left) / rect.width,
+            ratioY: (e.clientY - rect.top) / rect.height,
+            clientX: e.clientX,
+            clientY: e.clientY,
+          };
+        }
+      }
+      zoomMultiplierRef.current = nextZoom;
+      setZoomMultiplier(nextZoom);
+    };
+
+    scroller.addEventListener('touchstart', onTouchStart, { passive: true });
+    scroller.addEventListener('touchmove', onTouchMove, { passive: false });
+    scroller.addEventListener('touchend', finishPinch, { passive: true });
+    scroller.addEventListener('touchcancel', finishPinch, { passive: true });
+    scroller.addEventListener('wheel', onWheel, { passive: false });
+
+    return () => {
+      clearLiveTransform();
+      scroller.removeEventListener('touchstart', onTouchStart);
+      scroller.removeEventListener('touchmove', onTouchMove);
+      scroller.removeEventListener('touchend', finishPinch);
+      scroller.removeEventListener('touchcancel', finishPinch);
+      scroller.removeEventListener('wheel', onWheel);
+    };
+  }, [canReadCurrent, loadingPdf, pdfError]);
 
   // Scroll page back to top smoothly when turning pages
   const goToPage = useCallback(
@@ -1033,7 +1275,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               type="button"
               onClick={() =>
                 setZoomMultiplier((z) =>
-                  Math.max(0.75, Number((z - 0.25).toFixed(2)))
+                  Math.max(0.5, Number((z - 0.25).toFixed(2)))
                 )
               }
               className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
@@ -1041,7 +1283,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
               }`}
-              title="Zoom Out"
+              title="Zoom Out (or Pinch Out)"
+              aria-label="Zoom Out"
             >
               <ZoomOut className="w-4 h-4" />
             </button>
@@ -1050,13 +1293,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 isFullscreen ? 'text-slate-300' : 'text-slate-600'
               }`}
             >
-              {Math.round(zoomMultiplier * 100)}%
+              {Math.round((pinchPreviewZoom ?? zoomMultiplier) * 100)}%
             </span>
             <button
               type="button"
               onClick={() =>
                 setZoomMultiplier((z) =>
-                  Math.min(3, Number((z + 0.25).toFixed(2)))
+                  Math.min(4, Number((z + 0.25).toFixed(2)))
                 )
               }
               className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
@@ -1064,10 +1307,52 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
               }`}
-              title="Zoom In"
+              title="Zoom In (or Pinch In)"
+              aria-label="Zoom In"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setMagnifierEnabled((v) => !v)}
+              title={
+                magnifierEnabled
+                  ? 'Turn Off Magnifier Glass'
+                  : 'Turn On Magnifier Glass (Loupe)'
+              }
+              aria-label="Toggle Magnifier"
+              aria-pressed={magnifierEnabled}
+              className={`min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded cursor-pointer transition-colors ${
+                magnifierEnabled
+                  ? 'border-amber-500 bg-amber-500 text-slate-950 hover:bg-amber-400'
+                  : isFullscreen
+                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
+                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+              }`}
+            >
+              <ScanSearch className="w-4 h-4" />
+              <span className="hidden xl:inline">Lens</span>
+            </button>
+
+            {magnifierEnabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  setMagnifierPower((p) => (p === 2 ? 3 : p === 3 ? 4 : 2))
+                }
+                title="Change Magnification Level (2x / 3x / 4x)"
+                aria-label="Change magnification level"
+                className={`min-h-[36px] px-2 py-1.5 text-[11px] font-mono font-bold border rounded cursor-pointer tabular-nums ${
+                  isFullscreen
+                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                    : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                }`}
+              >
+                {magnifierPower}x
+              </button>
+            )}
+
             {zoomMultiplier !== 1 && (
               <button
                 type="button"
@@ -1286,12 +1571,51 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
           {!loadingPdf && !pdfError && (
             <div
+              ref={pageWrapperRef}
               onClick={() => {
                 if (isFullscreen && immersiveChromeHidden) {
                   setImmersiveChromeHidden(false);
                 }
               }}
-              className="w-fit mx-auto relative bg-white border border-slate-300 shadow-sm"
+              onPointerMove={(e) => {
+                if (!magnifierEnabled || pinchStateRef.current?.active) return;
+                if (e.pointerType === 'touch' && e.buttons === 0 && !e.isPrimary) return;
+                const canvasEl = canvasRef.current;
+                if (!canvasEl) return;
+                const rect = canvasEl.getBoundingClientRect();
+                const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                const isTouch = e.pointerType === 'touch';
+                const lensSize = isTouch ? 164 : 196;
+                const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
+                setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
+              }}
+              onPointerDown={(e) => {
+                if (!magnifierEnabled || !e.isPrimary || pinchStateRef.current?.active) return;
+                const canvasEl = canvasRef.current;
+                if (!canvasEl) return;
+                const rect = canvasEl.getBoundingClientRect();
+                const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                const isTouch = e.pointerType === 'touch';
+                const lensSize = isTouch ? 164 : 196;
+                const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
+                setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'touch') {
+                  setMagnifierPos(null);
+                }
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType === 'touch') {
+                  setMagnifierPos(null);
+                }
+              }}
+              onPointerCancel={() => setMagnifierPos(null)}
+              className={`w-fit mx-auto relative bg-white border border-slate-300 shadow-sm ${
+                magnifierEnabled ? 'cursor-crosshair touch-none' : ''
+              }`}
             >
               <canvas ref={canvasRef} className="block" />
 
@@ -1307,12 +1631,56 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 </div>
               </div>
 
+              {/* High-Resolution Magnifying Glass Loupe */}
+              {magnifierEnabled && magnifierPos && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute z-20 rounded-full border-[3px] border-[#0B1F4D] shadow-2xl overflow-hidden bg-white ring-2 ring-amber-400"
+                  style={{
+                    width: `${magnifierPos.lensSize}px`,
+                    height: `${magnifierPos.lensSize}px`,
+                    left: `${magnifierPos.lensX - magnifierPos.lensSize / 2}px`,
+                    top: `${magnifierPos.lensY - magnifierPos.lensSize / 2}px`,
+                  }}
+                >
+                  <canvas
+                    ref={magnifierCanvasRef}
+                    className="block w-full h-full"
+                  />
+                  {/* Center hairline crosshair dot */}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-2.5 h-2.5 rounded-full border border-amber-500 bg-amber-400/30" />
+                  </div>
+                  {/* Magnification badge */}
+                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#0B1F4D]/90 text-amber-300 font-mono text-[10px] font-bold tracking-wide">
+                    {magnifierPower}x
+                  </div>
+                </div>
+              )}
+
               {renderingPage && (
                 <div className="absolute top-2.5 right-2.5 bg-white/90 border border-slate-200 rounded px-2 py-1 text-[11px] font-mono text-slate-600 flex items-center gap-1.5">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Rendering
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Floating Zoom Badge during active 2-finger pinch */}
+          {pinchPreviewZoom !== null && (
+            <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full bg-slate-900/90 text-white font-mono text-xs font-bold shadow-lg border border-slate-700 tabular-nums">
+              {Math.round(pinchPreviewZoom * 100)}%
+            </div>
+          )}
+
+          {/* Floating Hint when Magnifier Mode is active & waiting for hover/drag */}
+          {magnifierEnabled && !magnifierPos && !loadingPdf && !pdfError && (
+            <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3 py-1.5 rounded-full bg-[#0B1F4D]/90 text-white text-[11px] font-medium shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+              <ScanSearch className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>
+                Magnifier {magnifierPower}x ON — Move mouse or drag finger on page
+              </span>
             </div>
           )}
 
