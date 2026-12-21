@@ -59,6 +59,13 @@ export type TrainingPaymentStatus =
   | 'pending_verification'
   | 'verified'
   | 'refunded';
+export type TrainingInstallmentMethod =
+  | 'cash'
+  | 'bkash'
+  | 'nagad'
+  | 'rocket'
+  | 'bank'
+  | 'wallet';
 export type ChatSenderRole = 'student' | 'admin';
 export type AnnouncementTone = 'info' | 'emerald' | 'amber';
 export type CertificateProgramType =
@@ -421,6 +428,29 @@ export interface RefundRequestRecord {
   updatedAt?: Timestamp;
 }
 
+export interface TrainingInstallmentRecord {
+  id: string;
+  amountBdt: number;
+  method: TrainingInstallmentMethod;
+  reference: string;
+  note: string;
+  paidDate: string;
+}
+
+export interface TrainingFeeSummary {
+  baseTotalBdt: number;
+  discountBdt: number;
+  netTotalBdt: number;
+  bookingPaidBdt: number;
+  installmentsPaidBdt: number;
+  totalPaidBdt: number;
+  dueBdt: number;
+  overpaidBdt: number;
+  progressPercent: number;
+  isFullyPaid: boolean;
+  isCustomFee: boolean;
+}
+
 export interface TrainingApplicationRecord {
   id: string;
   applicantUid: string;
@@ -439,8 +469,63 @@ export interface TrainingApplicationRecord {
   status: TrainingStatus;
   seatConfirmationId: string;
   adminNote: string;
+  totalFeeBdt?: number;
+  discountBdt?: number;
+  feeNote?: string;
+  installments?: TrainingInstallmentRecord[];
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export function computeTrainingFeeSummary(
+  app: Pick<
+    TrainingApplicationRecord,
+    'bookingFeeBdt' | 'paymentStatus' | 'totalFeeBdt' | 'discountBdt' | 'installments'
+  >
+): TrainingFeeSummary {
+  const rawTotal = Number(app.totalFeeBdt);
+  const baseTotalBdt =
+    Number.isFinite(rawTotal) && rawTotal >= 0
+      ? Math.round(rawTotal)
+      : TRAINING_TOTAL_FEE_BDT;
+  const rawDiscount = Number(app.discountBdt);
+  const discountBdt = Number.isFinite(rawDiscount)
+    ? Math.max(0, Math.min(baseTotalBdt, Math.round(rawDiscount)))
+    : 0;
+  const netTotalBdt = Math.max(0, baseTotalBdt - discountBdt);
+  const bookingAmount = Math.max(
+    0,
+    Math.round(Number(app.bookingFeeBdt) || TRAINING_SEAT_BOOKING_FEE_BDT)
+  );
+  const bookingPaidBdt = app.paymentStatus === 'verified' ? bookingAmount : 0;
+  const installmentsPaidBdt = (app.installments ?? []).reduce((sum, item) => {
+    const val = Number(item.amountBdt);
+    return Number.isFinite(val) && val > 0 ? sum + Math.round(val) : sum;
+  }, 0);
+  const totalPaidBdt = bookingPaidBdt + installmentsPaidBdt;
+  const dueBdt = Math.max(0, netTotalBdt - totalPaidBdt);
+  const overpaidBdt = Math.max(0, totalPaidBdt - netTotalBdt);
+  const progressPercent =
+    netTotalBdt > 0
+      ? Math.min(100, Math.round((totalPaidBdt / netTotalBdt) * 100))
+      : 100;
+  const isFullyPaid =
+    dueBdt === 0 && (app.paymentStatus === 'verified' || netTotalBdt === 0 || totalPaidBdt >= netTotalBdt);
+  const isCustomFee = baseTotalBdt !== TRAINING_TOTAL_FEE_BDT || discountBdt > 0;
+
+  return {
+    baseTotalBdt,
+    discountBdt,
+    netTotalBdt,
+    bookingPaidBdt,
+    installmentsPaidBdt,
+    totalPaidBdt,
+    dueBdt,
+    overpaidBdt,
+    progressPercent,
+    isFullyPaid,
+    isCustomFee,
+  };
 }
 
 export interface SupportThreadRecord {
@@ -653,6 +738,13 @@ export const SCHEMA_LIMITS = {
   districtAddress: { min: 2, max: 160 },
   trainingMotivation: { max: 350 },
   seatConfirmationId: { max: 32 },
+  trainingFeeBdt: { min: 0, max: 500000 },
+  trainingDiscountBdt: { min: 0, max: 500000 },
+  trainingFeeNote: { max: 200 },
+  trainingMaxInstallments: 24,
+  trainingInstallmentAmountBdt: { min: 1, max: 500000 },
+  trainingInstallmentRef: { max: 64 },
+  trainingInstallmentNote: { max: 160 },
   chatUserPhotoUrl: { max: 500 },
   chatTopic: { max: 80 },
   chatLastMessage: { max: 300 },

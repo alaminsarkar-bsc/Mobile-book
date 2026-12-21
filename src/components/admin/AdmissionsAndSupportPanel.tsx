@@ -5,6 +5,8 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   GraduationCap,
   IdCard,
@@ -35,9 +37,12 @@ import {
 import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
+  computeTrainingFeeSummary,
   formatCustomerId,
   formatSupportContact,
+  SCHEMA_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
+  TRAINING_TOTAL_FEE_BDT,
   type AccessScope,
   type AccessTokenRecord,
   type BookAccessTarget,
@@ -53,6 +58,7 @@ import {
   type SupportThreadRecord,
   type TokenStatus,
   type TrainingApplicationRecord,
+  type TrainingInstallmentMethod,
   type TrainingPaymentStatus,
   type TrainingStatus,
   type UserProfileExperience,
@@ -424,9 +430,38 @@ interface TrainingAdmissionsViewProps {
   ) => void;
   onRejectAndRefundTraining: (app: TrainingApplicationRecord) => void;
   onDeleteTrainingApp: (id: string) => void;
+  onUpdateTrainingFee?: (
+    app: TrainingApplicationRecord,
+    totalFeeBdt: number,
+    discountBdt: number,
+    feeNote: string
+  ) => Promise<void>;
+  onAddTrainingInstallment?: (
+    app: TrainingApplicationRecord,
+    payload: {
+      amountBdt: number;
+      method: TrainingInstallmentMethod;
+      reference: string;
+      note: string;
+      paidDate: string;
+    }
+  ) => Promise<void>;
+  onRemoveTrainingInstallment?: (
+    app: TrainingApplicationRecord,
+    installmentId: string
+  ) => Promise<void>;
   onIssueCertificate?: (app: TrainingApplicationRecord) => void;
   searchSeed?: SearchSeed;
 }
+
+const INSTALLMENT_METHOD_LABELS: Record<TrainingInstallmentMethod, string> = {
+  cash: 'Cash (Shop)',
+  bkash: 'bKash',
+  nagad: 'Nagad',
+  rocket: 'Rocket',
+  bank: 'Bank',
+  wallet: 'Wallet',
+};
 
 export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
   trainingApps,
@@ -441,10 +476,26 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
   onUpdateTrainingStatus,
   onRejectAndRefundTraining,
   onDeleteTrainingApp,
+  onUpdateTrainingFee,
+  onAddTrainingInstallment,
+  onRemoveTrainingInstallment,
   onIssueCertificate,
   searchSeed,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedFeeAppId, setExpandedFeeAppId] = useState<string | null>(null);
+  const [feeTotalDraft, setFeeTotalDraft] = useState<string>('');
+  const [feeDiscountDraft, setFeeDiscountDraft] = useState<string>('0');
+  const [feeNoteDraft, setFeeNoteDraft] = useState<string>('');
+  const [instAmountDraft, setInstAmountDraft] = useState<string>('');
+  const [instMethodDraft, setInstMethodDraft] =
+    useState<TrainingInstallmentMethod>('cash');
+  const [instDateDraft, setInstDateDraft] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [instRefDraft, setInstRefDraft] = useState<string>('');
+  const [instNoteDraft, setInstNoteDraft] = useState<string>('');
+  const [localFeeMessage, setLocalFeeMessage] = useState<string>('');
 
   useEffect(() => {
     if (searchSeed && searchSeed.seq > 0) {
@@ -452,10 +503,50 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
     }
   }, [searchSeed]);
 
+  const toggleFeePanel = (app: TrainingApplicationRecord) => {
+    setLocalFeeMessage('');
+    if (expandedFeeAppId === app.id) {
+      setExpandedFeeAppId(null);
+      return;
+    }
+    const summary = computeTrainingFeeSummary(app);
+    setExpandedFeeAppId(app.id);
+    setFeeTotalDraft(String(summary.baseTotalBdt));
+    setFeeDiscountDraft(String(summary.discountBdt));
+    setFeeNoteDraft(app.feeNote ?? '');
+    setInstAmountDraft(summary.dueBdt > 0 ? String(summary.dueBdt) : '');
+    setInstMethodDraft('cash');
+    setInstDateDraft(new Date().toISOString().slice(0, 10));
+    setInstRefDraft('');
+    setInstNoteDraft('');
+  };
+
   const pendingTrainingCount = useMemo(
     () => trainingApps.filter((a) => a.status === 'pending').length,
     [trainingApps]
   );
+
+  const feeKpis = useMemo(() => {
+    const active = trainingApps.filter((a) => a.status !== 'rejected');
+    let totalNet = 0;
+    let totalCollected = 0;
+    let totalDue = 0;
+    let fullyPaidCount = 0;
+    for (const app of active) {
+      const s = computeTrainingFeeSummary(app);
+      totalNet += s.netTotalBdt;
+      totalCollected += s.totalPaidBdt;
+      totalDue += s.dueBdt;
+      if (s.isFullyPaid) fullyPaidCount += 1;
+    }
+    return {
+      activeCount: active.length,
+      totalNet,
+      totalCollected,
+      totalDue,
+      fullyPaidCount,
+    };
+  }, [trainingApps]);
 
   const filteredApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -485,8 +576,44 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
       <AdminSubjectHeader
         subjectGroup="Courses, Remote & Live Training"
         title="1-Month Live Shop Training Admissions"
-        description="আবেদনকারীর ৳২,০০০ সিট বুকিং পেমেন্ট TrxID যাচাই করে কনফার্মড সিট আইডি (SEAT-XXXX) ইস্যু করুন অথবা রিজেক্ট করে ওয়ালেটে রিফান্ড করুন।"
+        description="আবেদনকারীর ৳২,০০০ সিট বুকিং পেমেন্ট TrxID যাচাই করে কনফার্মড সিট আইডি (SEAT-XXXX) ইস্যু করুন, প্রতিটি শিক্ষার্থীর কোর্স ফি ডিসকাউন্ট/বাড়ানো ও কিস্তি (EMI / Installment) পেমেন্ট আপডেট করুন।"
       />
+
+      {/* Course Fee & Installment Summary Strip */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+            Total Net Fees ({feeKpis.activeCount})
+          </span>
+          <p className="text-xl font-bold font-mono text-slate-900 mt-0.5 tabular-nums">
+            ৳{feeKpis.totalNet.toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white border border-emerald-200 rounded-lg p-3.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-700">
+            Total Collected
+          </span>
+          <p className="text-xl font-bold font-mono text-emerald-700 mt-0.5 tabular-nums">
+            ৳{feeKpis.totalCollected.toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white border border-amber-200 rounded-lg p-3.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-amber-800">
+            Total Remaining Due
+          </span>
+          <p className="text-xl font-bold font-mono text-amber-700 mt-0.5 tabular-nums">
+            ৳{feeKpis.totalDue.toLocaleString()}
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-3.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+            Fully Paid Students
+          </span>
+          <p className="text-xl font-bold font-mono text-[#0B1F4D] mt-0.5 tabular-nums">
+            {feeKpis.fullyPaidCount} / {feeKpis.activeCount}
+          </p>
+        </div>
+      </div>
 
       {lastIssuedSeatBanner && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 flex items-center justify-between gap-3">
@@ -552,195 +679,627 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
           <div className="divide-y divide-slate-200">
             {filteredApps.map((app) => {
               const busy = processingTrainingId === app.id;
+              const fee = computeTrainingFeeSummary(app);
+              const isFeeOpen = expandedFeeAppId === app.id;
+              const installments = app.installments ?? [];
+              const draftTotalNum = Math.max(
+                0,
+                Math.round(Number(feeTotalDraft) || 0)
+              );
+              const draftDiscountNum = Math.max(
+                0,
+                Math.min(draftTotalNum, Math.round(Number(feeDiscountDraft) || 0))
+              );
+              const draftNetPreview = Math.max(
+                0,
+                draftTotalNum - draftDiscountNum
+              );
               return (
-                <div
-                  key={app.id}
-                  className="p-5 flex flex-col lg:flex-row lg:items-start justify-between gap-5"
-                >
-                  <div className="space-y-2.5 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-bold text-slate-900">
-                        APP #{app.id.slice(0, 8).toUpperCase()}
-                      </span>
-                      <span
-                        className={`font-mono uppercase font-bold ${
-                          app.status === 'approved' || app.status === 'completed'
-                            ? 'text-emerald-700'
-                            : app.status === 'pending'
-                            ? 'text-amber-700'
-                            : 'text-rose-700'
-                        }`}
-                      >
-                        {app.status}
-                      </span>
-                      <span aria-hidden="true" className="text-slate-300">
-                        ·
-                      </span>
-                      <span className="font-mono uppercase text-blue-700 font-semibold">
-                        PAYMENT: {app.paymentStatus.replace('_', ' ')}
-                      </span>
-                      {app.seatConfirmationId && (
-                        <>
-                          <span aria-hidden="true" className="text-slate-300">
-                            ·
-                          </span>
-                          <code className="font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                            {app.seatConfirmationId}
-                          </code>
-                          <button
-                            type="button"
-                            onClick={() => onCopy(app.seatConfirmationId)}
-                            className="inline-flex items-center gap-1 text-emerald-700 cursor-pointer"
-                          >
-                            {copiedText === app.seatConfirmationId ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                    </div>
-
-                    <div>
-                      <p className="text-base font-bold text-slate-900">
-                        {app.applicantName}
-                      </p>
-                      <p className="text-xs text-slate-600 break-words">
-                        <span className="break-all">{app.applicantEmail}</span> ·{' '}
-                        {app.applicantPhone} · {app.districtAddress}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded px-3 py-2">
-                      <span>
-                        FEE: <strong>৳{app.bookingFeeBdt.toLocaleString()}</strong>
-                      </span>
-                      <span>
-                        METHOD:{' '}
-                        <strong className="uppercase">{app.paymentMethod}</strong>
-                      </span>
-                      <span>
-                        SENDER: <strong>{app.senderNumber}</strong>
-                      </span>
-                      <span>
-                        TRXID:{' '}
-                        <strong className="text-blue-700">{app.transactionId}</strong>
-                      </span>
-                      <span>
-                        LEVEL: <strong>{app.experienceLevel}</strong>
-                      </span>
-                      <span>
-                        SHIFT: <strong>{app.preferredShift}</strong>
-                      </span>
-                    </div>
-
-                    {app.motivationNote && (
-                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">
-                        <strong className="text-slate-800">Note:</strong>{' '}
-                        {app.motivationNote}
-                      </p>
-                    )}
-
-                    <input
-                      type="text"
-                      maxLength={300}
-                      value={trainingNotes[app.id] ?? ''}
-                      onChange={(e) =>
-                        onChangeTrainingNote(app.id, e.target.value)
-                      }
-                      placeholder="Optional note to student (batch date, reporting instructions)..."
-                      className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 lg:max-w-xs lg:justify-end">
-                    {app.status === 'pending' && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          onUpdateTrainingStatus(app, 'approved', 'verified')
-                        }
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
-                      >
-                        {busy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                <div key={app.id} className="p-5 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+                    <div className="space-y-2.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-mono font-bold text-slate-900">
+                          APP #{app.id.slice(0, 8).toUpperCase()}
+                        </span>
+                        <span
+                          className={`font-mono uppercase font-bold ${
+                            app.status === 'approved' || app.status === 'completed'
+                              ? 'text-emerald-700'
+                              : app.status === 'pending'
+                              ? 'text-amber-700'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {app.status}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
+                        <span className="font-mono uppercase text-blue-700 font-semibold">
+                          PAYMENT: {app.paymentStatus.replace('_', ' ')}
+                        </span>
+                        {app.seatConfirmationId && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300">
+                              ·
+                            </span>
+                            <code className="font-mono font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                              {app.seatConfirmationId}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => onCopy(app.seatConfirmationId)}
+                              className="inline-flex items-center gap-1 text-emerald-700 cursor-pointer"
+                            >
+                              {copiedText === app.seatConfirmationId ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </>
                         )}
-                        <span>Verify Payment &amp; Approve Seat</span>
-                      </button>
-                    )}
+                      </div>
 
-                    {app.status === 'approved' && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          onUpdateTrainingStatus(app, 'completed', 'verified')
+                      <div>
+                        <p className="text-base font-bold text-slate-900">
+                          {app.applicantName}
+                        </p>
+                        <p className="text-xs text-slate-600 break-words">
+                          <span className="break-all">{app.applicantEmail}</span> ·{' '}
+                          {app.applicantPhone} · {app.districtAddress}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded px-3 py-2">
+                        <span>
+                          BOOKING: <strong>৳{app.bookingFeeBdt.toLocaleString()}</strong>
+                        </span>
+                        <span>
+                          METHOD:{' '}
+                          <strong className="uppercase">{app.paymentMethod}</strong>
+                        </span>
+                        <span>
+                          SENDER: <strong>{app.senderNumber}</strong>
+                        </span>
+                        <span>
+                          TRXID:{' '}
+                          <strong className="text-blue-700">{app.transactionId}</strong>
+                        </span>
+                        <span>
+                          LEVEL: <strong>{app.experienceLevel}</strong>
+                        </span>
+                        <span>
+                          SHIFT: <strong>{app.preferredShift}</strong>
+                        </span>
+                      </div>
+
+                      {/* Compact EMI / Installment Summary Bar */}
+                      <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums">
+                            <span className="text-slate-700">
+                              Fee:{' '}
+                              {fee.discountBdt > 0 ? (
+                                <>
+                                  <span className="line-through text-slate-400 mr-1">
+                                    ৳{fee.baseTotalBdt.toLocaleString()}
+                                  </span>
+                                  <strong className="text-slate-900">
+                                    ৳{fee.netTotalBdt.toLocaleString()}
+                                  </strong>
+                                  <span className="text-emerald-700 ml-1">
+                                    (-৳{fee.discountBdt.toLocaleString()})
+                                  </span>
+                                </>
+                              ) : (
+                                <strong className="text-slate-900">
+                                  ৳{fee.netTotalBdt.toLocaleString()}
+                                </strong>
+                              )}
+                              {fee.baseTotalBdt > TRAINING_TOTAL_FEE_BDT && (
+                                <span className="text-blue-700 ml-1">
+                                  (+৳{(fee.baseTotalBdt - TRAINING_TOTAL_FEE_BDT).toLocaleString()} adjusted)
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-emerald-700">
+                              Paid: <strong>৳{fee.totalPaidBdt.toLocaleString()}</strong>
+                            </span>
+                            {fee.dueBdt > 0 ? (
+                              <span className="text-amber-700">
+                                Due: <strong>৳{fee.dueBdt.toLocaleString()}</strong>
+                              </span>
+                            ) : (
+                              <span className="font-bold text-emerald-700">
+                                PAID IN FULL
+                              </span>
+                            )}
+                            <span className="text-slate-500">
+                              ({installments.length}{' '}
+                              {installments.length === 1 ? 'installment' : 'installments'})
+                            </span>
+                          </div>
+                          {onUpdateTrainingFee && onAddTrainingInstallment && (
+                            <button
+                              type="button"
+                              onClick={() => toggleFeePanel(app)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-slate-300 hover:border-[#0B1F4D] text-[#0B1F4D] text-[11px] font-semibold rounded cursor-pointer"
+                            >
+                              <ReceiptText className="w-3.5 h-3.5" />
+                              <span>Manage Fee &amp; Installments</span>
+                              {isFeeOpen ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              fee.isFullyPaid ? 'bg-emerald-600' : 'bg-[#0B1F4D]'
+                            }`}
+                            style={{ width: `${fee.progressPercent}%` }}
+                          />
+                        </div>
+                        {app.feeNote && (
+                          <p className="text-[11px] text-slate-600">
+                            <strong className="text-slate-800">Fee Note:</strong>{' '}
+                            {app.feeNote}
+                          </p>
+                        )}
+                      </div>
+
+                      {app.motivationNote && (
+                        <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded px-3 py-2">
+                          <strong className="text-slate-800">Note:</strong>{' '}
+                          {app.motivationNote}
+                        </p>
+                      )}
+
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={trainingNotes[app.id] ?? ''}
+                        onChange={(e) =>
+                          onChangeTrainingNote(app.id, e.target.value)
                         }
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-md cursor-pointer"
-                      >
-                        <GraduationCap className="w-3.5 h-3.5" />
-                        <span>Mark Training Completed</span>
-                      </button>
-                    )}
+                        placeholder="Optional note to student (batch date, reporting instructions)..."
+                        className="w-full max-w-xl px-3 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                      />
+                    </div>
 
-                    {app.status === 'pending' &&
-                      app.paymentStatus !== 'refunded' && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 lg:max-w-xs lg:justify-end">
+                      {app.status === 'pending' && (
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => onRejectAndRefundTraining(app)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md cursor-pointer"
+                          onClick={() =>
+                            onUpdateTrainingStatus(app, 'approved', 'verified')
+                          }
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
                         >
-                          <RefreshCcw className="w-3.5 h-3.5" />
-                          <span>Reject &amp; Refund ৳2,000 to Wallet</span>
+                          {busy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          )}
+                          <span>Verify Payment &amp; Approve Seat</span>
                         </button>
                       )}
 
-                    {(app.status === 'approved' ||
-                      app.status === 'completed') &&
-                      onIssueCertificate && (
+                      {app.status === 'approved' && (
                         <button
                           type="button"
-                          onClick={() => onIssueCertificate(app)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                          disabled={busy}
+                          onClick={() =>
+                            onUpdateTrainingStatus(app, 'completed', 'verified')
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-md cursor-pointer"
                         >
-                          <Award className="w-3.5 h-3.5 text-amber-300" />
-                          <span>Issue Certificate</span>
+                          <GraduationCap className="w-3.5 h-3.5" />
+                          <span>Mark Training Completed</span>
                         </button>
                       )}
 
-                    {app.status === 'pending' && (
+                      {app.status === 'pending' &&
+                        app.paymentStatus !== 'refunded' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onRejectAndRefundTraining(app)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <RefreshCcw className="w-3.5 h-3.5" />
+                            <span>Reject &amp; Refund ৳2,000 to Wallet</span>
+                          </button>
+                        )}
+
+                      {(app.status === 'approved' ||
+                        app.status === 'completed') &&
+                        onIssueCertificate && (
+                          <button
+                            type="button"
+                            onClick={() => onIssueCertificate(app)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            <Award className="w-3.5 h-3.5 text-amber-300" />
+                            <span>Issue Certificate</span>
+                          </button>
+                        )}
+
+                      {app.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            onUpdateTrainingStatus(
+                              app,
+                              'rejected',
+                              app.paymentStatus
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={() =>
-                          onUpdateTrainingStatus(
-                            app,
-                            'rejected',
-                            app.paymentStatus
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
+                        onClick={() => onDeleteTrainingApp(app.id)}
+                        className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
                       >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Reject</span>
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
                       </button>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => onDeleteTrainingApp(app.id)}
-                      className="inline-flex items-center gap-1 px-3 py-2 bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold rounded-md cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
+                    </div>
                   </div>
+
+                  {/* Expanded Course Fee Adjustment & Installment Ledger Panel */}
+                  {isFeeOpen && onUpdateTrainingFee && onAddTrainingInstallment && (
+                    <div className="border border-blue-200 bg-blue-50/40 rounded-lg p-4 space-y-5">
+                      {localFeeMessage && (
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded px-3 py-2 text-xs font-semibold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span>{localFeeMessage}</span>
+                        </div>
+                      )}
+
+                      {/* 1. Course Fee Discount / Increase Form */}
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold text-[#0B1F4D] uppercase tracking-wide">
+                            Course Fee &amp; Discount Adjustment (কমান বা বাড়ান)
+                          </h4>
+                          <div className="flex flex-wrap gap-1.5 text-[11px]">
+                            <button
+                              type="button"
+                              onClick={() => setFeeDiscountDraft('2000')}
+                              className="px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded font-mono text-slate-700 cursor-pointer"
+                            >
+                              -৳2,000 Disc.
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setFeeDiscountDraft('5000')}
+                              className="px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded font-mono text-slate-700 cursor-pointer"
+                            >
+                              -৳5,000 Disc.
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFeeTotalDraft(String(TRAINING_TOTAL_FEE_BDT));
+                                setFeeDiscountDraft('0');
+                                setFeeNoteDraft('');
+                              }}
+                              className="px-2 py-1 bg-white border border-slate-300 hover:bg-slate-100 rounded font-mono text-slate-700 cursor-pointer"
+                            >
+                              Reset ৳20,000
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Total Course Fee (৳)
+                            <input
+                              type="number"
+                              min={SCHEMA_LIMITS.trainingFeeBdt.min}
+                              max={SCHEMA_LIMITS.trainingFeeBdt.max}
+                              step={100}
+                              value={feeTotalDraft}
+                              onChange={(e) => setFeeTotalDraft(e.target.value)}
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                          </label>
+                          <label className="block text-[11px] font-semibold text-slate-700">
+                            Discount (৳)
+                            <input
+                              type="number"
+                              min={0}
+                              max={draftTotalNum}
+                              step={100}
+                              value={feeDiscountDraft}
+                              onChange={(e) => setFeeDiscountDraft(e.target.value)}
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                          </label>
+                          <label className="block text-[11px] font-semibold text-slate-700 sm:col-span-2">
+                            Fee Note (e.g., Scholarship / Extra Module)
+                            <input
+                              type="text"
+                              maxLength={SCHEMA_LIMITS.trainingFeeNote.max}
+                              value={feeNoteDraft}
+                              onChange={(e) => setFeeNoteDraft(e.target.value)}
+                              placeholder="স্টুডেন্ট ডিসকাউন্ট বা এক্সট্রা ফি এর কারণ লিখুন..."
+                              className="mt-1 w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-xs font-mono text-slate-700 tabular-nums">
+                            Net Payable Preview:{' '}
+                            <strong className="text-[#0B1F4D]">
+                              ৳{draftNetPreview.toLocaleString()}
+                            </strong>{' '}
+                            · New Due:{' '}
+                            <strong className="text-amber-700">
+                              ৳{Math.max(0, draftNetPreview - fee.totalPaidBdt).toLocaleString()}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setLocalFeeMessage('');
+                              await onUpdateTrainingFee(
+                                app,
+                                draftTotalNum,
+                                draftDiscountNum,
+                                feeNoteDraft
+                              );
+                              setLocalFeeMessage(
+                                `Course fee updated to ৳${draftNetPreview.toLocaleString()} (saved).`
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                          >
+                            {busy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            <span>Save Course Fee</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-blue-200" />
+
+                      {/* 2. Installment Payment Ledger */}
+                      <div className="space-y-3">
+                        <h4 className="text-xs font-bold text-[#0B1F4D] uppercase tracking-wide">
+                          Installment Payment Ledger (কিস্তি হিসাব)
+                        </h4>
+
+                        <div className="bg-white border border-slate-200 rounded-md overflow-hidden divide-y divide-slate-200 text-xs">
+                          <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-800">
+                                Seat Booking Fee
+                              </span>
+                              <span className="font-mono uppercase text-[11px] text-slate-500">
+                                ({app.paymentMethod})
+                              </span>
+                              {app.transactionId && (
+                                <span className="font-mono text-[11px] text-blue-700">
+                                  Ref: {app.transactionId}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`font-mono font-bold tabular-nums ${
+                                app.paymentStatus === 'verified'
+                                  ? 'text-emerald-700'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              ৳{app.bookingFeeBdt.toLocaleString()}{' '}
+                              <span className="text-[10px] font-normal uppercase">
+                                ({app.paymentStatus === 'verified' ? 'Verified' : app.paymentStatus.replace('_', ' ')})
+                              </span>
+                            </span>
+                          </div>
+
+                          {installments.length === 0 ? (
+                            <p className="px-3 py-3 text-slate-500 text-xs">
+                              No additional installments recorded yet.
+                            </p>
+                          ) : (
+                            installments.map((inst, idx) => (
+                              <div
+                                key={inst.id}
+                                className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-slate-900">
+                                      Installment #{idx + 1}
+                                    </span>
+                                    <span className="font-mono text-[11px] text-slate-500">
+                                      {inst.paidDate || '—'}
+                                    </span>
+                                    <span className="font-mono uppercase text-[11px] text-[#0B1F4D] font-semibold">
+                                      {INSTALLMENT_METHOD_LABELS[inst.method]}
+                                    </span>
+                                    {inst.reference && (
+                                      <span className="font-mono text-[11px] text-blue-700">
+                                        Ref: {inst.reference}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {inst.note && (
+                                    <p className="text-[11px] text-slate-600">
+                                      {inst.note}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                                    +৳{inst.amountBdt.toLocaleString()}
+                                  </span>
+                                  {onRemoveTrainingInstallment && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={async () => {
+                                        setLocalFeeMessage('');
+                                        await onRemoveTrainingInstallment(
+                                          app,
+                                          inst.id
+                                        );
+                                        setLocalFeeMessage(
+                                          `Removed installment #${idx + 1} (৳${inst.amountBdt.toLocaleString()}).`
+                                        );
+                                      }}
+                                      aria-label={`Remove installment ${idx + 1}`}
+                                      className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        {/* Add New Installment Form */}
+                        <div className="bg-white border border-slate-200 rounded-md p-3 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                              Add New Installment Payment
+                            </span>
+                            {fee.dueBdt > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setInstAmountDraft(String(fee.dueBdt))}
+                                className="text-[11px] font-mono text-blue-700 hover:text-blue-900 font-semibold cursor-pointer"
+                              >
+                                Fill Full Due (৳{fee.dueBdt.toLocaleString()})
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Amount (৳)
+                              <input
+                                type="number"
+                                min={1}
+                                max={SCHEMA_LIMITS.trainingInstallmentAmountBdt.max}
+                                value={instAmountDraft}
+                                onChange={(e) => setInstAmountDraft(e.target.value)}
+                                placeholder="e.g. 8000"
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Method
+                              <select
+                                value={instMethodDraft}
+                                onChange={(e) =>
+                                  setInstMethodDraft(
+                                    e.target.value as TrainingInstallmentMethod
+                                  )
+                                }
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              >
+                                <option value="cash">Cash (Shop)</option>
+                                <option value="bkash">bKash</option>
+                                <option value="nagad">Nagad</option>
+                                <option value="rocket">Rocket</option>
+                                <option value="bank">Bank</option>
+                                <option value="wallet">Wallet</option>
+                              </select>
+                            </label>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Paid Date
+                              <input
+                                type="date"
+                                value={instDateDraft}
+                                onChange={(e) => setInstDateDraft(e.target.value)}
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              TrxID / Ref (Optional)
+                              <input
+                                type="text"
+                                maxLength={SCHEMA_LIMITS.trainingInstallmentRef.max}
+                                value={instRefDraft}
+                                onChange={(e) => setInstRefDraft(e.target.value)}
+                                placeholder="e.g. CASH-01"
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              />
+                            </label>
+                            <label className="block text-[11px] font-semibold text-slate-700">
+                              Note (Optional)
+                              <input
+                                type="text"
+                                maxLength={SCHEMA_LIMITS.trainingInstallmentNote.max}
+                                value={instNoteDraft}
+                                onChange={(e) => setInstNoteDraft(e.target.value)}
+                                placeholder="e.g. 2nd kisti"
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              />
+                            </label>
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={
+                                busy ||
+                                !Number(instAmountDraft) ||
+                                Number(instAmountDraft) <= 0 ||
+                                installments.length >=
+                                  SCHEMA_LIMITS.trainingMaxInstallments
+                              }
+                              onClick={async () => {
+                                const amt = Math.round(Number(instAmountDraft) || 0);
+                                if (amt <= 0) return;
+                                setLocalFeeMessage('');
+                                await onAddTrainingInstallment(app, {
+                                  amountBdt: amt,
+                                  method: instMethodDraft,
+                                  reference: instRefDraft,
+                                  note: instNoteDraft,
+                                  paidDate: instDateDraft,
+                                });
+                                setInstAmountDraft('');
+                                setInstRefDraft('');
+                                setInstNoteDraft('');
+                                setLocalFeeMessage(
+                                  `Added installment of ৳${amt.toLocaleString()} (${INSTALLMENT_METHOD_LABELS[instMethodDraft]}).`
+                                );
+                              }}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-semibold rounded-md cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Add Installment</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

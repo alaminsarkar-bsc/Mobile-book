@@ -32,6 +32,7 @@ import {
   submitTrainingApplicationWithWallet,
 } from '../services/storeService';
 import {
+  computeTrainingFeeSummary,
   DEFAULT_SITE_CONTENT,
   formatSupportContact,
   getMfsChannelMeta,
@@ -44,6 +45,7 @@ import {
   type StoreSettings,
   type TrainingApplicationRecord,
   type TrainingExperienceLevel,
+  type TrainingInstallmentMethod,
   type TrainingShift,
   type WalletRecord,
 } from '../types/bookStore';
@@ -51,6 +53,15 @@ import {
   PaymentChannelGuide,
   TrxIdPasteInput,
 } from './PaymentChannelGuide';
+
+const INSTALLMENT_METHOD_LABEL: Record<TrainingInstallmentMethod, string> = {
+  cash: 'Cash (Shop)',
+  bkash: 'bKash',
+  nagad: 'Nagad',
+  rocket: 'Rocket',
+  bank: 'Bank',
+  wallet: 'Wallet',
+};
 
 interface LiveTrainingViewProps {
   user: User | null;
@@ -301,6 +312,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     );
     ctx.textAlign = 'left';
 
+    const feeSummary = computeTrainingFeeSummary(app);
     // Student & Booking Details Grid
     const rows: Array<[string, string]> = [
       ['STUDENT NAME', app.applicantName],
@@ -315,8 +327,8 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
           : 'Full Day Live Shop Batch',
       ],
       [
-        'COURSE FEE & BOOKING',
-        `Total 20,000 | Paid ${app.bookingFeeBdt.toLocaleString()} | Due ${(TRAINING_TOTAL_FEE_BDT - app.bookingFeeBdt).toLocaleString()}`,
+        'COURSE FEE & BALANCE',
+        `Net ${feeSummary.netTotalBdt.toLocaleString()} | Paid ${feeSummary.totalPaidBdt.toLocaleString()} | Due ${feeSummary.dueBdt.toLocaleString()}`,
       ],
       ['PAYMENT REF', `${app.paymentMethod.toUpperCase()} · ${app.transactionId || 'VERIFIED'}`],
     ];
@@ -1007,118 +1019,246 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {myApplications.map((app) => (
-                    <div
-                      key={app.id}
-                      className="border border-slate-200 rounded-md p-3.5 bg-slate-50 space-y-2 text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-slate-900">
-                          #{app.id.slice(0, 8).toUpperCase()}
-                        </span>
-                        <span
-                          className={`font-mono uppercase font-bold ${
-                            app.status === 'approved' ||
-                            app.status === 'completed'
-                              ? 'text-emerald-700'
+                  {myApplications.map((app) => {
+                    const fee = computeTrainingFeeSummary(app);
+                    const installments = app.installments ?? [];
+                    return (
+                      <div
+                        key={app.id}
+                        className="border border-slate-200 rounded-md p-3.5 bg-slate-50 space-y-2.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono font-bold text-slate-900">
+                            #{app.id.slice(0, 8).toUpperCase()}
+                          </span>
+                          <span
+                            className={`font-mono uppercase font-bold ${
+                              app.status === 'approved' ||
+                              app.status === 'completed'
+                                ? 'text-emerald-700'
+                                : app.status === 'rejected'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {app.status === 'approved'
+                              ? 'Seat Confirmed'
+                              : app.status === 'completed'
+                              ? 'Completed'
                               : app.status === 'rejected'
-                              ? 'text-rose-700'
-                              : 'text-amber-700'
-                          }`}
-                        >
-                          {app.status === 'approved'
-                            ? 'Seat Confirmed'
-                            : app.status === 'completed'
-                            ? 'Completed'
-                            : app.status === 'rejected'
-                            ? 'Closed / Rejected'
-                            : 'Pending Review'}
-                        </span>
-                      </div>
+                              ? 'Closed / Rejected'
+                              : 'Pending Review'}
+                          </span>
+                        </div>
 
-                      <p className="font-semibold text-slate-800">
-                        {app.applicantName} · {app.districtAddress}
-                      </p>
-                      <p className="text-slate-600">
-                        {EXPERIENCE_LABELS[app.experienceLevel]} ·{' '}
-                        {SHIFT_LABELS[app.preferredShift]}
-                      </p>
+                        <p className="font-semibold text-slate-800">
+                          {app.applicantName} · {app.districtAddress}
+                        </p>
+                        <p className="text-slate-600">
+                          {EXPERIENCE_LABELS[app.experienceLevel]} ·{' '}
+                          {SHIFT_LABELS[app.preferredShift]}
+                        </p>
 
-                      <div className="bg-white border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-slate-700 tabular-nums">
-                          Fee: <strong>৳{app.bookingFeeBdt.toLocaleString()}</strong>{' '}
-                          · {app.paymentMethod.toUpperCase()} ·{' '}
-                          <strong>{app.transactionId || 'N/A'}</strong>
-                        </span>
-                        <span
-                          className={`uppercase font-bold ${
-                            app.paymentStatus === 'verified'
-                              ? 'text-emerald-700'
+                        <div className="bg-white border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-slate-700 tabular-nums">
+                            Booking: <strong>৳{app.bookingFeeBdt.toLocaleString()}</strong>{' '}
+                            · {app.paymentMethod.toUpperCase()} ·{' '}
+                            <strong>{app.transactionId || 'N/A'}</strong>
+                          </span>
+                          <span
+                            className={`uppercase font-bold ${
+                              app.paymentStatus === 'verified'
+                                ? 'text-emerald-700'
+                                : app.paymentStatus === 'refunded'
+                                ? 'text-blue-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {app.paymentStatus === 'verified'
+                              ? 'Paid & Verified'
                               : app.paymentStatus === 'refunded'
-                              ? 'text-blue-700'
-                              : 'text-amber-700'
-                          }`}
-                        >
-                          {app.paymentStatus === 'verified'
-                            ? 'Paid & Verified'
-                            : app.paymentStatus === 'refunded'
-                            ? 'Refunded to Wallet'
-                            : 'Payment Checking'}
-                        </span>
-                      </div>
+                              ? 'Refunded to Wallet'
+                              : 'Payment Checking'}
+                          </span>
+                        </div>
 
-                      {(app.status === 'approved' || app.status === 'completed') &&
-                        app.seatConfirmationId && (
-                          <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 space-y-2.5 mt-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <span className="block text-[10px] font-mono uppercase text-emerald-800 font-semibold">
-                                  Verified Seat Confirmation ID
+                        {/* Student EMI / Installment Fee Tracker */}
+                        <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[11px] font-bold text-[#0B1F4D]">
+                              কোর্স ফি ও কিস্তি (EMI) হিসাব
+                            </span>
+                            {fee.isFullyPaid ? (
+                              <span className="text-[10px] font-mono font-bold text-emerald-700 uppercase">
+                                সম্পূর্ণ পরিশোধিত
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-mono font-bold text-slate-600 tabular-nums">
+                                {fee.progressPercent}% পরিশোধিত
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full transition-all duration-300 ${
+                                fee.isFullyPaid ? 'bg-emerald-600' : 'bg-[#0B1F4D]'
+                              }`}
+                              style={{ width: `${fee.progressPercent}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums pt-0.5">
+                            <div className="bg-slate-50 border border-slate-200 rounded px-2 py-1.5">
+                              <span className="block text-[10px] text-slate-500">
+                                মোট ফি
+                              </span>
+                              <strong className="text-slate-900">
+                                ৳{fee.netTotalBdt.toLocaleString()}
+                              </strong>
+                              {fee.discountBdt > 0 && (
+                                <span className="block text-[9px] text-emerald-700">
+                                  <span className="line-through text-slate-400 mr-1">
+                                    ৳{fee.baseTotalBdt.toLocaleString()}
+                                  </span>
+                                  -৳{fee.discountBdt.toLocaleString()}
                                 </span>
-                                <code className="text-sm font-mono font-extrabold text-[#0B1F4D]">
-                                  {app.seatConfirmationId}
-                                </code>
+                              )}
+                            </div>
+                            <div className="bg-emerald-50 border border-emerald-200 rounded px-2 py-1.5">
+                              <span className="block text-[10px] text-emerald-800">
+                                জমা
+                              </span>
+                              <strong className="text-emerald-800">
+                                ৳{fee.totalPaidBdt.toLocaleString()}
+                              </strong>
+                            </div>
+                            <div
+                              className={`rounded px-2 py-1.5 border ${
+                                fee.dueBdt > 0
+                                  ? 'bg-amber-50 border-amber-200'
+                                  : 'bg-emerald-50 border-emerald-200'
+                              }`}
+                            >
+                              <span
+                                className={`block text-[10px] ${
+                                  fee.dueBdt > 0
+                                    ? 'text-amber-800'
+                                    : 'text-emerald-800'
+                                }`}
+                              >
+                                বাকি
+                              </span>
+                              <strong
+                                className={
+                                  fee.dueBdt > 0
+                                    ? 'text-amber-800'
+                                    : 'text-emerald-800'
+                                }
+                              >
+                                ৳{fee.dueBdt.toLocaleString()}
+                              </strong>
+                            </div>
+                          </div>
+
+                          {app.feeNote && (
+                            <p className="text-[11px] text-slate-600 bg-blue-50/70 border border-blue-200 rounded px-2 py-1">
+                              <strong className="text-[#0B1F4D]">ফি নোট:</strong>{' '}
+                              {app.feeNote}
+                            </p>
+                          )}
+
+                          {installments.length > 0 && (
+                            <div className="pt-1 border-t border-slate-200 space-y-1">
+                              <span className="block text-[10px] font-bold text-slate-600 uppercase tracking-wide">
+                                কিস্তি জমার তালিকা ({installments.length})
+                              </span>
+                              {installments.map((inst, idx) => (
+                                <div
+                                  key={inst.id}
+                                  className="flex items-start justify-between gap-2 text-[11px] py-1 border-b border-dashed border-slate-200 last:border-b-0"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-semibold text-slate-800">
+                                      কিস্তি #{idx + 1}
+                                    </span>{' '}
+                                    <span className="font-mono text-[10px] text-slate-500">
+                                      ({inst.paidDate || '—'} ·{' '}
+                                      {INSTALLMENT_METHOD_LABEL[inst.method]})
+                                    </span>
+                                    {inst.reference && (
+                                      <span className="block font-mono text-[10px] text-blue-700 truncate">
+                                        Ref: {inst.reference}
+                                      </span>
+                                    )}
+                                    {inst.note && (
+                                      <span className="block text-[10px] text-slate-500">
+                                        {inst.note}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <strong className="font-mono text-emerald-700 tabular-nums shrink-0">
+                                    +৳{inst.amountBdt.toLocaleString()}
+                                  </strong>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {(app.status === 'approved' || app.status === 'completed') &&
+                          app.seatConfirmationId && (
+                            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 space-y-2.5 mt-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span className="block text-[10px] font-mono uppercase text-emerald-800 font-semibold">
+                                    Verified Seat Confirmation ID
+                                  </span>
+                                  <code className="text-sm font-mono font-extrabold text-[#0B1F4D]">
+                                    {app.seatConfirmationId}
+                                  </code>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopySeatId(app.seatConfirmationId)
+                                  }
+                                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold rounded cursor-pointer"
+                                >
+                                  {copiedSeatId === app.seatConfirmationId ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                      <span>Copied</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3.5 h-3.5" />
+                                      <span>Copy ID</span>
+                                    </>
+                                  )}
+                                </button>
                               </div>
 
                               <button
                                 type="button"
-                                onClick={() =>
-                                  void handleCopySeatId(app.seatConfirmationId)
-                                }
-                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-[11px] font-semibold rounded cursor-pointer"
+                                onClick={() => setSelectedAdmitApp(app)}
+                                className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
                               >
-                                {copiedSeatId === app.seatConfirmationId ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 text-emerald-700" />
-                                    <span>Copied</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>Copy ID</span>
-                                  </>
-                                )}
+                                <IdCard className="w-4 h-4" />
+                                <span>View & Download Official Admit Pass</span>
                               </button>
                             </div>
+                          )}
 
-                            <button
-                              type="button"
-                              onClick={() => setSelectedAdmitApp(app)}
-                              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 px-3 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
-                            >
-                              <IdCard className="w-4 h-4" />
-                              <span>View & Download Official Admit Pass</span>
-                            </button>
+                        {app.adminNote && (
+                          <div className="bg-white border border-blue-200 rounded px-2.5 py-2 text-blue-900 mt-1">
+                            <strong>Instructor Note:</strong> {app.adminNote}
                           </div>
                         )}
-
-                      {app.adminNote && (
-                        <div className="bg-white border border-blue-200 rounded px-2.5 py-2 text-blue-900 mt-1">
-                          <strong>Instructor Note:</strong> {app.adminNote}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1425,15 +1565,20 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                   <span className="block text-[10px] font-mono uppercase text-slate-500">
                     Course Fee & Shop Balance
                   </span>
-                  <strong className="text-emerald-700 font-mono">
-                    Paid ৳{selectedAdmitApp.bookingFeeBdt.toLocaleString()} ·
-                    Shop Due ৳
-                    {Math.max(
-                      0,
-                      TRAINING_TOTAL_FEE_BDT - selectedAdmitApp.bookingFeeBdt
-                    ).toLocaleString()}{' '}
-                    (Total ৳{TRAINING_TOTAL_FEE_BDT.toLocaleString()})
-                  </strong>
+                  {(() => {
+                    const admitFee = computeTrainingFeeSummary(selectedAdmitApp);
+                    return (
+                      <strong className="text-emerald-700 font-mono">
+                        Paid ৳{admitFee.totalPaidBdt.toLocaleString()} · Due ৳
+                        {admitFee.dueBdt.toLocaleString()} (Net ৳
+                        {admitFee.netTotalBdt.toLocaleString()}
+                        {admitFee.discountBdt > 0
+                          ? `, -৳${admitFee.discountBdt.toLocaleString()} disc.`
+                          : ''}
+                        )
+                      </strong>
+                    );
+                  })()}
                 </div>
                 <div>
                   <span className="block text-[10px] font-mono uppercase text-slate-500">

@@ -560,7 +560,9 @@ service cloud.firestore {
         'applicantUid', 'applicantName', 'applicantEmail', 'applicantPhone',
         'districtAddress', 'experienceLevel', 'preferredShift', 'motivationNote',
         'bookingFeeBdt', 'paymentMethod', 'senderNumber', 'transactionId',
-        'paymentStatus', 'status', 'seatConfirmationId', 'adminNote', 'createdAt', 'updatedAt'
+        'paymentStatus', 'status', 'seatConfirmationId', 'adminNote',
+        'totalFeeBdt', 'discountBdt', 'feeNote', 'installments',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.applicantUid) &&
       data.applicantName is string && data.applicantName.size() >= 2 && data.applicantName.size() <= 100 &&
@@ -578,6 +580,14 @@ service cloud.firestore {
       data.status in ['pending', 'approved', 'completed', 'rejected'] &&
       data.seatConfirmationId is string && data.seatConfirmationId.size() <= 32 &&
       data.adminNote is string && data.adminNote.size() <= 300 &&
+      (!('totalFeeBdt' in data) || (data.totalFeeBdt is number && data.totalFeeBdt >= 0 && data.totalFeeBdt <= 500000)) &&
+      (!('discountBdt' in data) || (data.discountBdt is number && data.discountBdt >= 0 && data.discountBdt <= 500000)) &&
+      (!('feeNote' in data) || (data.feeNote is string && data.feeNote.size() <= 200)) &&
+      (!('installments' in data) || (
+        data.installments is list &&
+        data.installments.size() <= 24 &&
+        (data.installments.size() == 0 || data.installments[0] is map)
+      )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -1247,6 +1257,10 @@ service cloud.firestore {
         incoming().status == 'pending' &&
         incoming().seatConfirmationId == '' &&
         incoming().adminNote == '' &&
+        (!('totalFeeBdt' in incoming()) || incoming().totalFeeBdt == 20000) &&
+        (!('discountBdt' in incoming()) || incoming().discountBdt == 0) &&
+        (!('feeNote' in incoming()) || incoming().feeNote == '') &&
+        (!('installments' in incoming()) || incoming().installments.size() == 0) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
           (
@@ -1268,7 +1282,10 @@ service cloud.firestore {
         incoming().bookingFeeBdt == existing().bookingFeeBdt &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'seatConfirmationId', 'adminNote', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'paymentStatus', 'seatConfirmationId', 'adminNote',
+          'totalFeeBdt', 'discountBdt', 'feeNote', 'installments', 'updatedAt'
+        ]);
       allow delete: if isValidId(applicationId) && isAdmin();
     }
 

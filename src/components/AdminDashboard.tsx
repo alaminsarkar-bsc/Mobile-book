@@ -86,10 +86,13 @@ import {
   subscribeToAdminWallets,
   subscribeToThreadMessages,
   toggleAccessTokenStatus,
+  addTrainingInstallmentAdmin,
+  removeTrainingInstallmentAdmin,
   updateProductOrderStatusAdmin,
   updateRemoteOrderStatus,
   updateTokenBookAccessAdmin,
   updateTrainingApplicationStatus,
+  updateTrainingFeeAdmin,
 } from '../services/storeService';
 import {
   BOOK_ITEM_ID,
@@ -125,6 +128,7 @@ import {
   type SupportThreadRecord,
   type TechResourceRecord,
   type TrainingApplicationRecord,
+  type TrainingInstallmentMethod,
   type TrainingPaymentStatus,
   type TrainingStatus,
   type UserProfileRecord,
@@ -1388,6 +1392,83 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ? err.message
           : 'Failed to delete training application.'
       );
+    } finally {
+      setProcessingTrainingId(null);
+    }
+  };
+
+  const handleUpdateTrainingFee = async (
+    app: TrainingApplicationRecord,
+    totalFeeBdt: number,
+    discountBdt: number,
+    feeNote: string
+  ) => {
+    setActionError('');
+    setProcessingTrainingId(app.id);
+    try {
+      await updateTrainingFeeAdmin({
+        applicationId: app.id,
+        totalFeeBdt,
+        discountBdt,
+        feeNote,
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to update course fee.'
+      );
+      throw err;
+    } finally {
+      setProcessingTrainingId(null);
+    }
+  };
+
+  const handleAddTrainingInstallment = async (
+    app: TrainingApplicationRecord,
+    payload: {
+      amountBdt: number;
+      method: TrainingInstallmentMethod;
+      reference: string;
+      note: string;
+      paidDate: string;
+    }
+  ) => {
+    setActionError('');
+    setProcessingTrainingId(app.id);
+    try {
+      await addTrainingInstallmentAdmin({
+        applicationId: app.id,
+        existingInstallments: app.installments ?? [],
+        ...payload,
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to add installment payment.'
+      );
+      throw err;
+    } finally {
+      setProcessingTrainingId(null);
+    }
+  };
+
+  const handleRemoveTrainingInstallment = async (
+    app: TrainingApplicationRecord,
+    installmentId: string
+  ) => {
+    setActionError('');
+    setProcessingTrainingId(app.id);
+    try {
+      await removeTrainingInstallmentAdmin({
+        applicationId: app.id,
+        existingInstallments: app.installments ?? [],
+        installmentId,
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to remove installment entry.'
+      );
+      throw err;
     } finally {
       setProcessingTrainingId(null);
     }
@@ -3012,6 +3093,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onUpdateTrainingStatus={handleUpdateTrainingStatus}
               onRejectAndRefundTraining={handleRejectAndRefundTraining}
               onDeleteTrainingApp={handleDeleteTrainingApp}
+              onUpdateTrainingFee={handleUpdateTrainingFee}
+              onAddTrainingInstallment={handleAddTrainingInstallment}
+              onRemoveTrainingInstallment={handleRemoveTrainingInstallment}
               onIssueCertificate={handleIssueCertificateFromTraining}
               searchSeed={searchSeed}
             />

@@ -39,6 +39,7 @@ import {
   STARTER_STORE_PRODUCTS,
   STARTER_TECH_RESOURCES,
   TRAINING_SEAT_BOOKING_FEE_BDT,
+  TRAINING_TOTAL_FEE_BDT,
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
@@ -95,6 +96,8 @@ import {
   type TokenStatus,
   type TrainingApplicationRecord,
   type TrainingExperienceLevel,
+  type TrainingInstallmentMethod,
+  type TrainingInstallmentRecord,
   type TrainingPaymentStatus,
   type TrainingShift,
   type TrainingStatus,
@@ -3703,6 +3706,59 @@ function mapTrainingApplicationDoc(
       ? rawPaymentStatus
       : 'pending_verification';
 
+  const rawTotalFee = Number(data.totalFeeBdt);
+  const totalFeeBdt =
+    Number.isFinite(rawTotalFee) && rawTotalFee >= 0
+      ? Math.min(SCHEMA_LIMITS.trainingFeeBdt.max, Math.round(rawTotalFee))
+      : TRAINING_TOTAL_FEE_BDT;
+  const rawDiscount = Number(data.discountBdt);
+  const discountBdt = Number.isFinite(rawDiscount)
+    ? Math.max(
+        0,
+        Math.min(
+          Math.min(totalFeeBdt, SCHEMA_LIMITS.trainingDiscountBdt.max),
+          Math.round(rawDiscount)
+        )
+      )
+    : 0;
+  const feeNote = String(data.feeNote ?? '').slice(
+    0,
+    SCHEMA_LIMITS.trainingFeeNote.max
+  );
+  const rawInstallments = Array.isArray(data.installments)
+    ? data.installments
+    : [];
+  const installments: TrainingInstallmentRecord[] = rawInstallments
+    .slice(0, SCHEMA_LIMITS.trainingMaxInstallments)
+    .map((entry, idx) => {
+      const obj = (entry ?? {}) as Record<string, unknown>;
+      const m = String(obj.method ?? 'cash');
+      const method: TrainingInstallmentMethod =
+        m === 'bkash' ||
+        m === 'nagad' ||
+        m === 'rocket' ||
+        m === 'bank' ||
+        m === 'wallet'
+          ? m
+          : 'cash';
+      const amt = Math.round(Number(obj.amountBdt) || 0);
+      return {
+        id: String(obj.id ?? `inst-${idx + 1}`).slice(0, 64),
+        amountBdt: Math.max(0, Math.min(SCHEMA_LIMITS.trainingInstallmentAmountBdt.max, amt)),
+        method,
+        reference: String(obj.reference ?? '').slice(
+          0,
+          SCHEMA_LIMITS.trainingInstallmentRef.max
+        ),
+        note: String(obj.note ?? '').slice(
+          0,
+          SCHEMA_LIMITS.trainingInstallmentNote.max
+        ),
+        paidDate: String(obj.paidDate ?? '').slice(0, 20),
+      };
+    })
+    .filter((item) => item.amountBdt > 0 && item.id.length > 0);
+
   return {
     id,
     applicantUid: String(data.applicantUid ?? ''),
@@ -3729,6 +3785,10 @@ function mapTrainingApplicationDoc(
       : 'pending') as TrainingStatus,
     seatConfirmationId: String(data.seatConfirmationId ?? ''),
     adminNote: String(data.adminNote ?? ''),
+    totalFeeBdt,
+    discountBdt,
+    feeNote,
+    installments,
     createdAt: data.createdAt as TrainingApplicationRecord['createdAt'],
     updatedAt: data.updatedAt as TrainingApplicationRecord['updatedAt'],
   };
@@ -4080,6 +4140,122 @@ export async function deleteTrainingApplicationAdmin(
     await deleteDoc(doc(db, 'trainingApplications', applicationId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function updateTrainingFeeAdmin(params: {
+  applicationId: string;
+  totalFeeBdt: number;
+  discountBdt: number;
+  feeNote?: string;
+}): Promise<void> {
+  const path = `trainingApplications/${params.applicationId}`;
+  const rawTotal = Number(params.totalFeeBdt);
+  if (
+    !Number.isFinite(rawTotal) ||
+    rawTotal < SCHEMA_LIMITS.trainingFeeBdt.min ||
+    rawTotal > SCHEMA_LIMITS.trainingFeeBdt.max
+  ) {
+    throw new Error(
+      `Total course fee must be between ৳${SCHEMA_LIMITS.trainingFeeBdt.min} and ৳${SCHEMA_LIMITS.trainingFeeBdt.max.toLocaleString()}.`
+    );
+  }
+  const totalFeeBdt = Math.round(rawTotal);
+
+  const rawDiscount = Number(params.discountBdt);
+  if (!Number.isFinite(rawDiscount) || rawDiscount < 0) {
+    throw new Error('Discount amount cannot be negative.');
+  }
+  const discountBdt = Math.min(totalFeeBdt, Math.round(rawDiscount));
+  const feeNote = (params.feeNote ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.trainingFeeNote.max);
+
+  try {
+    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
+      totalFeeBdt,
+      discountBdt,
+      feeNote,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function addTrainingInstallmentAdmin(params: {
+  applicationId: string;
+  existingInstallments: TrainingInstallmentRecord[];
+  amountBdt: number;
+  method: TrainingInstallmentMethod;
+  reference?: string;
+  note?: string;
+  paidDate?: string;
+}): Promise<TrainingInstallmentRecord> {
+  const path = `trainingApplications/${params.applicationId}`;
+  const existing = params.existingInstallments ?? [];
+  if (existing.length >= SCHEMA_LIMITS.trainingMaxInstallments) {
+    throw new Error(
+      `Maximum ${SCHEMA_LIMITS.trainingMaxInstallments} installment entries allowed per application.`
+    );
+  }
+
+  const rawAmount = Number(params.amountBdt);
+  if (
+    !Number.isFinite(rawAmount) ||
+    rawAmount < SCHEMA_LIMITS.trainingInstallmentAmountBdt.min ||
+    rawAmount > SCHEMA_LIMITS.trainingInstallmentAmountBdt.max
+  ) {
+    throw new Error('Please enter a valid installment amount (at least ৳1).');
+  }
+  const amountBdt = Math.round(rawAmount);
+  const reference = (params.reference ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.trainingInstallmentRef.max);
+  const note = (params.note ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.trainingInstallmentNote.max);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const paidDate = (params.paidDate?.trim() || todayIso).slice(0, 20);
+  const randBytes = new Uint8Array(4);
+  crypto.getRandomValues(randBytes);
+  const suffix = Array.from(randBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const newEntry: TrainingInstallmentRecord = {
+    id: `inst-${Date.now()}-${suffix}`,
+    amountBdt,
+    method: params.method,
+    reference,
+    note,
+    paidDate,
+  };
+
+  try {
+    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
+      installments: [...existing, newEntry],
+      updatedAt: serverTimestamp(),
+    });
+    return newEntry;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function removeTrainingInstallmentAdmin(params: {
+  applicationId: string;
+  existingInstallments: TrainingInstallmentRecord[];
+  installmentId: string;
+}): Promise<void> {
+  const path = `trainingApplications/${params.applicationId}`;
+  const nextList = (params.existingInstallments ?? []).filter(
+    (entry) => entry.id !== params.installmentId
+  );
+  try {
+    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
+      installments: nextList,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
