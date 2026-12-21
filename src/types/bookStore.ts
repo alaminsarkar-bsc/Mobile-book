@@ -174,6 +174,13 @@ export interface StoreSettings {
   apkDownloadUrl?: string;
   exeDownloadUrl?: string;
   referralBonusBdt?: number;
+  videoAdEnabled?: boolean;
+  videoAdFreeOnly?: boolean;
+  videoAdUrl?: string;
+  videoAdTitle?: string;
+  videoAdSkipSeconds?: number;
+  videoAdCtaUrl?: string;
+  videoAdCtaLabel?: string;
   updatedAt?: Timestamp;
 }
 
@@ -756,6 +763,11 @@ export const SCHEMA_LIMITS = {
   apkDownloadUrl: { max: 400 },
   exeDownloadUrl: { max: 400 },
   referralBonusBdt: { min: 0, max: 5000 },
+  videoAdUrl: { max: 400 },
+  videoAdTitle: { max: 120 },
+  videoAdSkipSeconds: { min: 0, max: 60 },
+  videoAdCtaUrl: { max: 300 },
+  videoAdCtaLabel: { max: 40 },
   courierName: { max: 80 },
   trackingNumber: { max: 80 },
   couponCode: { min: 3, max: 32 },
@@ -942,6 +954,13 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   apkDownloadUrl: '',
   exeDownloadUrl: '',
   referralBonusBdt: 50,
+  videoAdEnabled: false,
+  videoAdFreeOnly: true,
+  videoAdUrl: '',
+  videoAdTitle: 'Sponsored Video',
+  videoAdSkipSeconds: 5,
+  videoAdCtaUrl: '',
+  videoAdCtaLabel: 'বিস্তারিত দেখুন',
 };
 
 export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {

@@ -7,6 +7,7 @@ import {
   MessageCircle,
   MonitorSmartphone,
   Phone,
+  Share2,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import {
   type StoreSettings,
 } from '../types/bookStore';
 import { LegalComplianceNotice } from './LegalComplianceNotice';
+import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface RemoteServiceViewProps {
   settings: StoreSettings;
@@ -39,6 +41,21 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   const [platformFilter, setPlatformFilter] = useState<'all' | RemotePlatform>(
     'all'
   );
+  const [sharePayload, setSharePayload] = useState<SharePostPayload | null>(
+    null
+  );
+  const [highlightedServiceId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('service')?.trim() || '';
+  });
+
+  useEffect(() => {
+    if (!highlightedServiceId || loading) return;
+    const el = document.getElementById(`remote-service-${highlightedServiceId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightedServiceId, loading, services]);
 
   useEffect(() => {
     let mounted = true;
@@ -228,7 +245,12 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
             return (
               <article
                 key={service.id}
-                className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between"
+                id={`remote-service-${service.id}`}
+                className={`bg-white border rounded-lg overflow-hidden flex flex-col justify-between transition-shadow ${
+                  highlightedServiceId === service.id
+                    ? 'border-blue-600 ring-2 ring-blue-500/30 shadow-md'
+                    : 'border-slate-200'
+                }`}
               >
                 <div>
                   {service.imageUrl && (
@@ -283,22 +305,50 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOrderService({
-                        category: 'remote',
-                        itemId: service.id,
-                        title: service.title,
-                        priceBdt: service.priceBdt,
-                        subtitle: `${isIphone ? 'iPhone' : 'Android'} · ${service.estimatedTime}`,
-                      })
-                    }
-                    className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                  >
-                    <span>Order Remote Service</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSharePayload({
+                          typeLabel: 'REMOTE SERVICE',
+                          badgeText: isIphone
+                            ? 'iPhone / iOS Remote'
+                            : 'Android Remote',
+                          title: service.title,
+                          description: service.description,
+                          metaLine: `${service.estimatedTime} · ${service.supportedModels}`,
+                          priceBdt: service.priceBdt,
+                          imageUrl: service.imageUrl || undefined,
+                          pathQuery: `?view=remote&service=${encodeURIComponent(
+                            service.id
+                          )}`,
+                          whatsappNumber: settings.whatsappNumber,
+                        })
+                      }
+                      aria-label={`Share ${service.title}`}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                    >
+                      <Share2 className="w-4 h-4 text-blue-700" />
+                      <span>Share</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOrderService({
+                          category: 'remote',
+                          itemId: service.id,
+                          title: service.title,
+                          priceBdt: service.priceBdt,
+                          subtitle: `${isIphone ? 'iPhone' : 'Android'} · ${service.estimatedTime}`,
+                        })
+                      }
+                      className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    >
+                      <span>Order Remote Service</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -353,6 +403,11 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
       </div>
       {/* Lock Removal & Anti-Illegal Activity Policy */}
       <LegalComplianceNotice variant="full" />
+
+      <SharePostModal
+        payload={sharePayload}
+        onClose={() => setSharePayload(null)}
+      />
     </section>
   );
 };

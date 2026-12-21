@@ -147,6 +147,7 @@ import {
   ShopProductsView,
   VideoCoursesView,
 } from './admin/CatalogAndMediaPanel';
+import { VideoAdBreakSettingsCard } from './admin/VideoAdBreakSettingsCard';
 import {
   CustomerProfilesView,
   DeviceRequestsView,
@@ -473,6 +474,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     apkDownloadUrl: settings.apkDownloadUrl ?? '',
     exeDownloadUrl: settings.exeDownloadUrl ?? '',
     referralBonusBdt: settings.referralBonusBdt ?? 50,
+    videoAdEnabled: Boolean(settings.videoAdEnabled ?? false),
+    videoAdFreeOnly:
+      settings.videoAdFreeOnly === undefined ? true : Boolean(settings.videoAdFreeOnly),
+    videoAdUrl: settings.videoAdUrl ?? '',
+    videoAdTitle: settings.videoAdTitle ?? 'Sponsored Video',
+    videoAdSkipSeconds: settings.videoAdSkipSeconds ?? 5,
+    videoAdCtaUrl: settings.videoAdCtaUrl ?? '',
+    videoAdCtaLabel: settings.videoAdCtaLabel ?? 'বিস্তারিত দেখুন',
   });
   const [priceBdtInput, setPriceBdtInput] = useState(String(settings.priceBdt));
   const [regularPriceBdtInput, setRegularPriceBdtInput] = useState(
@@ -555,6 +564,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       apkDownloadUrl: settings.apkDownloadUrl ?? '',
       exeDownloadUrl: settings.exeDownloadUrl ?? '',
       referralBonusBdt: settings.referralBonusBdt ?? 50,
+      videoAdEnabled: Boolean(settings.videoAdEnabled ?? false),
+      videoAdFreeOnly:
+        settings.videoAdFreeOnly === undefined ? true : Boolean(settings.videoAdFreeOnly),
+      videoAdUrl: settings.videoAdUrl ?? '',
+      videoAdTitle: settings.videoAdTitle ?? 'Sponsored Video',
+      videoAdSkipSeconds: settings.videoAdSkipSeconds ?? 5,
+      videoAdCtaUrl: settings.videoAdCtaUrl ?? '',
+      videoAdCtaLabel: settings.videoAdCtaLabel ?? 'বিস্তারিত দেখুন',
     });
     setPriceBdtInput(String(settings.priceBdt));
     setRegularPriceBdtInput(String(settings.regularPriceBdt));
@@ -2991,8 +3008,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
 
           {tab === 'courses' && (
-            <VideoCoursesView
-              courses={courses}
+            <>
+              <VideoAdBreakSettingsCard
+                settings={settings}
+                onSettingsSaved={onSettingsSaved}
+              />
+              <VideoCoursesView
+                courses={courses}
               seeding={seeding}
               onSeedStarterCourses={handleSeedStarterCourses}
               editingCourseId={editingCourseId}
@@ -3044,6 +3066,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onDeleteLesson={handleDeleteLesson}
               onError={setActionError}
             />
+            </>
           )}
 
           {tab === 'bundles' && (

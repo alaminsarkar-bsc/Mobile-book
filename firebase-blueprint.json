@@ -26,6 +26,13 @@
         "apkDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
         "exeDownloadUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
         "referralBonusBdt": { "type": "number" },
+        "videoAdEnabled": { "type": "boolean" },
+        "videoAdFreeOnly": { "type": "boolean" },
+        "videoAdUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "videoAdTitle": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "videoAdSkipSeconds": { "type": "number" },
+        "videoAdCtaUrl": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "videoAdCtaLabel": { "type": "string", "minLength": 0, "maxLength": 40 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -6,13 +6,18 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  ExternalLink,
+  FastForward,
   KeyRound,
   Loader2,
   Lock,
   LogIn,
   Play,
+  Share2,
   ShieldCheck,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   claimCourseQuizCertificate,
@@ -36,12 +41,14 @@ import type {
   CourseRecord,
   EnrollmentRecord,
   ReviewRecord,
+  StoreSettings,
 } from '../types/bookStore';
 import {
   computeRatingSummary,
   RatingSummaryInline,
   ReviewsSection,
 } from './ReviewsSection';
+import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface VideoCoursesViewProps {
   user: User | null;
@@ -51,6 +58,7 @@ interface VideoCoursesViewProps {
   onOpenAdminCourses: () => void;
   onOpenCertificates?: () => void;
   initialCourseId?: string;
+  settings?: StoreSettings;
 }
 
 export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
@@ -61,6 +69,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   onOpenAdminCourses,
   onOpenCertificates,
   initialCourseId,
+  settings,
 }) => {
   const [courses, setCourses] = useState<CourseRecord[]>([]);
   const [enrollments, setEnrollments] = useState<EnrollmentRecord[]>([]);
@@ -103,6 +112,19 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   const [redeeming, setRedeeming] = useState(false);
   const [redeemMessage, setRedeemMessage] = useState('');
   const [redeemError, setRedeemError] = useState('');
+
+  // Between-lessons video ad break state
+  const [adActive, setAdActive] = useState(false);
+  const [adCountdown, setAdCountdown] = useState(5);
+  const [adMuted, setAdMuted] = useState(false);
+  const [pendingNextLesson, setPendingNextLesson] =
+    useState<CourseLessonRecord | null>(null);
+  const [pendingPromoOnly, setPendingPromoOnly] = useState(false);
+  const [sharePayload, setSharePayload] = useState<SharePostPayload | null>(
+    null
+  );
+  const [lessonAutoPlay, setLessonAutoPlay] = useState(false);
+  const adVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -240,6 +262,102 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
     };
   }, [activeCourse, isEnrolledInActive, user]);
 
+  // Reset ad break whenever switching courses
+  useEffect(() => {
+    setAdActive(false);
+    setPendingNextLesson(null);
+    setPendingPromoOnly(false);
+    setLessonAutoPlay(false);
+  }, [activeCourse?.id]);
+
+  // Countdown timer for active video ad break
+  useEffect(() => {
+    if (!adActive || adCountdown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setAdCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [adActive, adCountdown]);
+
+  const rawAdUrl = (settings?.videoAdUrl ?? '').trim();
+  const parsedAdVideo = useMemo(() => parseEmbedVideoUrl(rawAdUrl), [rawAdUrl]);
+
+  // If browser blocks unmuted autoplay on ad video, retry muted so playback always proceeds
+  useEffect(() => {
+    if (!adActive || parsedAdVideo.type !== 'video') return;
+    const vid = adVideoRef.current;
+    if (!vid) return;
+    const playPromise = vid.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        setAdMuted(true);
+        vid.muted = true;
+        void vid.play().catch(() => {
+          // Keep skip button available even if autoplay is strictly blocked
+        });
+      });
+    }
+  }, [adActive, parsedAdVideo.type, parsedAdVideo.embedUrl]);
+  const adEligible = Boolean(
+    settings?.videoAdEnabled &&
+      rawAdUrl &&
+      parsedAdVideo.type !== 'invalid' &&
+      (!settings.videoAdFreeOnly || isFreeActive)
+  );
+  const adSkipTotal = Math.max(
+    0,
+    Math.min(60, Math.round(Number(settings?.videoAdSkipSeconds ?? 5)))
+  );
+
+  const finishAdAndLoadNext = () => {
+    const nextLesson = pendingNextLesson;
+    const nextPromo = pendingPromoOnly;
+    setAdActive(false);
+    setPendingNextLesson(null);
+    setPendingPromoOnly(false);
+    setLessonAutoPlay(true);
+    if (nextPromo) {
+      setPlayingPromoOnly(true);
+      setActiveLesson(null);
+    } else if (nextLesson) {
+      setPlayingPromoOnly(false);
+      setActiveLesson(nextLesson);
+    }
+  };
+
+  const requestSwitchToLesson = (
+    targetLesson: CourseLessonRecord | null,
+    targetPromoOnly = false
+  ) => {
+    // Already viewing this exact video
+    if (
+      !adActive &&
+      ((targetPromoOnly && playingPromoOnly) ||
+        (!targetPromoOnly &&
+          !playingPromoOnly &&
+          activeLesson?.id === targetLesson?.id))
+    ) {
+      return;
+    }
+
+    const switchingFromExistingVideo = Boolean(activeLesson || playingPromoOnly);
+    if (adEligible && switchingFromExistingVideo && targetLesson) {
+      setPendingNextLesson(targetLesson);
+      setPendingPromoOnly(targetPromoOnly);
+      setAdCountdown(adSkipTotal);
+      setAdMuted(false);
+      setAdActive(true);
+      return;
+    }
+
+    setAdActive(false);
+    setPendingNextLesson(null);
+    setPendingPromoOnly(false);
+    setLessonAutoPlay(false);
+    setPlayingPromoOnly(targetPromoOnly);
+    setActiveLesson(targetLesson);
+  };
+
   const categories = useMemo(() => {
     const set = new Set(courses.map((c) => c.category).filter(Boolean));
     return ['All', ...Array.from(set)];
@@ -307,8 +425,15 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
     }
     const idx = lessons.findIndex((l) => l.id === activeLesson.id);
     if (idx >= 0 && idx + 1 < lessons.length) {
-      setPlayingPromoOnly(false);
-      setActiveLesson(lessons[idx + 1]);
+      requestSwitchToLesson(lessons[idx + 1], false);
+    }
+  };
+
+  const handleLessonVideoEnded = () => {
+    if (!activeLesson) return;
+    const idx = lessons.findIndex((l) => l.id === activeLesson.id);
+    if (idx >= 0 && idx + 1 < lessons.length) {
+      requestSwitchToLesson(lessons[idx + 1], false);
     }
   };
 
@@ -453,23 +578,53 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             <span>Back to All Video Courses</span>
           </button>
 
-          {!isEnrolledInActive && (
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() =>
-                onBuyCourse({
-                  category: 'course',
-                  itemId: activeCourse.id,
+                setSharePayload({
+                  typeLabel: isFreeActive ? 'FREE VIDEO COURSE' : 'VIDEO COURSE',
+                  badgeText: activeCourse.category,
                   title: activeCourse.title,
-                  priceBdt: activeCourse.priceBdt,
-                  subtitle: activeCourse.durationLabel,
+                  subtitle: activeCourse.subtitle,
+                  metaLine: activeCourse.durationLabel,
+                  priceBdt: isFreeActive ? 0 : activeCourse.priceBdt,
+                  regularPriceBdt:
+                    !isFreeActive &&
+                    activeCourse.regularPriceBdt > activeCourse.priceBdt
+                      ? activeCourse.regularPriceBdt
+                      : undefined,
+                  pathQuery: `?view=courses&course=${encodeURIComponent(
+                    activeCourse.id
+                  )}`,
+                  whatsappNumber: settings?.whatsappNumber,
                 })
               }
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              aria-label={`Share ${activeCourse.title}`}
+              className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm font-semibold rounded-md transition-colors cursor-pointer"
             >
-              <span>Unlock Full Course — ৳{activeCourse.priceBdt}</span>
+              <Share2 className="w-4 h-4 text-blue-700" />
+              <span>Share Course</span>
             </button>
-          )}
+
+            {!isEnrolledInActive && (
+              <button
+                type="button"
+                onClick={() =>
+                  onBuyCourse({
+                    category: 'course',
+                    itemId: activeCourse.id,
+                    title: activeCourse.title,
+                    priceBdt: activeCourse.priceBdt,
+                    subtitle: activeCourse.durationLabel,
+                  })
+                }
+                className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+              >
+                <span>Unlock Full Course — ৳{activeCourse.priceBdt}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mb-6">
@@ -508,10 +663,132 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                   <Loader2 className="w-6 h-6 animate-spin" />
                   <span className="text-xs font-mono">Loading lesson video...</span>
                 </div>
+              ) : adActive && parsedAdVideo.type !== 'invalid' ? (
+                <div className="relative w-full aspect-video bg-black">
+                  {parsedAdVideo.type === 'video' ? (
+                    <video
+                      ref={adVideoRef}
+                      key={parsedAdVideo.embedUrl}
+                      src={parsedAdVideo.embedUrl}
+                      autoPlay
+                      muted={adMuted}
+                      playsInline
+                      controls={false}
+                      onEnded={finishAdAndLoadNext}
+                      onError={finishAdAndLoadNext}
+                      className="w-full h-full object-contain bg-black"
+                    />
+                  ) : (
+                    <iframe
+                      key={parsedAdVideo.embedUrl}
+                      src={
+                        parsedAdVideo.embedUrl.includes('youtube') &&
+                        !parsedAdVideo.embedUrl.includes('autoplay=1')
+                          ? `${parsedAdVideo.embedUrl}${
+                              parsedAdVideo.embedUrl.includes('?') ? '&' : '?'
+                            }autoplay=1&rel=0`
+                          : parsedAdVideo.embedUrl
+                      }
+                      title={settings?.videoAdTitle || 'Sponsored Video Ad'}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )}
+
+                  {/* Top-left Ad badge */}
+                  <div className="absolute top-3 start-3 z-20 flex items-center gap-2 bg-slate-950/85 backdrop-blur-xs border border-amber-400/50 rounded-md px-2.5 py-1 text-[11px] font-bold text-amber-300">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] leading-none">
+                      AD
+                    </span>
+                    <span className="text-white truncate max-w-[180px] sm:max-w-[260px]">
+                      {settings?.videoAdTitle || 'Sponsored Video'}
+                    </span>
+                  </div>
+
+                  {/* Top-right Mute toggle (for direct MP4 ad) */}
+                  {parsedAdVideo.type === 'video' && (
+                    <button
+                      type="button"
+                      onClick={() => setAdMuted((m) => !m)}
+                      aria-label={adMuted ? 'Unmute Ad' : 'Mute Ad'}
+                      className="absolute top-3 end-3 z-20 w-8 h-8 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-white/20 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      {adMuted ? (
+                        <VolumeX className="w-4 h-4" />
+                      ) : (
+                        <Volume2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+
+                  {/* Bottom controls bar: Optional CTA + Skip / Play Next Video */}
+                  <div className="absolute bottom-3 inset-x-3 z-20 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {settings?.videoAdCtaUrl &&
+                        settings.videoAdCtaUrl.startsWith('https://') && (
+                          <a
+                            href={settings.videoAdCtaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg"
+                          >
+                            <span>{settings.videoAdCtaLabel || 'বিস্তারিত দেখুন'}</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={adCountdown > 0}
+                      onClick={finishAdAndLoadNext}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-bold shadow-lg transition-colors ${
+                        adCountdown > 0
+                          ? 'bg-slate-950/85 border border-white/25 text-slate-200 cursor-not-allowed'
+                          : 'bg-[#0B1F4D] hover:bg-[#132F73] border border-sky-300/60 text-white cursor-pointer'
+                      }`}
+                    >
+                      <span>
+                        {adCountdown > 0
+                          ? `পরের ভিডিও ${adCountdown} সে. পর...`
+                          : 'অ্যাড স্কিপ করে পরের ভিডিও চালু করুন'}
+                      </span>
+                      {adCountdown === 0 && (
+                        <FastForward className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Subtle progress bar */}
+                  {adSkipTotal > 0 && (
+                    <div className="absolute bottom-0 inset-x-0 h-1 bg-white/15 z-20">
+                      <div
+                        className="h-full bg-amber-400 transition-all duration-1000 linear"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round(
+                              ((adSkipTotal - adCountdown) / adSkipTotal) * 100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
               ) : parsedVideo.type === 'iframe' ? (
                 <div className="relative w-full aspect-video">
                   <iframe
-                    src={parsedVideo.embedUrl}
+                    src={
+                      lessonAutoPlay &&
+                      parsedVideo.embedUrl.includes('youtube') &&
+                      !parsedVideo.embedUrl.includes('autoplay=1')
+                        ? `${parsedVideo.embedUrl}${
+                            parsedVideo.embedUrl.includes('?') ? '&' : '?'
+                          }autoplay=1`
+                        : parsedVideo.embedUrl
+                    }
                     title={activeLesson?.title || activeCourse.title}
                     className="w-full h-full"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -527,8 +804,11 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                 </div>
               ) : parsedVideo.type === 'video' ? (
                 <video
+                  key={parsedVideo.embedUrl}
                   src={parsedVideo.embedUrl}
                   controls
+                  autoPlay={lessonAutoPlay}
+                  onEnded={handleLessonVideoEnded}
                   controlsList="nodownload"
                   className="w-full aspect-video bg-black"
                 />
@@ -569,7 +849,9 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                 <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                   <div className="min-w-0">
                     <span className="font-medium text-white truncate block">
-                      {playingPromoOnly
+                      {adActive && pendingNextLesson
+                        ? `এরপর চলছে: ${pendingNextLesson.title}`
+                        : playingPromoOnly
                         ? `Course Preview · ${activeCourse.title}`
                         : activeLesson?.title}
                     </span>
@@ -947,10 +1229,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => {
-                        setPlayingPromoOnly(false);
-                        setActiveLesson(lesson);
-                      }}
+                      onClick={() => requestSwitchToLesson(lesson, false)}
                       className="min-w-0 flex-1 text-left cursor-pointer"
                     >
                       <span
@@ -996,6 +1275,11 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             </div>
           </aside>
         </div>
+
+        <SharePostModal
+          payload={sharePayload}
+          onClose={() => setSharePayload(null)}
+        />
       </section>
     );
   }
@@ -1172,17 +1456,47 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                         </span>
                       )}
                     </div>
-                    {isFree ? (
-                      <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
-                        Free Full Course
-                      </span>
-                    ) : (
-                      discount > 0 && (
+                    <div className="flex items-center gap-2">
+                      {isFree ? (
                         <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
-                          Save {discount}%
+                          Free Full Course
                         </span>
-                      )
-                    )}
+                      ) : (
+                        discount > 0 && (
+                          <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
+                            Save {discount}%
+                          </span>
+                        )
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSharePayload({
+                            typeLabel: isFree
+                              ? 'FREE VIDEO COURSE'
+                              : 'VIDEO COURSE',
+                            badgeText: course.category,
+                            title: course.title,
+                            subtitle: course.subtitle,
+                            metaLine: course.durationLabel,
+                            priceBdt: isFree ? 0 : course.priceBdt,
+                            regularPriceBdt:
+                              !isFree && course.regularPriceBdt > course.priceBdt
+                                ? course.regularPriceBdt
+                                : undefined,
+                            pathQuery: `?view=courses&course=${encodeURIComponent(
+                              course.id
+                            )}`,
+                            whatsappNumber: settings?.whatsappNumber,
+                          })
+                        }
+                        aria-label={`Share ${course.title}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded text-[11px] font-semibold text-slate-700 cursor-pointer transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5 text-blue-700" />
+                        <span>Share</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-2.5">
@@ -1229,6 +1543,11 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
           })}
         </div>
       )}
+
+      <SharePostModal
+        payload={sharePayload}
+        onClose={() => setSharePayload(null)}
+      />
     </section>
   );
 };

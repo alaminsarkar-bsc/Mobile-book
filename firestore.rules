@@ -64,7 +64,10 @@ service cloud.firestore {
         'rocketNumber', 'rocketMode', 'bankDetails',
         'whatsappNumber', 'paymentInstructions', 'isAvailable', 'comboFreeBookEnabled',
         'announcementEnabled', 'announcementText', 'announcementTone',
-        'apkDownloadUrl', 'exeDownloadUrl', 'referralBonusBdt', 'updatedAt'
+        'apkDownloadUrl', 'exeDownloadUrl', 'referralBonusBdt',
+        'videoAdEnabled', 'videoAdFreeOnly', 'videoAdUrl', 'videoAdTitle',
+        'videoAdSkipSeconds', 'videoAdCtaUrl', 'videoAdCtaLabel',
+        'updatedAt'
       ]) &&
       data.bookTitle is string && data.bookTitle.size() >= 3 && data.bookTitle.size() <= 160 &&
       data.bookSubtitle is string && data.bookSubtitle.size() >= 3 && data.bookSubtitle.size() <= 320 &&
@@ -95,6 +98,21 @@ service cloud.firestore {
         (data.exeDownloadUrl == '' || data.exeDownloadUrl.matches('^https://.*'))
       )) &&
       (!('referralBonusBdt' in data) || (data.referralBonusBdt is number && data.referralBonusBdt >= 0 && data.referralBonusBdt <= 5000)) &&
+      (!('videoAdEnabled' in data) || data.videoAdEnabled is bool) &&
+      (!('videoAdFreeOnly' in data) || data.videoAdFreeOnly is bool) &&
+      (!('videoAdUrl' in data) || (
+        data.videoAdUrl is string &&
+        data.videoAdUrl.size() <= 400 &&
+        (data.videoAdUrl == '' || data.videoAdUrl.matches('^https://.*'))
+      )) &&
+      (!('videoAdTitle' in data) || (data.videoAdTitle is string && data.videoAdTitle.size() <= 120)) &&
+      (!('videoAdSkipSeconds' in data) || (data.videoAdSkipSeconds is number && data.videoAdSkipSeconds >= 0 && data.videoAdSkipSeconds <= 60)) &&
+      (!('videoAdCtaUrl' in data) || (
+        data.videoAdCtaUrl is string &&
+        data.videoAdCtaUrl.size() <= 300 &&
+        (data.videoAdCtaUrl == '' || data.videoAdCtaUrl.matches('^https://.*'))
+      )) &&
+      (!('videoAdCtaLabel' in data) || (data.videoAdCtaLabel is string && data.videoAdCtaLabel.size() <= 40)) &&
       data.updatedAt is timestamp;
     }
 

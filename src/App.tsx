@@ -328,6 +328,7 @@ function AppShell() {
     const urlRefundOrder = params.get('refundOrder')?.trim();
     const urlCert = params.get('cert')?.trim();
     const urlView = params.get('view')?.trim().toLowerCase();
+    const urlCourse = params.get('course')?.trim();
     if (urlToken) {
       setReaderToken(urlToken);
       setReaderSampleMode(false);
@@ -352,6 +353,9 @@ function AppShell() {
       urlView === 'terms' ||
       urlView === 'refund'
     ) {
+      if (urlView === 'courses' && urlCourse) {
+        setSelectedCourseId(urlCourse);
+      }
       setActiveView(urlView);
     }
   }, []);
@@ -1381,6 +1385,7 @@ function AppShell() {
               setSelectedRefundOrderId('');
               setActiveView('terms');
             }}
+            whatsappNumber={settings.whatsappNumber}
           />
         )}
 
@@ -1417,6 +1422,7 @@ function AppShell() {
             }}
             onOpenCertificates={() => setActiveView('certificates')}
             initialCourseId={selectedCourseId}
+            settings={settings}
           />
         )}
 

@@ -678,6 +678,20 @@ function mapStoreSettingsDoc(
     apkDownloadUrl,
     exeDownloadUrl,
     referralBonusBdt: Number(data.referralBonusBdt ?? 50),
+    videoAdEnabled: Boolean(data.videoAdEnabled ?? false),
+    videoAdFreeOnly:
+      data.videoAdFreeOnly === undefined ? true : Boolean(data.videoAdFreeOnly),
+    videoAdUrl: String(data.videoAdUrl ?? '').trim().startsWith('https://')
+      ? String(data.videoAdUrl ?? '').trim()
+      : '',
+    videoAdTitle: String(data.videoAdTitle ?? 'Sponsored Video'),
+    videoAdSkipSeconds: Number.isFinite(Number(data.videoAdSkipSeconds))
+      ? Math.max(0, Math.min(60, Math.round(Number(data.videoAdSkipSeconds))))
+      : 5,
+    videoAdCtaUrl: String(data.videoAdCtaUrl ?? '').trim().startsWith('https://')
+      ? String(data.videoAdCtaUrl ?? '').trim()
+      : '',
+    videoAdCtaLabel: String(data.videoAdCtaLabel ?? 'বিস্তারিত দেখুন'),
     updatedAt: data.updatedAt as StoreSettings['updatedAt'],
   };
 }
@@ -767,6 +781,36 @@ export async function saveStoreSettings(
         Math.min(SCHEMA_LIMITS.referralBonusBdt.max, Math.round(rawRefBonus))
       )
     : 50;
+  const rawVideoAdUrl = (settings.videoAdUrl ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.videoAdUrl.max);
+  if (rawVideoAdUrl && !rawVideoAdUrl.startsWith('https://')) {
+    throw new Error('Video Ad URL must start with https://');
+  }
+  const rawVideoAdCtaUrl = (settings.videoAdCtaUrl ?? '')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.videoAdCtaUrl.max);
+  if (rawVideoAdCtaUrl && !rawVideoAdCtaUrl.startsWith('https://')) {
+    throw new Error('Video Ad CTA button link must start with https://');
+  }
+  const rawSkipSeconds = Number(settings.videoAdSkipSeconds ?? 5);
+  const videoAdSkipSeconds = Number.isFinite(rawSkipSeconds)
+    ? Math.max(
+        SCHEMA_LIMITS.videoAdSkipSeconds.min,
+        Math.min(SCHEMA_LIMITS.videoAdSkipSeconds.max, Math.round(rawSkipSeconds))
+      )
+    : 5;
+  const videoAdEnabled = Boolean(settings.videoAdEnabled ?? false);
+  const videoAdFreeOnly =
+    settings.videoAdFreeOnly === undefined
+      ? true
+      : Boolean(settings.videoAdFreeOnly);
+  const videoAdTitle = (settings.videoAdTitle ?? 'Sponsored Video')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.videoAdTitle.max);
+  const videoAdCtaLabel = (settings.videoAdCtaLabel ?? 'বিস্তারিত দেখুন')
+    .trim()
+    .slice(0, SCHEMA_LIMITS.videoAdCtaLabel.max);
   const rawTone = settings.announcementTone ?? 'info';
   const announcementTone: AnnouncementTone =
     rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
@@ -811,6 +855,13 @@ export async function saveStoreSettings(
           apkDownloadUrl: rawApk,
           exeDownloadUrl: rawExe,
           referralBonusBdt,
+          videoAdEnabled,
+          videoAdFreeOnly,
+          videoAdUrl: rawVideoAdUrl,
+          videoAdTitle,
+          videoAdSkipSeconds,
+          videoAdCtaUrl: rawVideoAdCtaUrl,
+          videoAdCtaLabel,
         }
       : {}),
   };
