@@ -147,6 +147,8 @@ export interface TranslationStrings {
     language: string;
     selectLanguage: string;
     antiCopyHint: string;
+    loadingAcademy: string;
+    loadingTagline: string;
   };
 }
 
@@ -279,6 +281,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       language: 'ভাষা',
       selectLanguage: 'ভাষা নির্বাচন করুন',
       antiCopyHint: 'কন্টেন্ট সুরক্ষিত',
+      loadingAcademy: 'লোড হচ্ছে... অনুগ্রহ করে অপেক্ষা করুন',
+      loadingTagline: 'বই · সফটওয়্যার টুলস · লাইভ ট্রেনিং · রিমোট সার্ভিস',
     },
   },
   en: {
@@ -409,6 +413,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       language: 'Language',
       selectLanguage: 'Select Language',
       antiCopyHint: 'Content Protected',
+      loadingAcademy: 'Loading academy... please wait',
+      loadingTagline: 'Books · Software Tools · Live Training · Remote Service',
     },
   },
   hi: {
@@ -539,6 +545,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       language: 'भाषा',
       selectLanguage: 'भाषा चुनें',
       antiCopyHint: 'सामग्री सुरक्षित',
+      loadingAcademy: 'लोड हो रहा है... कृपया प्रतीक्षा करें',
+      loadingTagline: 'बुक्स · सॉफ्टवेयर टूल्स · लाइव ट्रेनिंग · रिमोट सर्विस',
     },
   },
   ur: {
@@ -669,6 +677,8 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       language: 'زبان',
       selectLanguage: 'زبان منتخب کریں',
       antiCopyHint: 'مواد محفوظ ہے',
+      loadingAcademy: 'لوڈ ہو رہا ہے... براہ کرم انتظار کریں',
+      loadingTagline: 'کتابیں · سافٹ ویئر ٹولز · لائیو ٹریننگ · ریموٹ سروس',
     },
   },
 };

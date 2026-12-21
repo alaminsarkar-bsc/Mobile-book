@@ -99,6 +99,70 @@
   }
 }
 
+.academy-loader-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@keyframes academyTraceSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  55% {
+    transform: translateX(130%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes academyRingSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes academyGlowPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.04);
+  }
+}
+
+.academy-trace-sweep {
+  animation: academyTraceSweep 1.45s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.academy-ring-spin {
+  animation: academyRingSpin 1.8s linear infinite;
+}
+
+.academy-ring-spin-reverse {
+  animation: academyRingSpin 3.2s linear infinite reverse;
+}
+
+.academy-glow-pulse {
+  animation: academyGlowPulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academy-trace-sweep,
+  .academy-ring-spin,
+  .academy-ring-spin-reverse,
+  .academy-glow-pulse {
+    animation: none;
+  }
+}
+
 /* Custom subtle scrollbars for reader sidebar */
 .reader-scroll::-webkit-scrollbar {
   width: 6px;

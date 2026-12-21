@@ -26,6 +26,7 @@ import hardwareToolsImg from './assets/images/microscope_tools_kit_1797321828893
 import softwarePackImg from './assets/images/software_activations_pack_1797321827118.jpg';
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
+import { AppLoadingScreen } from './components/AppLoadingScreen';
 import { AuthModal, type AuthModalTab } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CertificatePortalView } from './components/CertificatePortalView';
@@ -630,6 +631,7 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-hidden">
+      <AppLoadingScreen isReady={authReady} />
       <OfflineIndicator />
       <Navbar
         activeView={activeView}
