@@ -44,6 +44,7 @@ export interface TranslationStrings {
     myCertificates: string;
     profileSecurity: string;
     sellerAdmin: string;
+    signIn: string;
     signOut: string;
     readFreeSample: string;
     accessPdfToken: string;
@@ -178,6 +179,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       myCertificates: 'আমার সার্টিফিকেট',
       profileSecurity: 'প্রোফাইল ও নিরাপত্তা',
       sellerAdmin: 'সেলার ও অ্যাডমিন',
+      signIn: 'সাইন ইন',
       signOut: 'সাইন আউট',
       readFreeSample: 'ফ্রি স্যাম্পল পড়ুন',
       accessPdfToken: 'টোকেন দিয়ে PDF খুলুন',
@@ -310,6 +312,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       myCertificates: 'My Certificates',
       profileSecurity: 'Profile & Security',
       sellerAdmin: 'Seller Admin',
+      signIn: 'Sign In',
       signOut: 'Sign Out',
       readFreeSample: 'Read Free Sample',
       accessPdfToken: 'Access PDF with Token',
@@ -442,6 +445,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       myCertificates: 'मेरे सर्टिफिकेट',
       profileSecurity: 'प्रोफाइल और सुरक्षा',
       sellerAdmin: 'सेलर एडमिन',
+      signIn: 'साइन इन',
       signOut: 'साइन आउट',
       readFreeSample: 'फ्री सैंपल पढ़ें',
       accessPdfToken: 'टोकन से PDF खोलें',
@@ -574,6 +578,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       myCertificates: 'میرے سرٹیفکیٹس',
       profileSecurity: 'پروفائل اور سیکیورٹی',
       sellerAdmin: 'سیلر ایڈمن',
+      signIn: 'سائن ان',
       signOut: 'سائن آؤٹ',
       readFreeSample: 'فری سیمپل پڑھیں',
       accessPdfToken: 'ٹوکن سے PDF کھولیں',

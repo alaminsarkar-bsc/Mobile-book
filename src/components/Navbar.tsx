@@ -935,11 +935,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 { id: 'shop', label: t.nav.shop, icon: ShoppingBag },
                 { id: 'training', label: t.nav.training, icon: GraduationCap },
                 { id: 'courses', label: t.nav.courses, icon: Video },
-                { id: 'account', label: t.nav.account, icon: UserCircle2 },
+                { id: 'account', label: user ? t.nav.account : t.nav.signIn, icon: UserCircle2 },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
               const isActive = activeView === tab.id;
+              const isMobileSignIn = tab.id === 'account' && !user;
               return (
                 <button
                   key={tab.id}
@@ -952,7 +953,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className={`relative h-full flex flex-col items-center justify-center gap-1 text-[11px] transition-colors cursor-pointer ${
                     isActive
                       ? 'text-[#0B1F4D] font-bold'
-                      : 'text-slate-500 font-medium active:bg-slate-100'
+                      : isMobileSignIn
+                        ? 'text-blue-700 font-bold active:bg-slate-100'
+                        : 'text-slate-500 font-medium active:bg-slate-100'
                   }`}
                 >
                   <span
@@ -962,7 +965,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <Icon className="w-[18px] h-[18px]" />
                   </span>
-                  <span className="leading-none">{tab.label}</span>
+                  <span
+                    className={`leading-none ${
+                      isMobileSignIn && !isActive ? 'signin-text-glow font-extrabold' : ''
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}

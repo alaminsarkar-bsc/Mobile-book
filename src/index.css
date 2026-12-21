@@ -154,12 +154,38 @@
   animation: academyGlowPulse 2.4s ease-in-out infinite;
 }
 
+@keyframes signInTextGlow {
+  0%, 100% {
+    color: #1d4ed8;
+    opacity: 1;
+    text-shadow: 0 0 8px rgba(29, 78, 216, 0.35);
+  }
+  33% {
+    color: #059669;
+    opacity: 0.88;
+    text-shadow: 0 0 10px rgba(5, 150, 105, 0.42);
+  }
+  66% {
+    color: #d97706;
+    opacity: 0.78;
+    text-shadow: 0 0 10px rgba(217, 119, 6, 0.42);
+  }
+}
+
+.signin-text-glow {
+  animation: signInTextGlow 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .academy-trace-sweep,
   .academy-ring-spin,
   .academy-ring-spin-reverse,
-  .academy-glow-pulse {
+  .academy-glow-pulse,
+  .signin-text-glow {
     animation: none;
+  }
+  .signin-text-glow {
+    color: #1d4ed8;
   }
 }
 
