@@ -44,6 +44,7 @@ import {
   IPHONE_BOOK_ITEM_ID,
   IPHONE_FREE_SAMPLE_END_PAGE,
   IPHONE_READER_SECTIONS,
+  IPHONE_TOTAL_BOOK_PAGES,
   PDF_ASSET_URL,
   SOFTWARE_BOOK_CHAPTERS,
   SOFTWARE_BOOK_ITEM_ID,
@@ -54,7 +55,9 @@ import {
   type BookId,
   type DeviceChangeRequestRecord,
 } from '../types/bookStore';
+import { EditorialBookFrontMatter } from './EditorialBookFrontMatter';
 import { IphoneBookViewer } from './IphoneBookViewer';
+import { PdfChapterScrollViewer } from './PdfChapterScrollViewer';
 import { getCurrentDeviceInfo } from '../utils/deviceIdentity';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -139,7 +142,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   );
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [immersiveChromeHidden, setImmersiveChromeHidden] = useState(false);
+  const [pdfViewMode, setPdfViewMode] = useState<'chapter' | 'page'>('chapter');
+  const [showOriginalFrontMatter, setShowOriginalFrontMatter] = useState(false);
 
+  const pendingScrollToPageRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pageWrapperRef = useRef<HTMLDivElement | null>(null);
   const magnifierCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -189,11 +195,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         defaultPages: IPHONE_READER_SECTIONS,
         chapters: IPHONE_BOOK_CHAPTERS.map((ch) => ({
           number: ch.number,
+          category: ch.category,
           titleBn: ch.titleBn,
           titleEn: ch.titleEn,
           startPage: ch.startPage,
         })),
         chaptersLabel: '17 Chapters Index',
+        accentColor: '#1E3A5F',
         sampleEndHint:
           'বাকি ১৬টি অধ্যায় (ডিসঅ্যাসেম্বলি, পাওয়ার সিকোয়েন্স, Panic Full, eSIM, USB-C CD3217/Ace3, NAND Purple Mode, iOS 18, স্যান্ডউইচ বোর্ড ও সম্পূর্ণ Board Swap A2Z) পড়তে বইটি কিনে Access Token নিন।',
       };
@@ -206,11 +214,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         defaultPages: SOFTWARE_TOTAL_BOOK_PAGES,
         chapters: SOFTWARE_BOOK_CHAPTERS.map((ch) => ({
           number: ch.number,
+          category: ch.category,
           titleBn: ch.titleBn,
           titleEn: ch.titleEn,
           startPage: ch.startPage,
         })),
         chaptersLabel: '12 Chapters Index',
+        accentColor: '#062E2B',
         sampleEndHint:
           'বাকি ২০ পৃষ্ঠা (CPU-wise IMEI/Baseband, শুরু-থেকে-শেষ Workflow, FRP/Mi/KG/MDM/iCloud Locks ও iPhone iOS) পড়তে বইটি কিনে Access Token নিন।',
       };
@@ -222,11 +232,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       defaultPages: TOTAL_BOOK_PAGES,
       chapters: BOOK_CHAPTERS.map((ch) => ({
         number: ch.number,
+        category: ch.category,
         titleBn: ch.titleBn,
         titleEn: ch.titleEn,
         startPage: ch.startPage,
       })),
       chaptersLabel: '18 Chapters Index',
+      accentColor: '#0B1F4D',
       sampleEndHint:
         'বাকি ৩০২ পৃষ্ঠা (PMIC, BGA Reballing, Network, CPU ও Schematic Net Name) পড়তে বইটি কিনে Access Token নিন।',
     };
@@ -322,21 +334,27 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     }
   }, [initialBookId, activeToken]);
 
+  const initialBookIsFree = Boolean(freeBooks?.[initialBookId]);
+  const lastSampleInitKeyRef = useRef<string>('');
+
   useEffect(() => {
     if (initialSampleMode && !activeToken) {
       setIsSampleMode(true);
-      const isInitFree = Boolean(freeBooks?.[initialBookId]);
-      if (isInitFree) {
-        setCurrentPage(Math.max(1, initialPage));
-      } else {
-        const limit =
-          initialBookId === IPHONE_BOOK_ITEM_ID
-            ? IPHONE_FREE_SAMPLE_END_PAGE
-            : FREE_SAMPLE_END_PAGE;
-        setCurrentPage(Math.min(limit, Math.max(1, initialPage)));
+      const initKey = `${initialBookId}:${initialPage}:${initialBookIsFree ? 1 : 0}`;
+      if (lastSampleInitKeyRef.current !== initKey) {
+        lastSampleInitKeyRef.current = initKey;
+        if (initialBookIsFree) {
+          setCurrentPage(Math.max(1, initialPage));
+        } else {
+          const limit =
+            initialBookId === IPHONE_BOOK_ITEM_ID
+              ? IPHONE_FREE_SAMPLE_END_PAGE
+              : FREE_SAMPLE_END_PAGE;
+          setCurrentPage(Math.min(limit, Math.max(1, initialPage)));
+        }
       }
     }
-  }, [initialSampleMode, initialPage, initialBookId, activeToken, freeBooks]);
+  }, [initialSampleMode, initialPage, initialBookId, activeToken, initialBookIsFree]);
 
   // Sync Escape key & native browser fullscreen exit
   useEffect(() => {
@@ -486,6 +504,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     setCurrentPage(1);
     setPageJumpInput('1');
     setZoomMultiplier(1);
+    setShowOriginalFrontMatter(false);
+    setMagnifierEnabled(false);
     viewportScrollRef.current?.scrollTo({ top: 0, left: 0 });
   };
 
@@ -514,22 +534,71 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
   // Clamp current page in sample mode
   const maxAllowedPage = hasUnlockedFull ? numPages : activeSampleEndPage;
+  const showEditorialFrontMatter =
+    !isIphoneBook && !showOriginalFrontMatter && currentPage >= 1 && currentPage <= 3;
 
-  // Keep page jump input synced when navigating interactive iPhone manual
+  // Determine active chapter range for continuous chapter scroll mode (Books 01 & 02)
+  const activeChapterInfo = useMemo(() => {
+    const idx = bookMeta.chapters.findIndex((ch, i) => {
+      const nextStart = bookMeta.chapters[i + 1]?.startPage ?? numPages + 1;
+      return currentPage >= ch.startPage && currentPage < nextStart;
+    });
+    if (idx === -1) return null;
+    const current = bookMeta.chapters[idx];
+    const nextChapter = bookMeta.chapters[idx + 1] ?? null;
+    const prevChapter = idx > 0 ? bookMeta.chapters[idx - 1] : null;
+    const endPage = Math.min(
+      maxAllowedPage,
+      nextChapter ? nextChapter.startPage - 1 : numPages
+    );
+    return {
+      index: idx,
+      chapter: current,
+      prevChapter,
+      nextChapter,
+      startPage: current.startPage,
+      endPage: Math.max(current.startPage, endPage),
+    };
+  }, [bookMeta.chapters, currentPage, numPages, maxAllowedPage]);
+
+  const useChapterScroll =
+    !isIphoneBook &&
+    !showEditorialFrontMatter &&
+    pdfViewMode === 'chapter' &&
+    activeChapterInfo !== null &&
+    !magnifierEnabled;
+
+  // Keep page jump input synced when navigating interactive iPhone manual or editorial front matter / chapter scroll
   useEffect(() => {
-    if (isIphoneBook) {
+    if (isIphoneBook || showEditorialFrontMatter || useChapterScroll) {
       const clamped = Math.max(1, Math.min(maxAllowedPage, currentPage));
       if (clamped !== currentPage) {
         setCurrentPage(clamped);
       }
       setPageJumpInput(String(clamped));
     }
-  }, [isIphoneBook, currentPage, maxAllowedPage]);
+  }, [isIphoneBook, showEditorialFrontMatter, useChapterScroll, currentPage, maxAllowedPage]);
+
+  // Smoothly scroll to a specific page inside active chapter when jumping via page input
+  useEffect(() => {
+    if (!useChapterScroll || !pendingScrollToPageRef.current) return;
+    const target = pendingScrollToPageRef.current;
+    pendingScrollToPageRef.current = null;
+    requestAnimationFrame(() => {
+      const root = viewportScrollRef.current;
+      const el = root?.querySelector<HTMLElement>(`[data-pdf-page="${target}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }, [useChapterScroll, currentPage, activeChapterInfo?.startPage]);
 
   // Render active page on canvas at high DPI with exact proportional width/height
   useEffect(() => {
     if (
       isIphoneBook ||
+      showEditorialFrontMatter ||
+      useChapterScroll ||
       !pdfDoc ||
       loadedBookId !== activeBookId ||
       !canvasRef.current ||
@@ -631,6 +700,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
   }, [
     isIphoneBook,
+    showEditorialFrontMatter,
+    useChapterScroll,
     pdfDoc,
     loadedBookId,
     activeBookId,
@@ -836,13 +907,25 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
   // Scroll page back to top smoothly when turning pages
   const goToPage = useCallback(
-    (targetPage: number) => {
+    (targetPage: number, opts?: { scrollToSheet?: boolean }) => {
       const clamped = Math.max(1, Math.min(maxAllowedPage, targetPage));
+      if (opts?.scrollToSheet) {
+        pendingScrollToPageRef.current = clamped;
+      } else {
+        pendingScrollToPageRef.current = null;
+      }
       setCurrentPage(clamped);
-      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      if (!opts?.scrollToSheet) {
+        viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [maxAllowedPage]
   );
+
+  const handleVisibleScrollPage = useCallback((pageNum: number) => {
+    setCurrentPage((prev) => (prev === pageNum ? prev : pageNum));
+    setPageJumpInput(String(pageNum));
+  }, []);
 
   // Keyboard arrow navigation
   useEffect(() => {
@@ -895,7 +978,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     e.preventDefault();
     const parsed = parseInt(pageJumpInput, 10);
     if (!Number.isNaN(parsed)) {
-      goToPage(parsed);
+      goToPage(parsed, { scrollToSheet: useChapterScroll });
     }
   };
 
@@ -933,7 +1016,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 Access Token PDF Reader
               </h2>
               <p className="text-xs text-slate-500">
-                {bookMeta.title} ({isIphoneBook ? '~70' : bookMeta.defaultPages}{' '}
+                {bookMeta.title} (
+                {isIphoneBook ? `~${IPHONE_TOTAL_BOOK_PAGES}` : bookMeta.defaultPages}{' '}
                 Pages)
               </p>
             </div>
@@ -1190,14 +1274,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   }
 
   const showToolbars = !(isFullscreen && immersiveChromeHidden);
+  const progressPercent =
+    numPages > 0 ? Math.min(100, Math.round((currentPage / numPages) * 100)) : 0;
+  const currentWatermarkText =
+    activeToken && canTokenAccessBook(activeToken, activeBookId)
+      ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
+      : isCurrentBookFree
+      ? 'FREE EDITION · AL AMIN HARDWARE ACADEMY'
+      : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY';
 
   return (
     <div
       ref={readerContainerRef}
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col w-screen h-[100dvh] bg-slate-900'
-          : 'flex flex-col h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] bg-slate-100 relative'
+          ? 'fixed inset-0 z-50 flex flex-col w-screen h-[100dvh] bg-[#14171D]'
+          : 'flex flex-col h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] bg-[#F4F2EC] relative'
       }
     >
       {/* Top Reader Toolbar */}
@@ -1429,10 +1521,68 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <ZoomIn className="w-4 h-4" />
             </button>
 
-            {!isIphoneBook && (
+            {!isIphoneBook && !showEditorialFrontMatter && (
+              <div
+                className={`hidden sm:inline-flex items-center rounded border p-0.5 text-[11px] font-semibold mr-0.5 ${
+                  isFullscreen
+                    ? 'border-slate-700 bg-slate-800'
+                    : 'border-slate-200 bg-slate-100'
+                }`}
+                role="group"
+                aria-label="Reading layout mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMagnifierEnabled(false);
+                    setPdfViewMode('chapter');
+                  }}
+                  title="Read chapter continuously like Book 03"
+                  className={`px-2 py-1 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                    pdfViewMode === 'chapter' && !magnifierEnabled
+                      ? 'text-white'
+                      : isFullscreen
+                      ? 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  style={
+                    pdfViewMode === 'chapter' && !magnifierEnabled
+                      ? { backgroundColor: bookMeta.accentColor }
+                      : undefined
+                  }
+                >
+                  Scroll
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfViewMode('page')}
+                  title="Single page view"
+                  className={`px-2 py-1 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                    pdfViewMode === 'page' || magnifierEnabled
+                      ? 'text-white'
+                      : isFullscreen
+                      ? 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  style={
+                    pdfViewMode === 'page' || magnifierEnabled
+                      ? { backgroundColor: bookMeta.accentColor }
+                      : undefined
+                  }
+                >
+                  Page
+                </button>
+              </div>
+            )}
+
+            {!isIphoneBook && !showEditorialFrontMatter && (
               <button
                 type="button"
-                onClick={() => setMagnifierEnabled((v) => !v)}
+                onClick={() => {
+                  const next = !magnifierEnabled;
+                  setMagnifierEnabled(next);
+                  if (next) setPdfViewMode('page');
+                }}
                 title={
                   magnifierEnabled
                     ? 'Turn Off Magnifier Glass'
@@ -1453,7 +1603,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               </button>
             )}
 
-            {!isIphoneBook && magnifierEnabled && (
+            {!isIphoneBook && !showEditorialFrontMatter && magnifierEnabled && (
               <button
                 type="button"
                 onClick={() =>
@@ -1530,6 +1680,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         </div>
       )}
 
+      {/* Subtle Editorial Reading Progress Bar (All 3 Books) */}
+      <div
+        className={`h-[2px] w-full shrink-0 ${
+          isFullscreen ? 'bg-slate-800' : 'bg-[#E5E2D9]'
+        }`}
+        aria-hidden="true"
+      >
+        <div
+          className="h-full transition-[width] duration-200"
+          style={{
+            width: `${progressPercent}%`,
+            backgroundColor: bookMeta.accentColor,
+          }}
+        />
+      </div>
+
       {/* Main Reader Split Body */}
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Mobile Backdrop for Chapter Drawer */}
@@ -1599,43 +1765,106 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             <div className="flex-1 overflow-y-auto reader-scroll divide-y divide-slate-100">
               <button
                 type="button"
-                onClick={() => handleSelectChapter(1)}
+                onClick={() => {
+                  setShowOriginalFrontMatter(false);
+                  handleSelectChapter(1);
+                }}
                 className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                  currentPage === 1 || (!isIphoneBook && currentPage <= 3)
-                    ? 'bg-blue-50 text-blue-800 font-semibold'
+                  currentPage === 1
+                    ? isIphoneBook
+                      ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                      : isSoftwareBook
+                      ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                      : 'bg-blue-50 text-blue-900 font-semibold'
                     : 'text-slate-700'
                 }`}
               >
-                <span>{isIphoneBook ? 'Book Cover' : 'Cover & Table of Contents'}</span>
+                <span>বইয়ের কভার (Book Cover)</span>
                 <span className="font-mono text-[11px] text-slate-400">P.1</span>
               </button>
-              {isIphoneBook && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectChapter(2)}
-                    className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                      currentPage === 2
-                        ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
-                        : 'text-slate-700'
-                    }`}
-                  >
-                    <span>ভূমিকা ও প্রশিক্ষকের বার্তা (Preface)</span>
-                    <span className="font-mono text-[11px] text-slate-400">P.2</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectChapter(3)}
-                    className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                      currentPage === 3
-                        ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
-                        : 'text-slate-700'
-                    }`}
-                  >
-                    <span>সূচিপত্র (Table of Contents)</span>
-                    <span className="font-mono text-[11px] text-slate-400">P.3</span>
-                  </button>
-                </>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOriginalFrontMatter(false);
+                  handleSelectChapter(2);
+                }}
+                className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
+                  currentPage === 2
+                    ? isIphoneBook
+                      ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                      : isSoftwareBook
+                      ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                      : 'bg-blue-50 text-blue-900 font-semibold'
+                    : 'text-slate-700'
+                }`}
+              >
+                <span>
+                  {isIphoneBook
+                    ? 'ভূমিকা ও প্রশিক্ষকের বার্তা (Preface)'
+                    : 'ভূমিকা ও পড়ার নির্দেশিকা (Preface)'}
+                </span>
+                <span className="font-mono text-[11px] text-slate-400">P.2</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOriginalFrontMatter(false);
+                  handleSelectChapter(3);
+                }}
+                className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
+                  currentPage === 3
+                    ? isIphoneBook
+                      ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                      : isSoftwareBook
+                      ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                      : 'bg-blue-50 text-blue-900 font-semibold'
+                    : 'text-slate-700'
+                }`}
+              >
+                <span>সূচিপত্র (Table of Contents)</span>
+                <span className="font-mono text-[11px] text-slate-400">P.3</span>
+              </button>
+              {!isIphoneBook && (
+                <div className="px-4 py-2 bg-[#FAF9F5] border-y border-[#EFECE4] flex items-center justify-between text-[11px] text-[#6B6B74]">
+                  <span>পড়ার ধরন</span>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMagnifierEnabled(false);
+                        setPdfViewMode('chapter');
+                      }}
+                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                        pdfViewMode === 'chapter'
+                          ? 'text-white'
+                          : 'text-[#52525B] hover:bg-white'
+                      }`}
+                      style={
+                        pdfViewMode === 'chapter'
+                          ? { backgroundColor: bookMeta.accentColor }
+                          : undefined
+                      }
+                    >
+                      Scroll
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPdfViewMode('page')}
+                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                        pdfViewMode === 'page'
+                          ? 'text-white'
+                          : 'text-[#52525B] hover:bg-white'
+                      }`}
+                      style={
+                        pdfViewMode === 'page'
+                          ? { backgroundColor: bookMeta.accentColor }
+                          : undefined
+                      }
+                    >
+                      Page
+                    </button>
+                  </div>
+                </div>
               )}
               {bookMeta.chapters.map((ch) => {
                 const locked = !hasUnlockedFull && ch.startPage > activeSampleEndPage;
@@ -1708,20 +1937,20 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           }`}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {loadingPdf && (
+          {loadingPdf && !showEditorialFrontMatter && (
             <div
               className={`min-h-[60vh] flex flex-col items-center justify-center gap-3 ${
                 isFullscreen ? 'text-slate-200' : 'text-slate-600'
               }`}
             >
-              <Loader2 className="w-7 h-7 animate-spin text-blue-500" />
+              <Loader2 className="w-7 h-7 animate-spin" style={{ color: bookMeta.accentColor }} />
               <span className="text-sm font-medium">
                 Loading {bookMeta.shortTitle} ({numPages} Pages)...
               </span>
             </div>
           )}
 
-          {pdfError && (
+          {pdfError && !showEditorialFrontMatter && (
             <div className="my-10 mx-auto max-w-md bg-white border border-rose-200 rounded-md p-5 text-center">
               <AlertCircle className="w-6 h-6 text-rose-600 mx-auto mb-2" />
               <p className="text-sm text-rose-800">{pdfError}</p>
@@ -1734,114 +1963,299 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               zoomMultiplier={zoomMultiplier}
               onJumpToChapter={goToPage}
               hasUnlockedFull={hasUnlockedFull}
-              watermarkText={
-                activeToken && canTokenAccessBook(activeToken, activeBookId)
-                  ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
-                  : isCurrentBookFree
-                  ? 'FREE EDITION · AL AMIN HARDWARE ACADEMY'
-                  : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'
-              }
+              watermarkText={currentWatermarkText}
+            />
+          ) : showEditorialFrontMatter ? (
+            <EditorialBookFrontMatter
+              bookId={activeBookId}
+              pageNumber={currentPage as 1 | 2 | 3}
+              hasUnlockedFull={hasUnlockedFull}
+              isFreeBook={isCurrentBookFree}
+              maxAllowedPage={maxAllowedPage}
+              zoomMultiplier={zoomMultiplier}
+              watermarkText={currentWatermarkText}
+              onJumpToPage={(target) => {
+                setShowOriginalFrontMatter(false);
+                goToPage(target);
+              }}
+              onToggleOriginalPdf={() => setShowOriginalFrontMatter(true)}
+            />
+          ) : useChapterScroll && pdfDoc && activeChapterInfo && !loadingPdf && !pdfError ? (
+            <PdfChapterScrollViewer
+              pdfDoc={pdfDoc}
+              startPage={activeChapterInfo.startPage}
+              endPage={activeChapterInfo.endPage}
+              chapterLabel={`অধ্যায় ${activeChapterInfo.chapter.number}`}
+              chapterTitleBn={activeChapterInfo.chapter.titleBn}
+              chapterTitleEn={activeChapterInfo.chapter.titleEn}
+              chapterCategory={activeChapterInfo.chapter.category}
+              accentColor={bookMeta.accentColor}
+              containerWidth={containerWidth}
+              zoomMultiplier={zoomMultiplier}
+              isFullscreen={isFullscreen}
+              watermarkText={currentWatermarkText}
+              scrollRoot={viewportScrollRef.current}
+              onActivePageChange={handleVisibleScrollPage}
             />
           ) : (
             !loadingPdf && !pdfError && (
-            <div
-              ref={pageWrapperRef}
-              onClick={() => {
-                if (isFullscreen && immersiveChromeHidden) {
-                  setImmersiveChromeHidden(false);
-                }
-              }}
-              onPointerMove={(e) => {
-                if (!magnifierEnabled || pinchStateRef.current?.active) return;
-                if (e.pointerType === 'touch' && e.buttons === 0 && !e.isPrimary) return;
-                const canvasEl = canvasRef.current;
-                if (!canvasEl) return;
-                const rect = canvasEl.getBoundingClientRect();
-                const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-                const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-                const isTouch = e.pointerType === 'touch';
-                const lensSize = isTouch ? 164 : 196;
-                const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
-                setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
-              }}
-              onPointerDown={(e) => {
-                if (!magnifierEnabled || !e.isPrimary || pinchStateRef.current?.active) return;
-                const canvasEl = canvasRef.current;
-                if (!canvasEl) return;
-                const rect = canvasEl.getBoundingClientRect();
-                const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-                const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
-                const isTouch = e.pointerType === 'touch';
-                const lensSize = isTouch ? 164 : 196;
-                const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
-                setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
-              }}
-              onPointerLeave={(e) => {
-                if (e.pointerType !== 'touch') {
-                  setMagnifierPos(null);
-                }
-              }}
-              onPointerUp={(e) => {
-                if (e.pointerType === 'touch') {
-                  setMagnifierPos(null);
-                }
-              }}
-              onPointerCancel={() => setMagnifierPos(null)}
-              className={`w-fit mx-auto relative bg-white border border-slate-300 shadow-sm ${
-                magnifierEnabled ? 'cursor-crosshair touch-none' : ''
-              }`}
-            >
-              <canvas ref={canvasRef} className="block" />
+              <div className="w-full space-y-3">
+                {/* Back to Editorial Cover / TOC toggle when inspecting original front-matter PDF pages */}
+                {showOriginalFrontMatter && currentPage >= 1 && currentPage <= 3 && (
+                  <div
+                    className="mx-auto w-full flex items-center justify-between gap-2 px-1 text-xs"
+                    style={{
+                      maxWidth: `${Math.round(Math.max(420, Math.min(1280, 880 * zoomMultiplier)))}px`,
+                    }}
+                  >
+                    <span className="text-[#6B6B74]">
+                      মূল PDF পৃষ্ঠা {currentPage}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowOriginalFrontMatter(false)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#DCD9CE] bg-white hover:bg-[#FAF9F5] text-[#18181B] font-semibold cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>এডিটোরিয়াল ভিউতে ফিরুন</span>
+                    </button>
+                  </div>
+                )}
 
-              {/* Subtle Security License Watermark Overlay */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
-              >
-                <div className="-rotate-24 text-slate-900/[0.06] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
-                  {activeToken && canTokenAccessBook(activeToken, activeBookId)
-                    ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
-                    : isCurrentBookFree
-                    ? 'FREE EDITION · AL AMIN HARDWARE ACADEMY'
-                    : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'}
+                <div
+                  ref={pageWrapperRef}
+                  onClick={() => {
+                    if (isFullscreen && immersiveChromeHidden) {
+                      setImmersiveChromeHidden(false);
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (!magnifierEnabled || pinchStateRef.current?.active) return;
+                    if (e.pointerType === 'touch' && e.buttons === 0 && !e.isPrimary) return;
+                    const canvasEl = canvasRef.current;
+                    if (!canvasEl) return;
+                    const rect = canvasEl.getBoundingClientRect();
+                    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                    const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                    const isTouch = e.pointerType === 'touch';
+                    const lensSize = isTouch ? 164 : 196;
+                    const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
+                    setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
+                  }}
+                  onPointerDown={(e) => {
+                    if (!magnifierEnabled || !e.isPrimary || pinchStateRef.current?.active) return;
+                    const canvasEl = canvasRef.current;
+                    if (!canvasEl) return;
+                    const rect = canvasEl.getBoundingClientRect();
+                    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+                    const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
+                    const isTouch = e.pointerType === 'touch';
+                    const lensSize = isTouch ? 164 : 196;
+                    const lensY = isTouch ? Math.max(lensSize * 0.45, y - lensSize * 0.65) : y;
+                    setMagnifierPos({ x, y, lensX: x, lensY, lensSize, isTouch });
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType !== 'touch') {
+                      setMagnifierPos(null);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    if (e.pointerType === 'touch') {
+                      setMagnifierPos(null);
+                    }
+                  }}
+                  onPointerCancel={() => setMagnifierPos(null)}
+                  className={`w-fit mx-auto relative bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden ${
+                    magnifierEnabled ? 'cursor-crosshair touch-none' : ''
+                  }`}
+                >
+                  <div className="px-3.5 sm:px-5 py-1.5 bg-[#FAF9F5] border-b border-[#EFECE4] flex items-center justify-between text-[11px] text-[#6B6B74]">
+                    <span className="font-mono tabular-nums font-medium">
+                      পৃষ্ঠা {currentPage} / {numPages}
+                    </span>
+                    <span className="truncate max-w-[60%] text-[10px] tracking-wide uppercase">
+                      {activeChapterInfo
+                        ? activeChapterInfo.chapter.titleBn
+                        : bookMeta.shortTitle}
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <canvas ref={canvasRef} className="block" />
+
+                    {/* Subtle Security License Watermark Overlay */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+                    >
+                      <div className="-rotate-24 text-slate-900/[0.055] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+                        {currentWatermarkText}
+                      </div>
+                    </div>
+
+                    {/* High-Resolution Magnifying Glass Loupe */}
+                    {magnifierEnabled && magnifierPos && (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute z-20 rounded-full border-[3px] border-[#0B1F4D] shadow-2xl overflow-hidden bg-white ring-2 ring-amber-400"
+                        style={{
+                          width: `${magnifierPos.lensSize}px`,
+                          height: `${magnifierPos.lensSize}px`,
+                          left: `${magnifierPos.lensX - magnifierPos.lensSize / 2}px`,
+                          top: `${magnifierPos.lensY - magnifierPos.lensSize / 2}px`,
+                        }}
+                      >
+                        <canvas
+                          ref={magnifierCanvasRef}
+                          className="block w-full h-full"
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center">
+                          <div className="w-2.5 h-2.5 rounded-full border border-amber-500 bg-amber-400/30" />
+                        </div>
+                        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#0B1F4D]/90 text-amber-300 font-mono text-[10px] font-bold tracking-wide">
+                          {magnifierPower}x
+                        </div>
+                      </div>
+                    )}
+
+                    {renderingPage && (
+                      <div className="absolute top-2.5 right-2.5 bg-white/90 border border-slate-200 rounded px-2 py-1 text-[11px] font-mono text-slate-600 flex items-center gap-1.5">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        Rendering
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-
-              {/* High-Resolution Magnifying Glass Loupe */}
-              {magnifierEnabled && magnifierPos && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute z-20 rounded-full border-[3px] border-[#0B1F4D] shadow-2xl overflow-hidden bg-white ring-2 ring-amber-400"
-                  style={{
-                    width: `${magnifierPos.lensSize}px`,
-                    height: `${magnifierPos.lensSize}px`,
-                    left: `${magnifierPos.lensX - magnifierPos.lensSize / 2}px`,
-                    top: `${magnifierPos.lensY - magnifierPos.lensSize / 2}px`,
-                  }}
-                >
-                  <canvas
-                    ref={magnifierCanvasRef}
-                    className="block w-full h-full"
-                  />
-                  {/* Center hairline crosshair dot */}
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="w-2.5 h-2.5 rounded-full border border-amber-500 bg-amber-400/30" />
-                  </div>
-                  {/* Magnification badge */}
-                  <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-[#0B1F4D]/90 text-amber-300 font-mono text-[10px] font-bold tracking-wide">
-                    {magnifierPower}x
-                  </div>
-                </div>
-              )}
-
-              {renderingPage && (
-                <div className="absolute top-2.5 right-2.5 bg-white/90 border border-slate-200 rounded px-2 py-1 text-[11px] font-mono text-slate-600 flex items-center gap-1.5">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Rendering
-                </div>
-              )}
-            </div>
             )
+          )}
+
+          {/* Unified Inline Editorial Prev / Next Chapter-or-Page Footer (All 3 Books) */}
+          {(isIphoneBook || showEditorialFrontMatter || (!loadingPdf && !pdfError)) && (
+            <nav
+              aria-label="Reading navigation"
+              className="mt-6 mx-auto w-full flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCD9CE]"
+              style={{
+                maxWidth: `${Math.round(Math.max(420, Math.min(1280, (isFullscreen ? 1120 : 880) * zoomMultiplier)))}px`,
+              }}
+            >
+              {useChapterScroll && activeChapterInfo ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      goToPage(
+                        activeChapterInfo.prevChapter
+                          ? activeChapterInfo.prevChapter.startPage
+                          : 3
+                      )
+                    }
+                    className={`min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded border cursor-pointer transition-colors ${
+                      isFullscreen
+                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
+                        : 'bg-white hover:bg-[#FAF9F5] border-[#DCD9CE] text-[#18181B]'
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="truncate max-w-[160px] sm:max-w-[220px]">
+                      {activeChapterInfo.prevChapter
+                        ? `পূর্ববর্তী: অধ্যায় ${activeChapterInfo.prevChapter.number}`
+                        : 'সূচিপত্রে ফিরুন'}
+                    </span>
+                  </button>
+
+                  <span
+                    className={`text-xs font-mono tabular-nums ${
+                      isFullscreen ? 'text-slate-400' : 'text-[#6B6B74]'
+                    }`}
+                  >
+                    {currentPage} / {numPages}
+                  </span>
+
+                  {activeChapterInfo.nextChapter &&
+                  (hasUnlockedFull ||
+                    activeChapterInfo.nextChapter.startPage <= maxAllowedPage) ? (
+                    <button
+                      type="button"
+                      onClick={() => goToPage(activeChapterInfo.nextChapter!.startPage)}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white cursor-pointer transition-opacity hover:opacity-92"
+                      style={{ backgroundColor: bookMeta.accentColor }}
+                    >
+                      <span className="truncate max-w-[160px] sm:max-w-[220px]">
+                        পরবর্তী: অধ্যায় {activeChapterInfo.nextChapter.number}
+                      </span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  ) : activeChapterInfo.nextChapter ? (
+                    <span
+                      className={`text-xs inline-flex items-center gap-1 ${
+                        isFullscreen ? 'text-slate-400' : 'text-[#6B6B74]'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>পরবর্তী অধ্যায় লক করা</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => goToPage(3)}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white cursor-pointer"
+                      style={{ backgroundColor: bookMeta.accentColor }}
+                    >
+                      <span>সূচিপত্র দেখুন</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => {
+                      setShowOriginalFrontMatter(false);
+                      goToPage(currentPage - 1);
+                    }}
+                    className={`min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded border disabled:opacity-40 cursor-pointer transition-colors ${
+                      isFullscreen
+                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-100'
+                        : 'bg-white hover:bg-[#FAF9F5] border-[#DCD9CE] text-[#18181B]'
+                    }`}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span>পূর্ববর্তী</span>
+                  </button>
+
+                  <span
+                    className={`text-xs font-mono tabular-nums ${
+                      isFullscreen ? 'text-slate-400' : 'text-[#6B6B74]'
+                    }`}
+                  >
+                    {currentPage} / {numPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPage >= maxAllowedPage}
+                    onClick={() => {
+                      setShowOriginalFrontMatter(false);
+                      goToPage(currentPage + 1);
+                    }}
+                    className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white disabled:opacity-40 cursor-pointer transition-opacity hover:opacity-92"
+                    style={{ backgroundColor: bookMeta.accentColor }}
+                  >
+                    <span>
+                      {isIphoneBook && currentPage === 1
+                        ? 'ভূমিকা পড়ুন'
+                        : currentPage === 2
+                        ? 'সূচিপত্র দেখুন'
+                        : 'পরবর্তী'}
+                    </span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+            </nav>
           )}
 
           {/* Floating Zoom Badge during active 2-finger pinch */}
@@ -1852,7 +2266,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {/* Floating Hint when Magnifier Mode is active & waiting for hover/drag */}
-          {!isIphoneBook && magnifierEnabled && !magnifierPos && !loadingPdf && !pdfError && (
+          {!isIphoneBook && !showEditorialFrontMatter && magnifierEnabled && !magnifierPos && !loadingPdf && !pdfError && (
             <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3 py-1.5 rounded-full bg-[#0B1F4D]/90 text-white text-[11px] font-medium shadow-lg flex items-center gap-1.5 whitespace-nowrap">
               <ScanSearch className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>
