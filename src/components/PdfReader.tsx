@@ -74,6 +74,7 @@ interface PdfReaderProps {
   initialSampleMode: boolean;
   initialPage?: number;
   initialBookId?: BookId;
+  freeBooks?: Partial<Record<BookId, boolean>>;
   onSignIn: () => void;
   onBuyBook: (bookId: BookId) => void;
   onBackToStore: () => void;
@@ -86,6 +87,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   initialSampleMode,
   initialPage = 1,
   initialBookId = BOOK_ITEM_ID,
+  freeBooks,
   onSignIn,
   onBuyBook,
   onBackToStore,
@@ -170,17 +172,19 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const activeSampleEndPage = isIphoneBook
     ? IPHONE_FREE_SAMPLE_END_PAGE
     : FREE_SAMPLE_END_PAGE;
-  const hasUnlockedFull = canTokenAccessBook(activeToken, activeBookId);
+  const isCurrentBookFree = Boolean(freeBooks?.[activeBookId]);
+  const hasUnlockedFull =
+    isCurrentBookFree || canTokenAccessBook(activeToken, activeBookId);
   const canReadCurrent = hasUnlockedFull || isSampleMode;
   const isComboBothToken = isBothBooksToken(activeToken);
   const canSwitchBooksInReader =
-    !activeToken || isComboBothToken || isSampleMode;
+    !activeToken || isComboBothToken || isSampleMode || isCurrentBookFree;
 
   const bookMeta = useMemo(() => {
     if (isIphoneBook) {
       return {
-        title: 'iPhone Repair A2Z Training Manual',
-        shortTitle: 'iPhone A2Z (15 CH)',
+        title: 'iPhone Diagnosis & Micro-Soldering Pro Edition',
+        shortTitle: 'iPhone Pro (17 CH)',
         assetUrl: '',
         defaultPages: IPHONE_READER_SECTIONS,
         chapters: IPHONE_BOOK_CHAPTERS.map((ch) => ({
@@ -189,9 +193,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           titleEn: ch.titleEn,
           startPage: ch.startPage,
         })),
-        chaptersLabel: '15 Chapters Index',
+        chaptersLabel: '17 Chapters Index',
         sampleEndHint:
-          'বাকি ১৪টি অধ্যায় (ডিসঅ্যাসেম্বলি, পাওয়ার সিকোয়েন্স, DC ডায়াগনসিস, Panic Full লগ ডিকোডিং, স্যান্ডউইচ বোর্ড স্প্লিট ও ৩০টি ভাইভা প্রশ্নোত্তর) পড়তে বইটি কিনে Access Token নিন।',
+          'বাকি ১৬টি অধ্যায় (ডিসঅ্যাসেম্বলি, পাওয়ার সিকোয়েন্স, Panic Full, eSIM, USB-C CD3217/Ace3, NAND Purple Mode, iOS 18, স্যান্ডউইচ বোর্ড ও সম্পূর্ণ Board Swap A2Z) পড়তে বইটি কিনে Access Token নিন।',
       };
     }
     if (isSoftwareBook) {
@@ -321,13 +325,18 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   useEffect(() => {
     if (initialSampleMode && !activeToken) {
       setIsSampleMode(true);
-      const limit =
-        initialBookId === IPHONE_BOOK_ITEM_ID
-          ? IPHONE_FREE_SAMPLE_END_PAGE
-          : FREE_SAMPLE_END_PAGE;
-      setCurrentPage(Math.min(limit, Math.max(1, initialPage)));
+      const isInitFree = Boolean(freeBooks?.[initialBookId]);
+      if (isInitFree) {
+        setCurrentPage(Math.max(1, initialPage));
+      } else {
+        const limit =
+          initialBookId === IPHONE_BOOK_ITEM_ID
+            ? IPHONE_FREE_SAMPLE_END_PAGE
+            : FREE_SAMPLE_END_PAGE;
+        setCurrentPage(Math.min(limit, Math.max(1, initialPage)));
+      }
     }
-  }, [initialSampleMode, initialPage, initialBookId, activeToken]);
+  }, [initialSampleMode, initialPage, initialBookId, activeToken, freeBooks]);
 
   // Sync Escape key & native browser fullscreen exit
   useEffect(() => {
@@ -962,7 +971,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50'
               }`}
             >
-              Book 03: iPhone A2Z (15 CH)
+              Book 03: iPhone Pro (17 CH)
             </button>
           </div>
 
@@ -1162,7 +1171,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <BookOpen className="w-4 h-4" />
               <span>
                 {isIphoneBook
-                  ? 'Try iPhone A2Z Sample (Cover–Ch 1)'
+                  ? 'Try iPhone Pro Sample (Cover–Ch 1)'
                   : `Try ${isSoftwareBook ? 'Software' : 'Hardware'} Sample (Pages 1–${FREE_SAMPLE_END_PAGE})`}
               </span>
             </button>
@@ -1262,7 +1271,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  iPhone A2Z (15 CH)
+                  iPhone Pro (17 CH)
                 </button>
               </div>
             )}
@@ -1285,6 +1294,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   · {bookMeta.shortTitle}
                 </span>
               </div>
+            ) : isCurrentBookFree ? (
+              <div className="flex items-center gap-1.5 text-xs min-w-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span
+                  className={`font-semibold truncate ${
+                    isFullscreen ? 'text-emerald-300' : 'text-emerald-700'
+                  }`}
+                >
+                  FREE · Full Access
+                </span>
+              </div>
             ) : (
               <div className="flex items-center gap-1.5 text-xs min-w-0">
                 <span
@@ -1293,7 +1313,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   }`}
                 >
                   {isIphoneBook
-                    ? 'iPhone A2Z Sample (1–Ch 1)'
+                    ? 'iPhone Pro Sample (1–Ch 1)'
                     : `${isSoftwareBook ? 'Software' : 'Hardware'} Sample (1–${FREE_SAMPLE_END_PAGE})`}
                 </span>
                 <button
@@ -1571,7 +1591,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Book 03: iPhone A2Z (15 CH)
+                    Book 03: iPhone Pro (17 CH)
                   </button>
                 </div>
               )}
@@ -1715,8 +1735,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               onJumpToChapter={goToPage}
               hasUnlockedFull={hasUnlockedFull}
               watermarkText={
-                hasUnlockedFull && activeToken
+                activeToken && canTokenAccessBook(activeToken, activeBookId)
                   ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
+                  : isCurrentBookFree
+                  ? 'FREE EDITION · AL AMIN HARDWARE ACADEMY'
                   : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'
               }
             />
@@ -1777,8 +1799,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
               >
                 <div className="-rotate-24 text-slate-900/[0.06] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
-                  {hasUnlockedFull && activeToken
+                  {activeToken && canTokenAccessBook(activeToken, activeBookId)
                     ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
+                    : isCurrentBookFree
+                    ? 'FREE EDITION · AL AMIN HARDWARE ACADEMY'
                     : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'}
                 </div>
               </div>

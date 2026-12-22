@@ -20,6 +20,7 @@ interface ChapterSyllabusProps {
   onSelectBook: (bookId: BookId) => void;
   onOpenSampleAtPage: (page: number, bookId: BookId) => void;
   onOpenTokenReader: (bookId: BookId) => void;
+  freeBooks?: Partial<Record<BookId, boolean>>;
 }
 
 const HARDWARE_CATEGORIES: Array<'All' | ChapterItem['category']> = [
@@ -54,6 +55,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   onSelectBook,
   onOpenSampleAtPage,
   onOpenTokenReader,
+  freeBooks,
 }) => {
   const [hwCategory, setHwCategory] = useState<'All' | ChapterItem['category']>(
     'All'
@@ -67,6 +69,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
 
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
   const isIphone = selectedBookId === IPHONE_BOOK_ITEM_ID;
+  const isCurrentBookFree = Boolean(freeBooks?.[selectedBookId]);
 
   const filteredHardware =
     hwCategory === 'All'
@@ -104,14 +107,14 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               {isIphone
-                ? 'All 15 Chapters Included in iPhone Repair A2Z Manual'
+                ? 'All 17 Chapters Included in iPhone Diagnosis & Micro-Soldering Pro Edition'
                 : isSoftware
                 ? 'All 12 Chapters Included in the Software Book'
                 : 'All 18 Chapters Included in the Hardware Book'}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5">
               {isIphone
-                ? 'iPhone 6 থেকে 16 পর্যন্ত সেফ ডিসঅ্যাসেম্বলি, ৬টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full লগ ডিকোডিং, স্যান্ডউইচ বোর্ড স্প্লিট ও ৩০টি ভাইভা প্রশ্নোত্তর।'
+                ? 'iPhone 6 থেকে 16 পর্যন্ত ডিসঅ্যাসেম্বলি, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, ৬টি ল্যাব ফটো, Panic Full, eSIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 ও সম্পূর্ণ Board Swap A2Z।'
                 : isSoftware
                 ? 'Basic থেকে Master—ADB, Flashing, সকল CPU IMEI/Baseband রিপেয়ার, FRP/Mi/KG/MDM/iCloud Lock ও জটিল সফটওয়্যার সমাধান।'
                 : 'বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।'}
@@ -154,7 +157,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>iPhone A2Z (15 CH)</span>
+                <span>iPhone Pro (17 CH)</span>
               </button>
             </div>
 
@@ -249,7 +252,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredIphone.map((chapter) => {
               const isFreePreview =
-                chapter.startPage <= IPHONE_FREE_SAMPLE_END_PAGE;
+                isCurrentBookFree || chapter.startPage <= IPHONE_FREE_SAMPLE_END_PAGE;
               return (
                 <div
                   key={chapter.number}
@@ -292,7 +295,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                         className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        Read Free Chapter 1
+                        {isCurrentBookFree ? 'Read Free' : 'Read Free Chapter 1'}
                       </button>
                     ) : (
                       <button
@@ -312,7 +315,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
         ) : isSoftware ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredSoftware.map((chapter) => {
-              const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;
+              const isFreePreview = isCurrentBookFree || chapter.startPage <= FREE_SAMPLE_END_PAGE;
               return (
                 <div
                   key={chapter.number}
@@ -369,8 +372,9 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                         className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        Free Sample Start (Page {chapter.startPage}–
-                        {FREE_SAMPLE_END_PAGE})
+                        {isCurrentBookFree
+                          ? 'Read Free'
+                          : `Free Sample Start (Page ${chapter.startPage}–${FREE_SAMPLE_END_PAGE})`}
                       </button>
                     ) : (
                       <button
@@ -390,7 +394,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredHardware.map((chapter) => {
-              const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;
+              const isFreePreview = isCurrentBookFree || chapter.startPage <= FREE_SAMPLE_END_PAGE;
               return (
                 <div
                   key={chapter.number}
@@ -428,7 +432,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                         className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        Free Sample Start
+                        {isCurrentBookFree ? 'Read Free' : 'Free Sample Start'}
                       </button>
                     ) : (
                       <button

@@ -3,18 +3,33 @@ import React from 'react';
 interface BookCoverArtProps {
   title?: string;
   variant?: 'hardware' | 'software' | 'iphone';
+  coverImageUrl?: string;
+  isFree?: boolean;
+  compact?: boolean;
 }
 
 export const BookCoverArt: React.FC<BookCoverArtProps> = ({
   title,
   variant = 'hardware',
+  coverImageUrl,
+  isFree = false,
+  compact = false,
 }) => {
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [coverImageUrl]);
+
+  const cleanCoverUrl = (coverImageUrl ?? '').trim();
+  const showCustomCover = Boolean(cleanCoverUrl) && !imgFailed;
+
   const isSoftware = variant === 'software';
   const isIphone = variant === 'iphone';
   const resolvedTitle =
     title ||
     (isIphone
-      ? 'iPhone Repair A2Z Training Manual'
+      ? 'iPhone Diagnosis & Micro-Soldering Pro Edition'
       : isSoftware
       ? 'Mobile Software, Flashing & iPhone iOS Repair Solution'
       : 'Android Mobile Hardware & Schematic Repair');
@@ -55,6 +70,48 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
     ? 'text-emerald-200'
     : 'text-blue-200';
 
+  if (compact) {
+    return (
+      <div
+        className={`relative rounded-md overflow-hidden aspect-[3/4] border select-none flex flex-col justify-between ${cardBg}`}
+      >
+        {showCustomCover ? (
+          <img
+            src={cleanCoverUrl}
+            alt={resolvedTitle}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        ) : (
+          <div className="relative z-10 p-3.5 flex flex-col justify-between h-full text-white">
+            <div className={`text-[9px] font-mono uppercase tracking-wider pb-1.5 border-b ${barBorder} flex items-center justify-between gap-1`}>
+              <span>{isIphone ? 'Book 03' : isSoftware ? 'Book 02' : 'Book 01'}</span>
+              <span>{isIphone ? '17 CH' : isSoftware ? '12 CH' : '18 CH'}</span>
+            </div>
+            <div className="my-auto py-2">
+              <p className={`text-[9px] font-mono uppercase tracking-wider mb-1 ${accentText}`}>
+                {isIphone ? 'iPhone Pro' : isSoftware ? 'Software' : 'Hardware'}
+              </p>
+              <h4 className="text-xs font-bold leading-snug line-clamp-4 text-white">
+                {resolvedTitle}
+              </h4>
+            </div>
+            <div className={`text-[9px] font-mono pt-1.5 border-t ${dividerBorder} ${labelMuted} flex items-center justify-between`}>
+              <span className="truncate">Al Amin Academy</span>
+              <span className="font-semibold text-white">{isFree ? 'FREE' : 'PDF'}</span>
+            </div>
+          </div>
+        )}
+        {isFree && (
+          <div className="absolute top-2 left-2 z-20 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold tracking-wide shadow-sm">
+            FREE
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[320px] sm:max-w-[360px] pr-3 pb-3 select-none">
       <div className="relative">
@@ -64,10 +121,42 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
           className="absolute inset-0 translate-x-2.5 translate-y-2.5 sm:translate-x-3 sm:translate-y-3 rounded-md bg-slate-200 border border-slate-300"
         />
 
-        {/* Main Blueprint Cover Card */}
+        {/* Main Blueprint Cover Card or Custom Cover Thumbnail */}
         <div
-          className={`relative rounded-md text-white overflow-hidden p-5 sm:p-7 flex flex-col justify-between aspect-[3/4] border ${cardBg}`}
+          className={`relative rounded-md text-white overflow-hidden aspect-[3/4] border flex flex-col justify-between ${
+            showCustomCover ? '' : 'p-5 sm:p-7'
+          } ${cardBg}`}
         >
+          {showCustomCover ? (
+            <>
+              <img
+                src={cleanCoverUrl}
+                alt={resolvedTitle}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              {isFree && (
+                <div className="relative z-10 m-4 self-start px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold tracking-wide shadow-md">
+                  ফ্রি বই · FREE
+                </div>
+              )}
+              <div className="relative z-10 mt-auto bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent p-5 pt-12">
+                <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-200 mb-1">
+                  {isIphone ? '17 Chapters · ~82 P' : isSoftware ? '12 Chapters · 26 P' : '18 Chapters · 308 P'}
+                </span>
+                <h3 className="text-lg sm:text-xl font-bold leading-snug text-white line-clamp-2">
+                  {resolvedTitle}
+                </h3>
+              </div>
+            </>
+          ) : (
+            <>
+              {isFree && (
+                <div className="absolute top-3.5 right-3.5 z-20 px-2.5 py-0.5 rounded bg-emerald-500 text-white text-[11px] font-bold tracking-wide shadow-sm">
+                  FREE
+                </div>
+              )}
           {/* Precision Circuit / Data Bus SVG Decoration */}
           <svg
             aria-hidden="true"
@@ -189,7 +278,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
             <span>{isIphone ? '2nd Edition · 2026' : '2026 Training Edition'}</span>
             <span>
               {isIphone
-                ? '15 Chapters · ~70 P'
+                ? '17 Chapters · ~82 P'
                 : isSoftware
                 ? '12 Chapters · 26 P'
                 : '18 Chapters · 308 P'}
@@ -202,7 +291,7 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
               className={`text-[11px] font-mono uppercase tracking-[0.2em] mb-3 ${accentText}`}
             >
               {isIphone
-                ? 'iPhone Chip-Level & Panic Log Manual'
+                ? 'Pro Logic Board & Board Swap Edition'
                 : isSoftware
                 ? 'Software, CPU IMEI & Locks Manual'
                 : 'Technical Field Manual'}
@@ -259,6 +348,8 @@ export const BookCoverArt: React.FC<BookCoverArtProps> = ({
               {isIphone ? 'INTERACTIVE PDF' : 'DIGITAL PDF'}
             </span>
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

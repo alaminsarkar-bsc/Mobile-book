@@ -684,6 +684,8 @@ function mapStoreSettingsDoc(
       data.paymentInstructions ?? fallback.paymentInstructions
     ),
     isAvailable: Boolean(data.isAvailable ?? true),
+    isFree: Boolean(data.isFree ?? false),
+    coverImageUrl: sanitizeServiceImageUrl(String(data.coverImageUrl ?? '')),
     comboFreeBookEnabled: Boolean(data.comboFreeBookEnabled ?? false),
     announcementEnabled: Boolean(data.announcementEnabled ?? false),
     announcementText: String(data.announcementText ?? ''),
@@ -861,6 +863,8 @@ export async function saveStoreSettings(
       .trim()
       .slice(0, SCHEMA_LIMITS.paymentInstructions.max),
     isAvailable: Boolean(settings.isAvailable),
+    isFree: Boolean(settings.isFree ?? false),
+    coverImageUrl: sanitizeServiceImageUrl(settings.coverImageUrl ?? ''),
     comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
     ...(settingId === 'main'
       ? {

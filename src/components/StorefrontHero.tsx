@@ -67,8 +67,9 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
     ? softwareSettings
     : hardwareSettings;
 
+  const isCurrentBookFree = Boolean(activeSettings.isFree);
   const discountPercent =
-    activeSettings.regularPriceBdt > activeSettings.priceBdt
+    !isCurrentBookFree && activeSettings.regularPriceBdt > activeSettings.priceBdt
       ? Math.round(
           ((activeSettings.regularPriceBdt - activeSettings.priceBdt) /
             activeSettings.regularPriceBdt) *
@@ -82,7 +83,9 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
     ? SOFTWARE_TOTAL_BOOK_PAGES
     : TOTAL_BOOK_PAGES;
 
-  const sampleLabel = isIphone
+  const sampleLabel = isCurrentBookFree
+    ? 'সম্পূর্ণ বই পড়ুন (ফ্রি)'
+    : isIphone
     ? `${t.hero.readFreeSampleBtn} (Ch 1)`
     : `${t.hero.readFreeSampleBtn} (1–${FREE_SAMPLE_END_PAGE})`;
 
@@ -98,7 +101,9 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
     ? 'text-emerald-700'
     : 'text-blue-700';
 
-  const buyBtnClass = isIphone
+  const buyBtnClass = isCurrentBookFree
+    ? 'bg-emerald-700 hover:bg-emerald-800'
+    : isIphone
     ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
     : isSoftware
     ? 'bg-[#062E2B] hover:bg-[#0A4742]'
@@ -111,10 +116,10 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
     : SOFTWARE_BOOK_ITEM_ID;
 
   const nextBookLabel = isIphone
-    ? `${t.hero.switchToHardware} (৳${hardwareSettings.priceBdt})`
+    ? `${t.hero.switchToHardware} (${hardwareSettings.isFree ? 'FREE' : `৳${hardwareSettings.priceBdt}`})`
     : isSoftware
-    ? `${t.hero.switchToIphone} (৳${iphoneSettings.priceBdt})`
-    : `${t.hero.switchToSoftware} (৳${softwareSettings.priceBdt})`;
+    ? `${t.hero.switchToIphone} (${iphoneSettings.isFree ? 'FREE' : `৳${iphoneSettings.priceBdt}`})`
+    : `${t.hero.switchToSoftware} (${softwareSettings.isFree ? 'FREE' : `৳${softwareSettings.priceBdt}`})`;
 
   return (
     <section id="hero" className="bg-white border-b border-slate-200">
@@ -158,10 +163,16 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </div>
             <span
               className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
-                !isSoftware && !isIphone ? 'text-white' : 'text-slate-900'
+                hardwareSettings.isFree
+                  ? !isSoftware && !isIphone
+                    ? 'text-emerald-300'
+                    : 'text-emerald-700'
+                  : !isSoftware && !isIphone
+                  ? 'text-white'
+                  : 'text-slate-900'
               }`}
             >
-              ৳{hardwareSettings.priceBdt}
+              {hardwareSettings.isFree ? 'FREE' : `৳${hardwareSettings.priceBdt}`}
             </span>
           </button>
 
@@ -202,10 +213,16 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </div>
             <span
               className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
-                isSoftware ? 'text-white' : 'text-slate-900'
+                softwareSettings.isFree
+                  ? isSoftware
+                    ? 'text-emerald-300'
+                    : 'text-emerald-700'
+                  : isSoftware
+                  ? 'text-white'
+                  : 'text-slate-900'
               }`}
             >
-              ৳{softwareSettings.priceBdt}
+              {softwareSettings.isFree ? 'FREE' : `৳${softwareSettings.priceBdt}`}
             </span>
           </button>
 
@@ -246,10 +263,16 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </div>
             <span
               className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
-                isIphone ? 'text-white' : 'text-slate-900'
+                iphoneSettings.isFree
+                  ? isIphone
+                    ? 'text-emerald-300'
+                    : 'text-emerald-700'
+                  : isIphone
+                  ? 'text-white'
+                  : 'text-slate-900'
               }`}
             >
-              ৳{iphoneSettings.priceBdt}
+              {iphoneSettings.isFree ? 'FREE' : `৳${iphoneSettings.priceBdt}`}
             </span>
           </button>
         </div>
@@ -303,6 +326,8 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             <BookCoverArt
               title={activeSettings.bookTitle}
               variant={isIphone ? 'iphone' : isSoftware ? 'software' : 'hardware'}
+              coverImageUrl={activeSettings.coverImageUrl}
+              isFree={isCurrentBookFree}
             />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs font-mono text-slate-600 text-center">
               <button
@@ -389,30 +414,49 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               <div className="flex flex-wrap items-baseline justify-between gap-4 mb-4">
                 <div>
                   <span className="block text-xs font-mono uppercase text-slate-500 mb-1">
-                    {t.hero.digitalLicensePrice}
+                    {isCurrentBookFree ? 'ফ্রি এক্সেস · Open Access' : t.hero.digitalLicensePrice}
                   </span>
                   <div className="flex items-baseline gap-3">
-                    <span className="text-3xl sm:text-4xl font-extrabold text-slate-900 font-mono tabular-nums">
-                      ৳{activeSettings.priceBdt}
+                    <span
+                      className={`text-3xl sm:text-4xl font-extrabold font-mono tabular-nums ${
+                        isCurrentBookFree ? 'text-emerald-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {isCurrentBookFree ? 'ফ্রি (FREE)' : `৳${activeSettings.priceBdt}`}
                     </span>
-                    {activeSettings.regularPriceBdt > activeSettings.priceBdt && (
+                    {!isCurrentBookFree && activeSettings.regularPriceBdt > activeSettings.priceBdt && (
                       <span className="text-base text-slate-400 line-through font-mono tabular-nums">
                         ৳{activeSettings.regularPriceBdt}
                       </span>
                     )}
-                    {discountPercent > 0 && (
+                    {isCurrentBookFree && activeSettings.priceBdt > 0 && (
+                      <span className="text-base text-slate-400 line-through font-mono tabular-nums">
+                        ৳{activeSettings.priceBdt}
+                      </span>
+                    )}
+                    {isCurrentBookFree ? (
+                      <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
+                        100% Free
+                      </span>
+                    ) : discountPercent > 0 ? (
                       <span className="text-xs font-mono font-semibold text-emerald-700 uppercase">
                         {t.hero.save} {discountPercent}%
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
                 <div className="text-start sm:text-end text-xs text-slate-600">
                   <span className="block font-medium text-slate-900">
-                    bKash · Nagad · Rocket · Bank · Wallet
+                    {isCurrentBookFree
+                      ? 'কোনো পেমেন্ট বা টোকেন লাগবে না'
+                      : 'bKash · Nagad · Rocket · Bank · Wallet'}
                   </span>
-                  <span>{t.hero.paymentMethodsNote}</span>
+                  <span>
+                    {isCurrentBookFree
+                      ? 'সরাসরি সব অধ্যায় আনলক করা আছে'
+                      : t.hero.paymentMethodsNote}
+                  </span>
                 </div>
               </div>
 
@@ -425,7 +469,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 ))}
               </ul>
 
-              {hardwareSettings.comboFreeBookEnabled && !isIphone && (
+              {hardwareSettings.comboFreeBookEnabled && !isIphone && !isCurrentBookFree && (
                 <div className="mb-5 bg-emerald-50 border border-emerald-200 rounded-md px-4 py-3 text-xs text-emerald-950 flex items-start gap-2">
                   <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   <div>
@@ -440,32 +484,46 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               )}
 
               <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  disabled={!activeSettings.isAvailable}
-                  onClick={() => onBuyClick(selectedBookId)}
-                  className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer ${buyBtnClass}`}
-                >
-                  <span>
-                    {activeSettings.isAvailable
-                      ? isIphone
-                        ? `${t.hero.buyIphone} — ৳${activeSettings.priceBdt}`
-                        : hardwareSettings.comboFreeBookEnabled
-                        ? `${t.hero.buyBothPrefix} — ৳${activeSettings.priceBdt}`
-                        : `${isSoftware ? t.hero.buySoftware : t.hero.buyHardware} — ৳${activeSettings.priceBdt}`
-                      : t.hero.salesPaused}
-                  </span>
-                  <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-                </button>
+                {isCurrentBookFree ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSample(selectedBookId)}
+                    className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 text-white font-semibold rounded-md transition-colors cursor-pointer ${buyBtnClass}`}
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    <span>বিনামূল্যে সম্পূর্ণ বই পড়ুন</span>
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!activeSettings.isAvailable}
+                      onClick={() => onBuyClick(selectedBookId)}
+                      className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer ${buyBtnClass}`}
+                    >
+                      <span>
+                        {activeSettings.isAvailable
+                          ? isIphone
+                            ? `${t.hero.buyIphone} — ৳${activeSettings.priceBdt}`
+                            : hardwareSettings.comboFreeBookEnabled
+                            ? `${t.hero.buyBothPrefix} — ৳${activeSettings.priceBdt}`
+                            : `${isSoftware ? t.hero.buySoftware : t.hero.buyHardware} — ৳${activeSettings.priceBdt}`
+                          : t.hero.salesPaused}
+                      </span>
+                      <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => onOpenTokenReader(selectedBookId)}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
-                >
-                  <KeyRound className={`w-4 h-4 ${accentText}`} />
-                  <span>{t.hero.haveToken}</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTokenReader(selectedBookId)}
+                      className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
+                    >
+                      <KeyRound className={`w-4 h-4 ${accentText}`} />
+                      <span>{t.hero.haveToken}</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 

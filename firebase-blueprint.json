@@ -19,6 +19,8 @@
         "whatsappNumber": { "type": "string", "minLength": 0, "maxLength": 30 },
         "paymentInstructions": { "type": "string", "minLength": 0, "maxLength": 800 },
         "isAvailable": { "type": "boolean" },
+        "isFree": { "type": "boolean" },
+        "coverImageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
         "comboFreeBookEnabled": { "type": "boolean" },
         "announcementEnabled": { "type": "boolean" },
         "announcementText": { "type": "string", "minLength": 0, "maxLength": 240 },

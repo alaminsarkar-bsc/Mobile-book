@@ -4,21 +4,27 @@ import {
   BookOpen,
   CheckCircle2,
   Download,
+  Gift,
   ImagePlus,
   KeyRound,
   ListVideo,
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
+  Upload,
   XCircle,
 } from 'lucide-react';
 import {
+  compressImageFileToDataUrl,
   fetchCourseQuiz,
   saveCourseQuizAdmin,
 } from '../../services/storeService';
+import { BookCoverArt } from '../BookCoverArt';
 import {
   SCHEMA_LIMITS,
   SOFTWARE_PDF_ASSET_URL,
@@ -39,6 +45,14 @@ import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
 
 // ==================== 1. BOOKS & 1+1 COMBO OFFER SETTINGS ====================
 
+interface SubBookFormState {
+  bookTitle: string;
+  bookSubtitle: string;
+  isAvailable: boolean;
+  isFree: boolean;
+  coverImageUrl: string;
+}
+
 interface BooksSettingsViewProps {
   settings: StoreSettings;
   softwareSettings: StoreSettings;
@@ -51,16 +65,8 @@ interface BooksSettingsViewProps {
   savingSettings: boolean;
   settingsSavedMsg: string;
   onSaveMainBook: (e: React.FormEvent) => void;
-  swFormSettings: {
-    bookTitle: string;
-    bookSubtitle: string;
-    isAvailable: boolean;
-  };
-  onChangeSwFormSettings: (next: {
-    bookTitle: string;
-    bookSubtitle: string;
-    isAvailable: boolean;
-  }) => void;
+  swFormSettings: SubBookFormState;
+  onChangeSwFormSettings: (next: SubBookFormState) => void;
   swPriceInput: string;
   onChangeSwPriceInput: (val: string) => void;
   swRegularPriceInput: string;
@@ -69,16 +75,8 @@ interface BooksSettingsViewProps {
   swSettingsSavedMsg: string;
   onSaveSoftwareBook: (e: React.FormEvent) => void;
   iphoneSettings: StoreSettings;
-  ipFormSettings: {
-    bookTitle: string;
-    bookSubtitle: string;
-    isAvailable: boolean;
-  };
-  onChangeIpFormSettings: (next: {
-    bookTitle: string;
-    bookSubtitle: string;
-    isAvailable: boolean;
-  }) => void;
+  ipFormSettings: SubBookFormState;
+  onChangeIpFormSettings: (next: SubBookFormState) => void;
   ipPriceInput: string;
   onChangeIpPriceInput: (val: string) => void;
   ipRegularPriceInput: string;
@@ -120,439 +118,572 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
   ipSettingsSavedMsg,
   onSaveIphoneBook,
 }) => {
+  const [activeBookKey, setActiveBookKey] = useState<
+    'hardware' | 'software' | 'iphone'
+  >('hardware');
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState('');
+
+  const booksMeta = [
+    {
+      key: 'hardware' as const,
+      variant: 'hardware' as const,
+      code: 'Book 01',
+      label: 'Hardware & Schematics',
+      spec: '18 Chapters · 308 Pages',
+      accentClass: 'text-blue-700',
+      activeBorderClass: 'border-[#0B1F4D] bg-blue-50/40',
+      btnClass: 'bg-[#0B1F4D] hover:bg-[#132F73]',
+      checkboxAccent: 'accent-[#0B1F4D]',
+      liveSettings: settings,
+      title: formSettings.bookTitle,
+      subtitle: formSettings.bookSubtitle,
+      isAvailable: formSettings.isAvailable,
+      isFree: Boolean(formSettings.isFree),
+      coverImageUrl: formSettings.coverImageUrl ?? '',
+      priceInput: priceBdtInput,
+      regularPriceInput: regularPriceBdtInput,
+      saving: savingSettings,
+      savedMsg: settingsSavedMsg,
+      onSubmit: onSaveMainBook,
+      onChangePrice: onChangePriceBdtInput,
+      onChangeRegularPrice: onChangeRegularPriceBdtInput,
+      updateFields: (patch: Partial<SubBookFormState>) =>
+        onChangeFormSettings({ ...formSettings, ...patch }),
+    },
+    {
+      key: 'software' as const,
+      variant: 'software' as const,
+      code: 'Book 02',
+      label: 'Software, IMEI & iOS',
+      spec: '12 Chapters · 26 Pages',
+      accentClass: 'text-emerald-700',
+      activeBorderClass: 'border-[#062E2B] bg-emerald-50/40',
+      btnClass: 'bg-[#062E2B] hover:bg-[#0A4742]',
+      checkboxAccent: 'accent-[#062E2B]',
+      liveSettings: softwareSettings,
+      title: swFormSettings.bookTitle,
+      subtitle: swFormSettings.bookSubtitle,
+      isAvailable: swFormSettings.isAvailable,
+      isFree: Boolean(swFormSettings.isFree),
+      coverImageUrl: swFormSettings.coverImageUrl ?? '',
+      priceInput: swPriceInput,
+      regularPriceInput: swRegularPriceInput,
+      saving: savingSwSettings,
+      savedMsg: swSettingsSavedMsg,
+      onSubmit: onSaveSoftwareBook,
+      onChangePrice: onChangeSwPriceInput,
+      onChangeRegularPrice: onChangeSwRegularPriceInput,
+      updateFields: (patch: Partial<SubBookFormState>) =>
+        onChangeSwFormSettings({ ...swFormSettings, ...patch }),
+    },
+    {
+      key: 'iphone' as const,
+      variant: 'iphone' as const,
+      code: 'Book 03',
+      label: 'iPhone Pro Edition',
+      spec: '17 Chapters · ~82 Pages',
+      accentClass: 'text-[#9A4A10]',
+      activeBorderClass: 'border-[#1E3A5F] bg-amber-50/40',
+      btnClass: 'bg-[#1E3A5F] hover:bg-[#162C49]',
+      checkboxAccent: 'accent-[#1E3A5F]',
+      liveSettings: iphoneSettings,
+      title: ipFormSettings.bookTitle,
+      subtitle: ipFormSettings.bookSubtitle,
+      isAvailable: ipFormSettings.isAvailable,
+      isFree: Boolean(ipFormSettings.isFree),
+      coverImageUrl: ipFormSettings.coverImageUrl ?? '',
+      priceInput: ipPriceInput,
+      regularPriceInput: ipRegularPriceInput,
+      saving: savingIpSettings,
+      savedMsg: ipSettingsSavedMsg,
+      onSubmit: onSaveIphoneBook,
+      onChangePrice: onChangeIpPriceInput,
+      onChangeRegularPrice: onChangeIpRegularPriceInput,
+      updateFields: (patch: Partial<SubBookFormState>) =>
+        onChangeIpFormSettings({ ...ipFormSettings, ...patch }),
+    },
+  ];
+
+  const active = booksMeta.find((b) => b.key === activeBookKey) ?? booksMeta[0];
+  const parsedSell = Number(active.priceInput);
+  const parsedReg = Number(active.regularPriceInput);
+  const discountPct =
+    !active.isFree &&
+    Number.isFinite(parsedSell) &&
+    Number.isFinite(parsedReg) &&
+    parsedSell > 0 &&
+    parsedReg > parsedSell
+      ? Math.round(((parsedReg - parsedSell) / parsedReg) * 100)
+      : 0;
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCoverError('');
+    setUploadingCover(true);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file);
+      active.updateFields({ coverImageUrl: dataUrl });
+    } catch (err) {
+      setCoverError(
+        err instanceof Error ? err.message : 'কভার ইমেজ আপলোড করা যায়নি।'
+      );
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <AdminSubjectHeader
         subjectGroup="Catalog · Repair Books"
-        title="PDF Books Catalog & Combo Offer Settings"
-        description="হার্ডওয়্যার ৩০৮ পৃষ্ঠার বই, সফটওয়্যার ২৬ পৃষ্ঠার বই এবং নতুন iPhone Repair A2Z ১৫ অধ্যায়ের বইয়ের শিরোনাম, মূল্য ও অর্ডার স্ট্যাটাস আলাদাভাবে নিয়ন্ত্রণ করুন।"
+        title="Books Studio · নাম, কভার থাম্বনেইল ও ফ্রি/পেইড কন্ট্রোল"
+        description="যেকোনো বই সিলেক্ট করে শিরোনাম, বিবরণ, কভার থাম্বনেইল আপলোড, মূল্য এবং এক ক্লিকে সম্পূর্ণ ফ্রি (FREE) বা পেইড মোড চালু করুন।"
       />
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-        {/* Book 01: Hardware Repair Book */}
-        <form
-          onSubmit={onSaveMainBook}
-          className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
-        >
+      {/* 3-Book Overview Selector Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {booksMeta.map((item) => {
+          const isSelected = item.key === activeBookKey;
+          const liveFree = Boolean(item.liveSettings.isFree);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => {
+                setCoverError('');
+                setActiveBookKey(item.key);
+              }}
+              className={`text-left rounded-lg border p-3.5 transition-colors cursor-pointer flex items-center gap-3.5 ${
+                isSelected
+                  ? item.activeBorderClass
+                  : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
+              }`}
+            >
+              <div className="w-16 shrink-0">
+                <BookCoverArt
+                  title={item.title}
+                  variant={item.variant}
+                  coverImageUrl={item.coverImageUrl}
+                  isFree={item.isFree}
+                  compact
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500">
+                  <span className={`font-semibold ${item.accentClass}`}>
+                    {item.code}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{item.label}</span>
+                </div>
+                <p className="text-sm font-bold text-slate-900 leading-snug line-clamp-2">
+                  {item.title || item.label}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs pt-0.5 tabular-nums">
+                  {liveFree ? (
+                    <span className="font-semibold text-emerald-700">
+                      ফ্রি বই (FREE)
+                    </span>
+                  ) : (
+                    <span className="font-mono font-bold text-slate-900">
+                      ৳{item.liveSettings.priceBdt.toLocaleString()}
+                    </span>
+                  )}
+                  <span className="text-slate-300" aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    className={
+                      liveFree || item.liveSettings.isAvailable
+                        ? 'text-slate-600'
+                        : 'text-rose-700 font-medium'
+                    }
+                  >
+                    {liveFree
+                      ? 'সবাই পড়তে পারবে'
+                      : item.liveSettings.isAvailable
+                      ? 'অর্ডার চালু'
+                      : 'অর্ডার বন্ধ'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">{item.spec}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Focused Split Studio Editor */}
+      <form
+        onSubmit={active.onSubmit}
+        className="bg-white border border-slate-200 rounded-lg overflow-hidden"
+      >
+        {/* Editor Header Bar */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
           <div>
-            <span className="text-[11px] font-mono uppercase text-blue-700 font-semibold">
-              Book 01 · Hardware &amp; Schematics (308 Pages)
-            </span>
-            <h3 className="text-base font-bold text-slate-900 mt-0.5">
-              Hardware Repair PDF Book Settings
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-500">
+              <span className={`font-semibold uppercase ${active.accentClass}`}>
+                {active.code} · {active.label}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{active.spec}</span>
+            </div>
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+              {active.title || active.label}
             </h3>
           </div>
 
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Book Title
-              </label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                maxLength={160}
-                value={formSettings.bookTitle}
-                onChange={(e) =>
-                  onChangeFormSettings({
-                    ...formSettings,
-                    bookTitle: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Book Subtitle / Description
-              </label>
-              <textarea
-                rows={2}
-                required
-                minLength={3}
-                maxLength={320}
-                value={formSettings.bookSubtitle}
-                onChange={(e) =>
-                  onChangeFormSettings({
-                    ...formSettings,
-                    bookSubtitle: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Selling Price (৳) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={SCHEMA_LIMITS.priceBdt.min}
-                  max={SCHEMA_LIMITS.priceBdt.max}
-                  value={priceBdtInput}
-                  onChange={(e) => onChangePriceBdtInput(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-                />
-                <span className="block text-[11px] text-slate-500 mt-1">
-                  Live: ৳{settings.priceBdt.toLocaleString()}
-                </span>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Regular Price (৳)
-                </label>
-                <input
-                  type="number"
-                  min={SCHEMA_LIMITS.regularPriceBdt.min}
-                  max={SCHEMA_LIMITS.regularPriceBdt.max}
-                  value={regularPriceBdtInput}
-                  onChange={(e) => onChangeRegularPriceBdtInput(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-                />
-              </div>
-            </div>
-
-            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3.5 space-y-1">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={Boolean(formSettings.comboFreeBookEnabled)}
-                  onChange={(e) =>
-                    onChangeFormSettings({
-                      ...formSettings,
-                      comboFreeBookEnabled: e.target.checked,
-                    })
-                  }
-                  className="w-4 h-4 mt-0.5 accent-emerald-700"
-                />
-                <span className="text-xs font-bold text-emerald-950 leading-snug">
-                  ১টি বইয়ের সাথে অপর বইটি ফ্রি দিন (1+1 Combo Offer)
-                </span>
-              </label>
-              <p className="text-[11px] text-emerald-900 pl-6 leading-relaxed">
-                চালু করলে কাস্টমার Hardware বা Software যেকোনো ১টি বই কিনলেই
-                অটোমেটিক ২টি বই-ই আনলক হবে।
-              </p>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formSettings.isAvailable}
-                onChange={(e) =>
-                  onChangeFormSettings({
-                    ...formSettings,
-                    isAvailable: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 accent-[#0B1F4D]"
-              />
-              <span>Accept online orders for Book 01</span>
-            </label>
-          </div>
-
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            {settingsSavedMsg ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <ShieldCheck className="w-4 h-4" />
-                {settingsSavedMsg}
-              </span>
-            ) : (
-              <span className="text-[11px] text-slate-500">
-                Reflects immediately on storefront
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {active.key === 'software' && (
+              <a
+                href={SOFTWARE_PDF_ASSET_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-md"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Open PDF</span>
+              </a>
             )}
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
-            >
-              {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Save Book 01 Settings</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Book 02: Software Repair Book */}
-        <form
-          onSubmit={onSaveSoftwareBook}
-          className="bg-white border border-emerald-200 rounded-lg p-5 sm:p-6 space-y-4"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <span className="text-[11px] font-mono uppercase text-emerald-700 font-semibold">
-                Book 02 · Mobile Software &amp; iOS PDF (26 Pages)
-              </span>
-              <h3 className="text-base font-bold text-slate-900 mt-0.5">
-                Software Repair PDF Book Settings
-              </h3>
-            </div>
-            <a
-              href={SOFTWARE_PDF_ASSET_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold rounded-md shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Open PDF</span>
-            </a>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Software Book Title
-              </label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                maxLength={160}
-                value={swFormSettings.bookTitle}
-                onChange={(e) =>
-                  onChangeSwFormSettings({
-                    ...swFormSettings,
-                    bookTitle: e.target.value,
-                  })
+            <span className="text-xs font-mono text-slate-600">
+              লাইভ স্ট্যাটাস:{' '}
+              <strong
+                className={
+                  active.liveSettings.isFree
+                    ? 'text-emerald-700'
+                    : active.liveSettings.isAvailable
+                    ? 'text-slate-900'
+                    : 'text-rose-700'
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Software Book Subtitle / Description
-              </label>
-              <textarea
-                rows={2}
-                required
-                minLength={3}
-                maxLength={320}
-                value={swFormSettings.bookSubtitle}
-                onChange={(e) =>
-                  onChangeSwFormSettings({
-                    ...swFormSettings,
-                    bookSubtitle: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Selling Price (৳) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={SCHEMA_LIMITS.priceBdt.min}
-                  max={SCHEMA_LIMITS.priceBdt.max}
-                  value={swPriceInput}
-                  onChange={(e) => onChangeSwPriceInput(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-                />
-                <span className="block text-[11px] text-slate-500 mt-1">
-                  Live: ৳{softwareSettings.priceBdt.toLocaleString()}
-                </span>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Regular Price (৳)
-                </label>
-                <input
-                  type="number"
-                  min={SCHEMA_LIMITS.regularPriceBdt.min}
-                  max={SCHEMA_LIMITS.regularPriceBdt.max}
-                  value={swRegularPriceInput}
-                  onChange={(e) => onChangeSwRegularPriceInput(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={swFormSettings.isAvailable}
-                onChange={(e) =>
-                  onChangeSwFormSettings({
-                    ...swFormSettings,
-                    isAvailable: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 accent-[#062E2B]"
-              />
-              <span>Accept online orders for Book 02 (Software PDF)</span>
-            </label>
-          </div>
-
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            {swSettingsSavedMsg ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <ShieldCheck className="w-4 h-4" />
-                {swSettingsSavedMsg}
-              </span>
-            ) : (
-              <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                12 Chapters · Any-CPU IMEI &amp; Locks
-              </span>
-            )}
-            <button
-              type="submit"
-              disabled={savingSwSettings}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#062E2B] hover:bg-[#0A4742] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
-            >
-              {savingSwSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Save Book 02 Settings</span>
-            </button>
-          </div>
-        </form>
-
-        {/* Book 03: iPhone Repair A2Z Training Manual */}
-        <form
-          onSubmit={onSaveIphoneBook}
-          className="bg-white border border-[#1E3A5F]/25 rounded-lg p-5 sm:p-6 space-y-4 xl:col-span-2"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <span className="text-[11px] font-mono uppercase text-[#9A4A10] font-semibold">
-                Book 03 · iPhone Repair A2Z Manual (15 Chapters · ~70 Pages)
-              </span>
-              <h3 className="text-base font-bold text-slate-900 mt-0.5">
-                iPhone Repair A2Z Manual Settings
-              </h3>
-            </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1E3A5F]/5 border border-[#1E3A5F]/20 text-[#1E3A5F] text-xs font-mono font-semibold rounded-md shrink-0">
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Protected Reader · Ch 1 Free Sample</span>
+              >
+                {active.liveSettings.isFree
+                  ? 'FREE'
+                  : active.liveSettings.isAvailable
+                  ? `৳${active.liveSettings.priceBdt.toLocaleString()}`
+                  : 'Paused'}
+              </strong>
             </span>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  iPhone Book Title
+        <div className="p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* Left Column: Live Cover Preview & Thumbnail Controls */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="text-xs font-semibold text-slate-700 flex items-center justify-between">
+              <span>লাইভ কভার প্রিভিউ (Live Cover)</span>
+              {active.coverImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCoverError('');
+                    active.updateFields({ coverImageUrl: '' });
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-rose-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  ডিফল্ট কভার
+                </button>
+              )}
+            </div>
+
+            <div className="max-w-[230px] mx-auto lg:mx-0">
+              <BookCoverArt
+                title={active.title}
+                variant={active.variant}
+                coverImageUrl={active.coverImageUrl}
+                isFree={active.isFree}
+                compact
+              />
+            </div>
+
+            <div className="space-y-3 pt-1 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-md cursor-pointer transition-colors">
+                  {uploadingCover ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {uploadingCover ? 'আপলোড হচ্ছে...' : 'কভার ছবি আপলোড'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingCover}
+                    onChange={handleCoverUpload}
+                    className="sr-only"
+                  />
                 </label>
+                <span className="text-[11px] text-slate-500">
+                  JPG, PNG, WebP (3:4)
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  অথবা কভার ছবির লিংক (HTTPS URL)
+                </label>
+                <input
+                  type="url"
+                  value={
+                    active.coverImageUrl.startsWith('data:')
+                      ? ''
+                      : active.coverImageUrl
+                  }
+                  onChange={(e) => {
+                    setCoverError('');
+                    active.updateFields({ coverImageUrl: e.target.value });
+                  }}
+                  placeholder={
+                    active.coverImageUrl.startsWith('data:')
+                      ? 'আপলোড করা ছবি সেট করা আছে'
+                      : 'https://example.com/book-cover.jpg'
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
+                />
+              </div>
+
+              {coverError && (
+                <p className="text-xs text-rose-700 font-medium">{coverError}</p>
+              )}
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                কভার ছবি খালি রাখলে স্বয়ংক্রিয়ভাবে ব্লুপ্রিন্ট কভার দেখাবে।
+              </p>
+            </div>
+          </div>
+
+          {/* Right Column: Title, Pricing / Free Toggle & Storefront Options */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Section 1: Book Title & Subtitle */}
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-800">
+                    বইয়ের নাম (Book Title) *
+                  </label>
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    {active.title.length}/{SCHEMA_LIMITS.bookTitle.max}
+                  </span>
+                </div>
                 <input
                   type="text"
                   required
-                  minLength={3}
-                  maxLength={160}
-                  value={ipFormSettings.bookTitle}
+                  minLength={SCHEMA_LIMITS.bookTitle.min}
+                  maxLength={SCHEMA_LIMITS.bookTitle.max}
+                  value={active.title}
                   onChange={(e) =>
-                    onChangeIpFormSettings({
-                      ...ipFormSettings,
-                      bookTitle: e.target.value,
-                    })
+                    active.updateFields({ bookTitle: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="w-full px-3.5 py-2.5 text-sm font-medium border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  iPhone Book Subtitle / Description
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-800">
+                    বইয়ের বিবরণ / সাবটাইটেল (Subtitle) *
+                  </label>
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    {active.subtitle.length}/{SCHEMA_LIMITS.bookSubtitle.max}
+                  </span>
+                </div>
                 <textarea
-                  rows={2}
+                  rows={3}
                   required
-                  minLength={3}
-                  maxLength={320}
-                  value={ipFormSettings.bookSubtitle}
+                  minLength={SCHEMA_LIMITS.bookSubtitle.min}
+                  maxLength={SCHEMA_LIMITS.bookSubtitle.max}
+                  value={active.subtitle}
                   onChange={(e) =>
-                    onChangeIpFormSettings({
-                      ...ipFormSettings,
-                      bookSubtitle: e.target.value,
-                    })
+                    active.updateFields({ bookSubtitle: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-500"
                 />
               </div>
             </div>
 
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+            {/* Section 2: Pricing Mode (Paid vs FREE) */}
+            <div className="pt-5 border-t border-slate-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Selling Price (৳) *
+                  <h4 className="text-sm font-bold text-slate-900">
+                    বইয়ের অ্যাক্সেস ও মূল্য (Free / Paid)
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    ফ্রি চালু করলে যে কেউ কোনো পেমেন্ট বা টোকেন ছাড়াই সম্পূর্ণ বই পড়তে পারবে।
+                  </p>
+                </div>
+
+                {/* Clean Segmented Toggle: Paid vs Free */}
+                <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-1 shrink-0 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => active.updateFields({ isFree: false })}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                      !active.isFree
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>পেইড (Paid)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => active.updateFields({ isFree: true })}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap ${
+                      active.isFree
+                        ? 'bg-emerald-700 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-emerald-800'
+                    }`}
+                  >
+                    <Gift className="w-3.5 h-3.5" />
+                    <span>সম্পূর্ণ ফ্রি (FREE)</span>
+                  </button>
+                </div>
+              </div>
+
+              {active.isFree && (
+                <div className="rounded-md bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-950 flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed">
+                    <span className="font-bold">
+                      ফ্রি মোড চালু আছে — নিচের Save বাটনে ক্লিক করলেই লাইভ হবে।
+                    </span>{' '}
+                    আপনার আগের বিক্রয়মূল্য (৳{active.priceInput || active.liveSettings.priceBdt}) সংরক্ষিত থাকবে; ভবিষ্যতে পেইডে ফিরলেই সেটি আবার চালু হবে।
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {active.isFree
+                      ? 'সংরক্ষিত বিক্রয়মূল্য (৳)'
+                      : 'বিক্রয়মূল্য / Selling Price (৳) *'}
                   </label>
                   <input
                     type="number"
                     required
                     min={SCHEMA_LIMITS.priceBdt.min}
                     max={SCHEMA_LIMITS.priceBdt.max}
-                    value={ipPriceInput}
-                    onChange={(e) => onChangeIpPriceInput(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                    value={active.priceInput}
+                    onChange={(e) => active.onChangePrice(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 text-sm font-mono border rounded-md tabular-nums ${
+                      active.isFree
+                        ? 'bg-slate-50 text-slate-500 border-slate-200'
+                        : 'bg-white text-slate-900 border-slate-300'
+                    }`}
                   />
-                  <span className="block text-[11px] text-slate-500 mt-1">
-                    Live: ৳{iphoneSettings.priceBdt.toLocaleString()}
+                  <span className="block text-[11px] text-slate-500 mt-1 tabular-nums">
+                    বর্তমান লাইভ: {active.liveSettings.isFree ? 'FREE (৳0)' : `৳${active.liveSettings.priceBdt.toLocaleString()}`}
                   </span>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Regular Price (৳)
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    রেগুলার মূল্য / Regular Price (৳)
                   </label>
                   <input
                     type="number"
                     min={SCHEMA_LIMITS.regularPriceBdt.min}
                     max={SCHEMA_LIMITS.regularPriceBdt.max}
-                    value={ipRegularPriceInput}
-                    onChange={(e) => onChangeIpRegularPriceInput(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                    value={active.regularPriceInput}
+                    onChange={(e) =>
+                      active.onChangeRegularPrice(e.target.value)
+                    }
+                    className={`w-full px-3.5 py-2.5 text-sm font-mono border rounded-md tabular-nums ${
+                      active.isFree
+                        ? 'bg-slate-50 text-slate-500 border-slate-200'
+                        : 'bg-white text-slate-900 border-slate-300'
+                    }`}
                   />
+                  <span className="block text-[11px] text-slate-500 mt-1 tabular-nums">
+                    {discountPct > 0
+                      ? `স্টোরফ্রন্টে ছাড় দেখাবে: ${discountPct}%`
+                      : active.isFree
+                      ? 'ফ্রি মোডে 100% Free দেখাবে'
+                      : 'কাটা মূল্য দেখাতে বিক্রয়মূল্যের চেয়ে বেশি দিন'}
+                  </span>
                 </div>
               </div>
+            </div>
 
-              <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer pt-1">
+            {/* Section 3: Order Availability & Combo Offer */}
+            <div className="pt-5 border-t border-slate-200 space-y-3">
+              <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={ipFormSettings.isAvailable}
+                  checked={active.isAvailable}
                   onChange={(e) =>
-                    onChangeIpFormSettings({
-                      ...ipFormSettings,
-                      isAvailable: e.target.checked,
-                    })
+                    active.updateFields({ isAvailable: e.target.checked })
                   }
-                  className="w-4 h-4 accent-[#1E3A5F]"
+                  className={`w-4 h-4 mt-0.5 ${active.checkboxAccent}`}
                 />
-                <span>Accept online orders for Book 03 (iPhone A2Z Manual)</span>
+                <span className="text-xs sm:text-sm text-slate-800 leading-snug">
+                  <strong className="block">
+                    অনলাইন অর্ডার গ্রহণ করুন ({active.code})
+                  </strong>
+                  <span className="text-xs text-slate-500">
+                    {active.isFree
+                      ? 'বইটি ফ্রি থাকলে এই অপশন বন্ধ থাকলেও সবাই বিনামূল্যে পড়তে পারবে।'
+                      : 'বন্ধ করলে কাস্টমারদের কাছে "বিক্রি সাময়িক বন্ধ" দেখাবে।'}
+                  </span>
+                </span>
               </label>
+
+              {active.key === 'hardware' && (
+                <label className="flex items-start gap-3 cursor-pointer pt-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(formSettings.comboFreeBookEnabled)}
+                    onChange={(e) =>
+                      onChangeFormSettings({
+                        ...formSettings,
+                        comboFreeBookEnabled: e.target.checked,
+                      })
+                    }
+                    className="w-4 h-4 mt-0.5 accent-emerald-700"
+                  />
+                  <span className="text-xs sm:text-sm text-slate-800 leading-snug">
+                    <strong className="block text-emerald-900">
+                      ১+১ কম্বো অফার চালু করুন (১টি বই কিনলে অপরটি ফ্রি)
+                    </strong>
+                    <span className="text-xs text-slate-500">
+                      কাস্টমার Hardware বা Software যেকোনো ১টি বই কিনলেই অটোমেটিক ২টি বই-ই আনলক হবে।
+                    </span>
+                  </span>
+                </label>
+              )}
             </div>
           </div>
+        </div>
 
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            {ipSettingsSavedMsg ? (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <ShieldCheck className="w-4 h-4" />
-                {ipSettingsSavedMsg}
-              </span>
-            ) : (
-              <span className="text-[11px] text-slate-500 flex items-center gap-1">
-                <BookOpen className="w-3.5 h-3.5 text-[#1E3A5F]" />
-                15 Chapters · 6 Circuit Diagrams · Panic Full &amp; 30 Viva Q&amp;A
-              </span>
-            )}
-            <button
-              type="submit"
-              disabled={savingIpSettings}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
-            >
-              {savingIpSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Save Book 03 Settings</span>
-            </button>
-          </div>
-        </form>
-      </div>
+        {/* Save Action Bar */}
+        <div className="px-5 sm:px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          {active.savedMsg ? (
+            <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-emerald-700">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              {active.savedMsg}
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500">
+              সেভ করার সাথে সাথে স্টোরফ্রন্ট ও পিডিএফ রিডারে আপডেট হবে।
+            </span>
+          )}
+          <button
+            type="submit"
+            disabled={active.saving || uploadingCover}
+            className={`inline-flex items-center gap-2 px-5 py-2.5 text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer disabled:opacity-60 transition-colors ${active.btnClass}`}
+          >
+            {active.saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Save {active.code} Settings</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

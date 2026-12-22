@@ -675,7 +675,7 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                         <BookOpen className="w-4 h-4" />
                         <span>
                           {order.itemId === IPHONE_BOOK_ITEM_ID
-                            ? `Open iPhone A2Z Manual (~${IPHONE_TOTAL_BOOK_PAGES} Pages)`
+                            ? `Open iPhone Pro Manual (~${IPHONE_TOTAL_BOOK_PAGES} Pages)`
                             : order.itemId === SOFTWARE_BOOK_ITEM_ID
                             ? `Open Software Book (${SOFTWARE_TOTAL_BOOK_PAGES} Pages)`
                             : `Open Full Book (${TOTAL_BOOK_PAGES} Pages)`}

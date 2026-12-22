@@ -62,7 +62,7 @@ service cloud.firestore {
         'bookTitle', 'bookSubtitle', 'priceBdt', 'regularPriceBdt',
         'bkashNumber', 'bkashMode', 'nagadNumber', 'nagadMode',
         'rocketNumber', 'rocketMode', 'bankDetails',
-        'whatsappNumber', 'paymentInstructions', 'isAvailable', 'comboFreeBookEnabled',
+        'whatsappNumber', 'paymentInstructions', 'isAvailable', 'isFree', 'coverImageUrl', 'comboFreeBookEnabled',
         'announcementEnabled', 'announcementText', 'announcementTone',
         'apkDownloadUrl', 'exeDownloadUrl', 'referralBonusBdt',
         'videoAdEnabled', 'videoAdFreeOnly', 'videoAdUrl', 'videoAdTitle',
@@ -83,6 +83,8 @@ service cloud.firestore {
       data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
       data.paymentInstructions is string && data.paymentInstructions.size() <= 800 &&
       data.isAvailable is bool &&
+      (!('isFree' in data) || data.isFree is bool) &&
+      (!('coverImageUrl' in data) || isValidCmsImageUrl(data.coverImageUrl)) &&
       (!('comboFreeBookEnabled' in data) || data.comboFreeBookEnabled is bool) &&
       (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
       (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240)) &&

@@ -42,8 +42,8 @@ const BOOK_TARGET_LABELS: Record<ComboBookTarget, string> = {
   '': 'Courses Only Pack',
   'main-hardware-book': 'Full Hardware Repair PDF Book (308 Pages)',
   'software-repair-book': 'Mobile Software & iOS PDF Book (26 Pages)',
-  'iphone-repair-book': 'iPhone Repair A2Z Training Manual (15 Chapters)',
-  'both-books': 'All PDF Books (Hardware + Software + iPhone A2Z)',
+  'iphone-repair-book': 'iPhone Diagnosis & Micro-Soldering Pro Edition (17 CH)',
+  'both-books': 'All PDF Books (Hardware + Software + iPhone Pro)',
 };
 
 export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({

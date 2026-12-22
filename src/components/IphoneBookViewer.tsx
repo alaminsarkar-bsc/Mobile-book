@@ -214,7 +214,7 @@ function nodeToReact(
     const numMatch = /^(\d{2})\./.exec(txt);
     if (numMatch) {
       const chNum = parseInt(numMatch[1], 10);
-      if (chNum >= 1 && chNum <= 15) {
+      if (chNum >= 1 && chNum <= 17) {
         internalChapterTarget = chNum + 3;
         const locked = !hasUnlockedFull && chNum > 1;
         props.type = 'button';
@@ -246,7 +246,7 @@ function nodeToReact(
       const chMatch = /^#ch-(\d+)$/.exec(val.trim());
       if (chMatch) {
         const chNum = parseInt(chMatch[1], 10);
-        if (chNum >= 1 && chNum <= 15) {
+        if (chNum >= 1 && chNum <= 17) {
           internalChapterTarget = chNum + 3;
           props.href = `#ch-${chNum}`;
           props.onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -338,7 +338,7 @@ export const IphoneBookViewer: React.FC<IphoneBookViewerProps> = ({
         setLoadError(
           err instanceof Error
             ? err.message
-            : 'Unable to load iPhone Repair A2Z manual.'
+            : 'Unable to load iPhone Diagnosis & Micro-Soldering Pro Edition.'
         );
       });
     return () => {
@@ -380,7 +380,7 @@ export const IphoneBookViewer: React.FC<IphoneBookViewerProps> = ({
       <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 text-slate-600">
         <Loader2 className="w-7 h-7 animate-spin text-[#1E3A5F]" />
         <span className="text-sm font-medium">
-          Loading iPhone Repair A2Z Manual...
+          Loading iPhone Diagnosis &amp; Micro-Soldering Pro Edition...
         </span>
       </div>
     );

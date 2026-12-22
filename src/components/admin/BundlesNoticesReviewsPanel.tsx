@@ -49,10 +49,10 @@ import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
 // ==================== 1. COMBO BUNDLES MANAGER ====================
 
 const BOOK_TARGET_OPTIONS: Array<{ id: ComboBookTarget; label: string }> = [
-  { id: 'both-books', label: 'All PDF Books (Hardware + Software + iPhone A2Z)' },
+  { id: 'both-books', label: 'All PDF Books (Hardware + Software + iPhone Pro)' },
   { id: BOOK_ITEM_ID, label: 'Hardware Repair PDF Book Only (308p)' },
   { id: SOFTWARE_BOOK_ITEM_ID, label: 'Software & iOS PDF Book Only (26p)' },
-  { id: IPHONE_BOOK_ITEM_ID, label: 'iPhone Repair A2Z Manual Only (15 CH)' },
+  { id: IPHONE_BOOK_ITEM_ID, label: 'iPhone Diagnosis & Micro-Soldering Pro (17 CH)' },
   { id: '', label: 'Video Courses Only (No PDF Book)' },
 ];
 

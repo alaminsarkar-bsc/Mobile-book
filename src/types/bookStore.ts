@@ -12,8 +12,8 @@ export const SOFTWARE_PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Soft
 export const SOFTWARE_TOTAL_BOOK_PAGES = 26;
 export const SOFTWARE_BOOK_ITEM_ID = 'software-repair-book';
 export const IPHONE_BOOK_ITEM_ID = 'iphone-repair-book';
-export const IPHONE_TOTAL_BOOK_PAGES = 70;
-export const IPHONE_READER_SECTIONS = 18;
+export const IPHONE_TOTAL_BOOK_PAGES = 82;
+export const IPHONE_READER_SECTIONS = 20;
 export const IPHONE_FREE_SAMPLE_END_PAGE = 4;
 export const BOTH_BOOKS_ITEM_ID = 'both-books';
 export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
@@ -175,6 +175,8 @@ export interface StoreSettings {
   whatsappNumber: string;
   paymentInstructions: string;
   isAvailable: boolean;
+  isFree?: boolean;
+  coverImageUrl?: string;
   comboFreeBookEnabled?: boolean;
   announcementEnabled?: boolean;
   announcementText?: string;
@@ -955,6 +957,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   paymentInstructions:
     '১. উপরে দেখানো নম্বরে নির্ধারিত পদ্ধতিতে (Send Money / Payment) সঠিক পরিমাণ টাকা পাঠান।\n২. টাকা পাঠানো সফল হলে মেসেজ বা অ্যাপ থেকে Transaction ID (TrxID) কপি করুন।\n৩. নিচের Transaction ID ঘরে ট্রানজেকশন আইডি পেস্ট করে আপনার প্রেরক নম্বরসহ ফর্মটি সাবমিট করুন।\n৪. যাচাই সম্পন্ন হলেই আপনার ওয়ালেট ব্যালেন্স, বই, কোর্স বা রিমোট সার্ভিস অটোমেটিক চালু হবে।',
   isAvailable: true,
+  isFree: false,
+  coverImageUrl: '',
   comboFreeBookEnabled: false,
   announcementEnabled: false,
   announcementText: '',
@@ -987,13 +991,15 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
   paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
   isAvailable: true,
+  isFree: false,
+  coverImageUrl: '',
   comboFreeBookEnabled: false,
 };
 
 export const DEFAULT_IPHONE_BOOK_SETTINGS: StoreSettings = {
-  bookTitle: 'iPhone Repair A2Z Training Manual',
+  bookTitle: 'iPhone Diagnosis & Micro-Soldering Pro Edition',
   bookSubtitle:
-    'আইফোন রিপেয়ারিং বেসিক থেকে প্রফেশনাল গাইডবুক — ১৫টি সম্পূর্ণ বাংলা অধ্যায়, ৬টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full লগ ডিকোডিং মাস্টারক্লাস, স্যান্ডউইচ বোর্ড স্প্লিট, ৩০টি ভাইভা প্রশ্নোত্তর ও প্র্যাকটিক্যাল ল্যাব শিট।',
+    'আইফোন রিপেয়ারিং বেসিক থেকে প্রফেশনাল স্পেশালিস্ট গাইডবুক — ১৭টি সম্পূর্ণ বাংলা অধ্যায়, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, ৬টি ল্যাব ফটো, Panic Full লগ ডিকোডিং, eSIM/Dual-SIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 Repair Assistant, গ্রিন-স্ক্রিন জাম্পার ও সম্পূর্ণ বোর্ড সোয়াপ (Board Swap) A2Z।',
   priceBdt: 499,
   regularPriceBdt: 999,
   bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,
@@ -1006,6 +1012,8 @@ export const DEFAULT_IPHONE_BOOK_SETTINGS: StoreSettings = {
   whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
   paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
   isAvailable: true,
+  isFree: false,
+  coverImageUrl: '',
   comboFreeBookEnabled: false,
 };
 
@@ -1170,6 +1178,26 @@ export const IPHONE_BOOK_CHAPTERS: IphoneChapterItem[] = [
     startPage: 18,
     estimatedPages: 5,
     topics: '৩০টি বাস্তব ভাইভা প্রশ্নোত্তর, Diode ও Temperature চিট শিট এবং প্রশিক্ষকের স্বাক্ষর ফর্ম।',
+  },
+  {
+    number: '16',
+    sectionId: 'ch-16',
+    titleBn: 'অধ্যায় ১৬: eSIM, USB-C (CD3217/Ace3), NAND Purple Mode ও iOS 18',
+    titleEn: 'eSIM, USB-C PD, Purple Mode, Repair Assistant & Green Screen Jumper',
+    category: 'Professional',
+    startPage: 19,
+    estimatedPages: 6,
+    topics: 'US eSIM/Dual-SIM কনভার্শন, iPhone 15/16 USB-C CD3217/Ace3, NAND SysCfg/Wi-Fi Unbind, iOS 18 Repair Assistant ও 13/14 Pro জাম্পার।',
+  },
+  {
+    number: '17',
+    sectionId: 'ch-17',
+    titleBn: 'অধ্যায় ১৭: আইফোন বোর্ড সোয়াপ (Board Swap A2Z) সম্পূর্ণ প্রসেস',
+    titleEn: 'Complete iPhone Logic Board Swap Master Process',
+    category: 'Professional',
+    startPage: 20,
+    estimatedPages: 6,
+    topics: 'ভাঙা/বাঁকা বা আন-রিপেয়ারেবল বোর্ড থেকে Paired IC (CPU, NAND, Baseband, EEPROM) ট্রান্সফার, iSocket টেস্ট ও পোস্ট-সোয়াপ সমাধান।',
   },
 ];
 

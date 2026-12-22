@@ -2695,7 +2695,7 @@ export const TokensView: React.FC<TokensViewProps> = ({
                   Software Book (26p)
                 </option>
                 <option value={IPHONE_BOOK_ITEM_ID}>
-                  iPhone A2Z Manual (15 CH)
+                  iPhone Pro Edition (17 CH)
                 </option>
                 <option value={BOTH_BOOKS_ITEM_ID}>
                   All Books Combo
@@ -2866,7 +2866,7 @@ export const TokensView: React.FC<TokensViewProps> = ({
                             {isBoth
                               ? 'All Books'
                               : t.courseId === IPHONE_BOOK_ITEM_ID
-                              ? 'iPhone A2Z PDF'
+                              ? 'iPhone Pro PDF'
                               : t.courseId === SOFTWARE_BOOK_ITEM_ID
                               ? 'Software PDF'
                               : 'Hardware PDF'}

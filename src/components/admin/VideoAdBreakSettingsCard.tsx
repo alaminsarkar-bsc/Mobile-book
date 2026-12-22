@@ -101,6 +101,8 @@ export const VideoAdBreakSettingsCard: React.FC<VideoAdBreakSettingsCardProps> =
         whatsappNumber: settings.whatsappNumber,
         paymentInstructions: settings.paymentInstructions,
         isAvailable: settings.isAvailable,
+        isFree: Boolean(settings.isFree ?? false),
+        coverImageUrl: settings.coverImageUrl ?? '',
         comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
         announcementEnabled: Boolean(settings.announcementEnabled ?? false),
         announcementText: settings.announcementText ?? '',

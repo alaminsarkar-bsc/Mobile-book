@@ -472,6 +472,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     whatsappNumber: settings.whatsappNumber,
     paymentInstructions: settings.paymentInstructions,
     isAvailable: settings.isAvailable,
+    isFree: Boolean(settings.isFree ?? false),
+    coverImageUrl: settings.coverImageUrl ?? '',
     comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
     announcementEnabled: Boolean(settings.announcementEnabled ?? false),
     announcementText: settings.announcementText ?? '',
@@ -500,6 +502,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     bookTitle: softwareSettings.bookTitle,
     bookSubtitle: softwareSettings.bookSubtitle,
     isAvailable: softwareSettings.isAvailable,
+    isFree: Boolean(softwareSettings.isFree ?? false),
+    coverImageUrl: softwareSettings.coverImageUrl ?? '',
   });
   const [swPriceInput, setSwPriceInput] = useState(
     String(softwareSettings.priceBdt)
@@ -510,11 +514,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [savingSwSettings, setSavingSwSettings] = useState(false);
   const [swSettingsSavedMsg, setSwSettingsSavedMsg] = useState('');
 
-  // Book 03 iPhone Repair A2Z Settings state
+  // Book 03 iPhone Pro Settings state
   const [ipFormSettings, setIpFormSettings] = useState({
     bookTitle: iphoneSettings.bookTitle,
     bookSubtitle: iphoneSettings.bookSubtitle,
     isAvailable: iphoneSettings.isAvailable,
+    isFree: Boolean(iphoneSettings.isFree ?? false),
+    coverImageUrl: iphoneSettings.coverImageUrl ?? '',
   });
   const [ipPriceInput, setIpPriceInput] = useState(
     String(iphoneSettings.priceBdt)
@@ -577,6 +583,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       whatsappNumber: settings.whatsappNumber,
       paymentInstructions: settings.paymentInstructions,
       isAvailable: settings.isAvailable,
+      isFree: Boolean(settings.isFree ?? false),
+      coverImageUrl: settings.coverImageUrl ?? '',
       comboFreeBookEnabled: Boolean(settings.comboFreeBookEnabled ?? false),
       announcementEnabled: Boolean(settings.announcementEnabled ?? false),
       announcementText: settings.announcementText ?? '',
@@ -602,6 +610,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       bookTitle: softwareSettings.bookTitle,
       bookSubtitle: softwareSettings.bookSubtitle,
       isAvailable: softwareSettings.isAvailable,
+      isFree: Boolean(softwareSettings.isFree ?? false),
+      coverImageUrl: softwareSettings.coverImageUrl ?? '',
     });
     setSwPriceInput(String(softwareSettings.priceBdt));
     setSwRegularPriceInput(String(softwareSettings.regularPriceBdt));
@@ -612,6 +622,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       bookTitle: iphoneSettings.bookTitle,
       bookSubtitle: iphoneSettings.bookSubtitle,
       isAvailable: iphoneSettings.isAvailable,
+      isFree: Boolean(iphoneSettings.isFree ?? false),
+      coverImageUrl: iphoneSettings.coverImageUrl ?? '',
     });
     setIpPriceInput(String(iphoneSettings.priceBdt));
     setIpRegularPriceInput(String(iphoneSettings.regularPriceBdt));
@@ -2356,7 +2368,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setPriceBdtInput(String(saved.priceBdt));
       setRegularPriceBdtInput(String(saved.regularPriceBdt));
       setSettingsSavedMsg(
-        `Settings saved successfully! Live price: ৳${saved.priceBdt.toLocaleString()}.`
+        saved.isFree
+          ? 'Book 01 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          : `Settings saved successfully! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setSettingsSavedMsg(''), 4000);
     } catch (err) {
@@ -2414,6 +2428,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       whatsappNumber: formSettings.whatsappNumber,
       paymentInstructions: formSettings.paymentInstructions,
       isAvailable: swFormSettings.isAvailable,
+      isFree: Boolean(swFormSettings.isFree),
+      coverImageUrl: swFormSettings.coverImageUrl,
     };
 
     setSavingSwSettings(true);
@@ -2423,7 +2439,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setSwPriceInput(String(saved.priceBdt));
       setSwRegularPriceInput(String(saved.regularPriceBdt));
       setSwSettingsSavedMsg(
-        `Software Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
+        saved.isFree
+          ? 'Book 02 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          : `Software Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setSwSettingsSavedMsg(''), 4000);
     } catch (err) {
@@ -2480,6 +2498,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       whatsappNumber: formSettings.whatsappNumber,
       paymentInstructions: formSettings.paymentInstructions,
       isAvailable: ipFormSettings.isAvailable,
+      isFree: Boolean(ipFormSettings.isFree),
+      coverImageUrl: ipFormSettings.coverImageUrl,
     };
 
     setSavingIpSettings(true);
@@ -2489,7 +2509,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setIpPriceInput(String(saved.priceBdt));
       setIpRegularPriceInput(String(saved.regularPriceBdt));
       setIpSettingsSavedMsg(
-        `iPhone Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
+        saved.isFree
+          ? 'Book 03 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          : `iPhone Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setIpSettingsSavedMsg(''), 4000);
     } catch (err) {

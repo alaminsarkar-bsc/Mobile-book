@@ -650,6 +650,16 @@ function AppShell() {
   };
 
   const handleOpenBookCheckout = (bookId: BookId = selectedBookId) => {
+    const targetSettings =
+      bookId === IPHONE_BOOK_ITEM_ID
+        ? iphoneSettings
+        : bookId === SOFTWARE_BOOK_ITEM_ID
+        ? softwareSettings
+        : settings;
+    if (targetSettings.isFree) {
+      handleOpenSample(1, bookId);
+      return;
+    }
     setCheckoutItem(getBookCheckoutItem(bookId));
   };
 
@@ -1062,6 +1072,11 @@ function AppShell() {
               onSelectBook={setSelectedBookId}
               onOpenSampleAtPage={(page, bookId) => handleOpenSample(page, bookId)}
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
+              freeBooks={{
+                [BOOK_ITEM_ID]: Boolean(settings.isFree),
+                [SOFTWARE_BOOK_ITEM_ID]: Boolean(softwareSettings.isFree),
+                [IPHONE_BOOK_ITEM_ID]: Boolean(iphoneSettings.isFree),
+              }}
             />
 
             <ComboBundlesSection
@@ -1304,14 +1319,18 @@ function AppShell() {
                           type="button"
                           disabled={
                             selectedBookId === IPHONE_BOOK_ITEM_ID
-                              ? !iphoneSettings.isAvailable
+                              ? !iphoneSettings.isFree && !iphoneSettings.isAvailable
                               : selectedBookId === SOFTWARE_BOOK_ITEM_ID
-                              ? !softwareSettings.isAvailable
-                              : !settings.isAvailable
+                              ? !softwareSettings.isFree && !softwareSettings.isAvailable
+                              : !settings.isFree && !settings.isAvailable
                           }
                           onClick={() => handleOpenBookCheckout(selectedBookId)}
                           className={`w-full min-h-[46px] py-3 px-4 disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                            selectedBookId === IPHONE_BOOK_ITEM_ID
+                            (selectedBookId === IPHONE_BOOK_ITEM_ID && iphoneSettings.isFree) ||
+                            (selectedBookId === SOFTWARE_BOOK_ITEM_ID && softwareSettings.isFree) ||
+                            (selectedBookId === BOOK_ITEM_ID && settings.isFree)
+                              ? 'bg-emerald-700 hover:bg-emerald-800'
+                              : selectedBookId === IPHONE_BOOK_ITEM_ID
                               ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
                               : selectedBookId === SOFTWARE_BOOK_ITEM_ID
                               ? 'bg-[#062E2B] hover:bg-[#0A4742]'
@@ -1319,9 +1338,15 @@ function AppShell() {
                           }`}
                         >
                           {selectedBookId === IPHONE_BOOK_ITEM_ID
-                            ? `${t.home.buyIphonePdf} — ৳${iphoneSettings.priceBdt}`
+                            ? iphoneSettings.isFree
+                              ? 'বিনামূল্যে আইফোন প্রো বই পড়ুন'
+                              : `${t.home.buyIphonePdf} — ৳${iphoneSettings.priceBdt}`
                             : selectedBookId === SOFTWARE_BOOK_ITEM_ID
-                            ? `${t.home.buySoftwarePdf} — ৳${softwareSettings.priceBdt}`
+                            ? softwareSettings.isFree
+                              ? 'বিনামূল্যে সফটওয়্যার বই পড়ুন'
+                              : `${t.home.buySoftwarePdf} — ৳${softwareSettings.priceBdt}`
+                            : settings.isFree
+                            ? 'বিনামূল্যে হার্ডওয়্যার বই পড়ুন'
                             : `${t.home.buyHardwarePdf} — ৳${settings.priceBdt}`}
                         </button>
                       </div>
@@ -1552,6 +1577,11 @@ function AppShell() {
             initialSampleMode={readerSampleMode}
             initialPage={readerInitialPage}
             initialBookId={readerBookId}
+            freeBooks={{
+              [BOOK_ITEM_ID]: Boolean(settings.isFree),
+              [SOFTWARE_BOOK_ITEM_ID]: Boolean(softwareSettings.isFree),
+              [IPHONE_BOOK_ITEM_ID]: Boolean(iphoneSettings.isFree),
+            }}
             onSignIn={() => void handleSignIn('email')}
             onBuyBook={(bookId) => handleOpenBookCheckout(bookId)}
             onBackToStore={() => setActiveView('storefront')}
