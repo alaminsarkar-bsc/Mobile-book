@@ -818,7 +818,7 @@
         "title": { "type": "string", "minLength": 3, "maxLength": 160 },
         "subtitle": { "type": "string", "minLength": 3, "maxLength": 320 },
         "badgeLabel": { "type": "string", "minLength": 0, "maxLength": 40 },
-        "includedBookTarget": { "type": "string", "enum": ["", "main-hardware-book", "software-repair-book", "both-books"] },
+        "includedBookTarget": { "type": "string", "enum": ["", "main-hardware-book", "software-repair-book", "iphone-repair-book", "both-books"] },
         "includedCourseIds": { "type": "array" },
         "includedBonusNote": { "type": "string", "minLength": 0, "maxLength": 240 },
         "priceBdt": { "type": "number" },
@@ -909,7 +909,7 @@
   "firestore": {
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Publicly readable book pricing and payment configuration ('main' for Hardware Book & merchant accounts, 'software_book' for Mobile Software Repair Book)."
+      "description": "Publicly readable book pricing and payment configuration ('main' for Hardware Book & merchant accounts, 'software_book' for Mobile Software Repair Book, 'iphone_book' for iPhone Repair A2Z Manual)."
     },
     "/siteContent/{sectionId}": {
       "schema": { "$ref": "#/entities/SiteContentCore" },

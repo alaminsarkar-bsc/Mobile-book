@@ -290,9 +290,13 @@ service cloud.firestore {
               ? (exists(/databases/$(database)/documents/storeSettings/software_book)
                   ? get(/databases/$(database)/documents/storeSettings/software_book).data.priceBdt
                   : 499)
-              : (exists(/databases/$(database)/documents/storeSettings/main)
-                  ? get(/databases/$(database)/documents/storeSettings/main).data.priceBdt
-                  : 499)
+              : ('itemId' in data && data.itemId == 'iphone-repair-book')
+                  ? (exists(/databases/$(database)/documents/storeSettings/iphone_book)
+                      ? get(/databases/$(database)/documents/storeSettings/iphone_book).data.priceBdt
+                      : 499)
+                  : (exists(/databases/$(database)/documents/storeSettings/main)
+                      ? get(/databases/$(database)/documents/storeSettings/main).data.priceBdt
+                      : 499)
           )
         : (data.orderCategory == 'course'
             ? get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt
@@ -839,7 +843,7 @@ service cloud.firestore {
       data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
       data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
       data.badgeLabel is string && data.badgeLabel.size() <= 40 &&
-      data.includedBookTarget in ['', 'main-hardware-book', 'software-repair-book', 'both-books'] &&
+      data.includedBookTarget in ['', 'main-hardware-book', 'software-repair-book', 'iphone-repair-book', 'both-books'] &&
       data.includedCourseIds is list && data.includedCourseIds.size() <= 10 &&
       (data.includedCourseIds.size() == 0 || data.includedCourseIds[0] is string) &&
       data.includedBonusNote is string && data.includedBonusNote.size() <= 240 &&
@@ -899,11 +903,11 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
-    // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book)
+    // Store settings ('main' = hardware book & merchant accounts, 'software_book' = software book, 'iphone_book' = iPhone Repair A2Z book)
     match /storeSettings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if false;
-      allow create, update: if isValidId(settingId) && settingId in ['main', 'software_book'] &&
+      allow create, update: if isValidId(settingId) && settingId in ['main', 'software_book', 'iphone_book'] &&
         isValidStoreSettings(incoming()) &&
         incoming().updatedAt == request.time &&
         isAdmin();

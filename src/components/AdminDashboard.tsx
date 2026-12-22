@@ -99,6 +99,7 @@ import {
   BOTH_BOOKS_ITEM_ID,
   DEFAULT_SITE_CONTENT,
   formatCustomerId,
+  IPHONE_BOOK_ITEM_ID,
   SCHEMA_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
   type AccessScope,
@@ -202,6 +203,7 @@ interface AdminDashboardProps {
   user: User;
   settings: StoreSettings;
   softwareSettings: StoreSettings;
+  iphoneSettings: StoreSettings;
   siteContent?: SiteContent;
   initialTab?: AdminTab;
   liveOrders?: OrderRecord[];
@@ -211,6 +213,7 @@ interface AdminDashboardProps {
   liveDeviceChangeRequests?: DeviceChangeRequestRecord[];
   onSettingsSaved: (next: StoreSettings) => void;
   onSoftwareSettingsSaved: (next: StoreSettings) => void;
+  onIphoneSettingsSaved: (next: StoreSettings) => void;
   onSiteContentSaved?: (next: SiteContent) => void;
   onNoticesChanged?: () => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
@@ -235,6 +238,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   settings,
   softwareSettings,
+  iphoneSettings,
   siteContent,
   initialTab = 'overview',
   liveOrders,
@@ -244,6 +248,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   liveDeviceChangeRequests,
   onSettingsSaved,
   onSoftwareSettingsSaved,
+  onIphoneSettingsSaved,
   onSiteContentSaved,
   onNoticesChanged,
   onPreviewReaderWithToken,
@@ -505,6 +510,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [savingSwSettings, setSavingSwSettings] = useState(false);
   const [swSettingsSavedMsg, setSwSettingsSavedMsg] = useState('');
 
+  // Book 03 iPhone Repair A2Z Settings state
+  const [ipFormSettings, setIpFormSettings] = useState({
+    bookTitle: iphoneSettings.bookTitle,
+    bookSubtitle: iphoneSettings.bookSubtitle,
+    isAvailable: iphoneSettings.isAvailable,
+  });
+  const [ipPriceInput, setIpPriceInput] = useState(
+    String(iphoneSettings.priceBdt)
+  );
+  const [ipRegularPriceInput, setIpRegularPriceInput] = useState(
+    String(iphoneSettings.regularPriceBdt)
+  );
+  const [savingIpSettings, setSavingIpSettings] = useState(false);
+  const [ipSettingsSavedMsg, setIpSettingsSavedMsg] = useState('');
+
   // Front-End Website CMS Content state
   const [siteContentForm, setSiteContentForm] = useState<
     Omit<SiteContent, 'updatedAt'>
@@ -586,6 +606,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSwPriceInput(String(softwareSettings.priceBdt));
     setSwRegularPriceInput(String(softwareSettings.regularPriceBdt));
   }, [softwareSettings]);
+
+  useEffect(() => {
+    setIpFormSettings({
+      bookTitle: iphoneSettings.bookTitle,
+      bookSubtitle: iphoneSettings.bookSubtitle,
+      isAvailable: iphoneSettings.isAvailable,
+    });
+    setIpPriceInput(String(iphoneSettings.priceBdt));
+    setIpRegularPriceInput(String(iphoneSettings.regularPriceBdt));
+  }, [iphoneSettings]);
 
   useEffect(() => {
     if (siteContent) {
@@ -2065,6 +2095,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           ? mintCourseId
           : mintScope === 'book' && mintBookId === BOTH_BOOKS_ITEM_ID
           ? BOTH_BOOKS_ITEM_ID
+          : mintScope === 'book' && mintBookId === IPHONE_BOOK_ITEM_ID
+          ? IPHONE_BOOK_ITEM_ID
           : mintScope === 'book' && mintBookId === SOFTWARE_BOOK_ITEM_ID
           ? SOFTWARE_BOOK_ITEM_ID
           : '';
@@ -2402,6 +2434,72 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
     } finally {
       setSavingSwSettings(false);
+    }
+  };
+
+  const handleSaveIphoneSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setActionError('');
+    setIpSettingsSavedMsg('');
+
+    const parsedPrice = Number(ipPriceInput);
+    const parsedRegular = Number(ipRegularPriceInput);
+    if (
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
+      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid iPhone Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+    if (
+      !Number.isFinite(parsedRegular) ||
+      parsedRegular < SCHEMA_LIMITS.regularPriceBdt.min ||
+      parsedRegular > SCHEMA_LIMITS.regularPriceBdt.max
+    ) {
+      setActionError(
+        `Please enter a valid iPhone Book Regular Price between ৳${SCHEMA_LIMITS.regularPriceBdt.min} and ৳${SCHEMA_LIMITS.regularPriceBdt.max.toLocaleString()}.`
+      );
+      return;
+    }
+
+    const payload: Omit<StoreSettings, 'updatedAt'> = {
+      bookTitle: ipFormSettings.bookTitle,
+      bookSubtitle: ipFormSettings.bookSubtitle,
+      priceBdt: Math.round(parsedPrice),
+      regularPriceBdt: Math.round(parsedRegular),
+      bkashNumber: formSettings.bkashNumber,
+      bkashMode: formSettings.bkashMode ?? 'send_money',
+      nagadNumber: formSettings.nagadNumber,
+      nagadMode: formSettings.nagadMode ?? 'send_money',
+      rocketNumber: formSettings.rocketNumber,
+      rocketMode: formSettings.rocketMode ?? 'send_money',
+      bankDetails: formSettings.bankDetails,
+      whatsappNumber: formSettings.whatsappNumber,
+      paymentInstructions: formSettings.paymentInstructions,
+      isAvailable: ipFormSettings.isAvailable,
+    };
+
+    setSavingIpSettings(true);
+    try {
+      const saved = await saveStoreSettings(payload, 'iphone_book');
+      onIphoneSettingsSaved(saved);
+      setIpPriceInput(String(saved.priceBdt));
+      setIpRegularPriceInput(String(saved.regularPriceBdt));
+      setIpSettingsSavedMsg(
+        `iPhone Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
+      );
+      setTimeout(() => setIpSettingsSavedMsg(''), 4000);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save iPhone Book settings.'
+      );
+    } finally {
+      setSavingIpSettings(false);
     }
   };
 
@@ -2931,6 +3029,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               savingSwSettings={savingSwSettings}
               swSettingsSavedMsg={swSettingsSavedMsg}
               onSaveSoftwareBook={handleSaveSoftwareSettings}
+              iphoneSettings={iphoneSettings}
+              ipFormSettings={ipFormSettings}
+              onChangeIpFormSettings={setIpFormSettings}
+              ipPriceInput={ipPriceInput}
+              onChangeIpPriceInput={setIpPriceInput}
+              ipRegularPriceInput={ipRegularPriceInput}
+              onChangeIpRegularPriceInput={setIpRegularPriceInput}
+              savingIpSettings={savingIpSettings}
+              ipSettingsSavedMsg={ipSettingsSavedMsg}
+              onSaveIphoneBook={handleSaveIphoneSettings}
             />
           )}
 

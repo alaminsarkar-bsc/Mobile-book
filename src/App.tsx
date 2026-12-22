@@ -83,10 +83,12 @@ import {
 import {
   ADMIN_EMAIL,
   BOOK_ITEM_ID,
+  DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatSupportContact,
+  IPHONE_BOOK_ITEM_ID,
   SOFTWARE_BOOK_ITEM_ID,
   type BookId,
   type CartItem,
@@ -173,6 +175,9 @@ function AppShell() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [softwareSettings, setSoftwareSettings] = useState<StoreSettings>(
     DEFAULT_SOFTWARE_BOOK_SETTINGS
+  );
+  const [iphoneSettings, setIphoneSettings] = useState<StoreSettings>(
+    DEFAULT_IPHONE_BOOK_SETTINGS
   );
   const [siteContent, setSiteContent] = useState<SiteContent>(
     DEFAULT_SITE_CONTENT
@@ -299,6 +304,16 @@ function AppShell() {
   );
 
   const getBookCheckoutItem = (bookId: BookId = selectedBookId): CheckoutItem => {
+    if (bookId === IPHONE_BOOK_ITEM_ID) {
+      return {
+        category: 'book',
+        itemId: IPHONE_BOOK_ITEM_ID,
+        title:
+          iphoneSettings.bookTitle ||
+          DEFAULT_IPHONE_BOOK_SETTINGS.bookTitle,
+        priceBdt: iphoneSettings.priceBdt,
+      };
+    }
     if (bookId === SOFTWARE_BOOK_ITEM_ID) {
       return {
         category: 'book',
@@ -402,10 +417,15 @@ function AppShell() {
       setSoftwareSettings,
       'software_book'
     );
+    const unsubIphone = subscribeToStoreSettings(
+      setIphoneSettings,
+      'iphone_book'
+    );
     const unsubSiteContent = subscribeToSiteContent(setSiteContent);
     return () => {
       unsubMain();
       unsubSoftware();
+      unsubIphone();
       unsubSiteContent();
     };
   }, []);
@@ -1028,6 +1048,7 @@ function AppShell() {
               onSelectBook={setSelectedBookId}
               hardwareSettings={settings}
               softwareSettings={softwareSettings}
+              iphoneSettings={iphoneSettings}
               siteContent={siteContent}
               onBuyClick={(bookId) => handleOpenBookCheckout(bookId)}
               onOpenSample={(bookId) => handleOpenSample(1, bookId)}
@@ -1061,7 +1082,9 @@ function AppShell() {
                   targetType="book"
                   targetId={selectedBookId}
                   targetTitle={
-                    selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                    selectedBookId === IPHONE_BOOK_ITEM_ID
+                      ? iphoneSettings.bookTitle
+                      : selectedBookId === SOFTWARE_BOOK_ITEM_ID
                       ? softwareSettings.bookTitle
                       : settings.bookTitle
                   }
@@ -1280,14 +1303,24 @@ function AppShell() {
                         <button
                           type="button"
                           disabled={
-                            selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                            selectedBookId === IPHONE_BOOK_ITEM_ID
+                              ? !iphoneSettings.isAvailable
+                              : selectedBookId === SOFTWARE_BOOK_ITEM_ID
                               ? !softwareSettings.isAvailable
                               : !settings.isAvailable
                           }
                           onClick={() => handleOpenBookCheckout(selectedBookId)}
-                          className="w-full min-h-[46px] py-3 px-4 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                          className={`w-full min-h-[46px] py-3 px-4 disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                            selectedBookId === IPHONE_BOOK_ITEM_ID
+                              ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
+                              : selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                              ? 'bg-[#062E2B] hover:bg-[#0A4742]'
+                              : 'bg-[#0B1F4D] hover:bg-[#132F73]'
+                          }`}
                         >
-                          {selectedBookId === SOFTWARE_BOOK_ITEM_ID
+                          {selectedBookId === IPHONE_BOOK_ITEM_ID
+                            ? `${t.home.buyIphonePdf} — ৳${iphoneSettings.priceBdt}`
+                            : selectedBookId === SOFTWARE_BOOK_ITEM_ID
                             ? `${t.home.buySoftwarePdf} — ৳${softwareSettings.priceBdt}`
                             : `${t.home.buyHardwarePdf} — ৳${settings.priceBdt}`}
                         </button>
@@ -1530,6 +1563,7 @@ function AppShell() {
             user={user}
             settings={settings}
             softwareSettings={softwareSettings}
+            iphoneSettings={iphoneSettings}
             siteContent={siteContent}
             initialTab={adminTab}
             liveOrders={adminOrders}
@@ -1539,6 +1573,7 @@ function AppShell() {
             liveDeviceChangeRequests={adminDeviceChangeRequests}
             onSettingsSaved={setSettings}
             onSoftwareSettingsSaved={setSoftwareSettings}
+            onIphoneSettingsSaved={setIphoneSettings}
             onSiteContentSaved={setSiteContent}
             onNoticesChanged={refreshPublishedNotices}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}

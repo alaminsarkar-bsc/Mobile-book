@@ -27,6 +27,8 @@ import {
 import { buildRefundApplicationUrl } from '../services/storeService';
 import {
   formatSupportContact,
+  IPHONE_BOOK_ITEM_ID,
+  IPHONE_TOTAL_BOOK_PAGES,
   SOFTWARE_BOOK_ITEM_ID,
   SOFTWARE_TOTAL_BOOK_PAGES,
   TOTAL_BOOK_PAGES,
@@ -663,14 +665,18 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                           onOpenReaderWithToken(order.accessTokenCode)
                         }
                         className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0 ${
-                          order.itemId === SOFTWARE_BOOK_ITEM_ID
+                          order.itemId === IPHONE_BOOK_ITEM_ID
+                            ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
+                            : order.itemId === SOFTWARE_BOOK_ITEM_ID
                             ? 'bg-[#062E2B] hover:bg-[#0A4742]'
                             : 'bg-[#0B1F4D] hover:bg-[#132F73]'
                         }`}
                       >
                         <BookOpen className="w-4 h-4" />
                         <span>
-                          {order.itemId === SOFTWARE_BOOK_ITEM_ID
+                          {order.itemId === IPHONE_BOOK_ITEM_ID
+                            ? `Open iPhone A2Z Manual (~${IPHONE_TOTAL_BOOK_PAGES} Pages)`
+                            : order.itemId === SOFTWARE_BOOK_ITEM_ID
                             ? `Open Software Book (${SOFTWARE_TOTAL_BOOK_PAGES} Pages)`
                             : `Open Full Book (${TOTAL_BOOK_PAGES} Pages)`}
                         </span>

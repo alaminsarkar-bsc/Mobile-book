@@ -31,6 +31,7 @@ import {
 import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
+  IPHONE_BOOK_ITEM_ID,
   SCHEMA_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
   type AnnouncementTone,
@@ -48,9 +49,10 @@ import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
 // ==================== 1. COMBO BUNDLES MANAGER ====================
 
 const BOOK_TARGET_OPTIONS: Array<{ id: ComboBookTarget; label: string }> = [
-  { id: 'both-books', label: 'Both PDF Books (Hardware 308p + Software 26p)' },
+  { id: 'both-books', label: 'All PDF Books (Hardware + Software + iPhone A2Z)' },
   { id: BOOK_ITEM_ID, label: 'Hardware Repair PDF Book Only (308p)' },
-  { id: SOFTWARE_BOOK_ITEM_ID, label: 'Software & iPhone PDF Book Only (26p)' },
+  { id: SOFTWARE_BOOK_ITEM_ID, label: 'Software & iOS PDF Book Only (26p)' },
+  { id: IPHONE_BOOK_ITEM_ID, label: 'iPhone Repair A2Z Manual Only (15 CH)' },
   { id: '', label: 'Video Courses Only (No PDF Book)' },
 ];
 

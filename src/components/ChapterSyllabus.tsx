@@ -4,10 +4,14 @@ import {
   BOOK_CHAPTERS,
   BOOK_ITEM_ID,
   FREE_SAMPLE_END_PAGE,
+  IPHONE_BOOK_CHAPTERS,
+  IPHONE_BOOK_ITEM_ID,
+  IPHONE_FREE_SAMPLE_END_PAGE,
   SOFTWARE_BOOK_CHAPTERS,
   SOFTWARE_BOOK_ITEM_ID,
   type BookId,
   type ChapterItem,
+  type IphoneChapterItem,
   type SoftwareChapterItem,
 } from '../types/bookStore';
 
@@ -37,6 +41,14 @@ const SOFTWARE_CATEGORIES: Array<'All' | SoftwareChapterItem['category']> = [
   'Master CPU & Locks',
 ];
 
+const IPHONE_CATEGORIES: Array<'All' | IphoneChapterItem['category']> = [
+  'All',
+  'Basic',
+  'Intermediate',
+  'Advanced',
+  'Professional',
+];
+
 export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   selectedBookId,
   onSelectBook,
@@ -49,8 +61,12 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   const [swCategory, setSwCategory] = useState<
     'All' | SoftwareChapterItem['category']
   >('All');
+  const [ipCategory, setIpCategory] = useState<
+    'All' | IphoneChapterItem['category']
+  >('All');
 
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
+  const isIphone = selectedBookId === IPHONE_BOOK_ITEM_ID;
 
   const filteredHardware =
     hwCategory === 'All'
@@ -62,6 +78,11 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
       ? SOFTWARE_BOOK_CHAPTERS
       : SOFTWARE_BOOK_CHAPTERS.filter((ch) => ch.category === swCategory);
 
+  const filteredIphone =
+    ipCategory === 'All'
+      ? IPHONE_BOOK_CHAPTERS
+      : IPHONE_BOOK_CHAPTERS.filter((ch) => ch.category === ipCategory);
+
   return (
     <section
       id="syllabus"
@@ -72,30 +93,38 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
           <div>
             <p
               className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold mb-2 ${
-                isSoftware ? 'text-emerald-700' : 'text-blue-700'
+                isIphone
+                  ? 'text-[#9A4A10]'
+                  : isSoftware
+                  ? 'text-emerald-700'
+                  : 'text-blue-700'
               }`}
             >
               Complete Curriculum
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-              {isSoftware
+              {isIphone
+                ? 'All 15 Chapters Included in iPhone Repair A2Z Manual'
+                : isSoftware
                 ? 'All 12 Chapters Included in the Software Book'
                 : 'All 18 Chapters Included in the Hardware Book'}
             </h2>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5">
-              {isSoftware
+              {isIphone
+                ? 'iPhone 6 থেকে 16 পর্যন্ত সেফ ডিসঅ্যাসেম্বলি, ৬টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full লগ ডিকোডিং, স্যান্ডউইচ বোর্ড স্প্লিট ও ৩০টি ভাইভা প্রশ্নোত্তর।'
+                : isSoftware
                 ? 'Basic থেকে Master—ADB, Flashing, সকল CPU IMEI/Baseband রিপেয়ার, FRP/Mi/KG/MDM/iCloud Lock ও জটিল সফটওয়্যার সমাধান।'
                 : 'বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।'}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-            <div className="inline-flex rounded-md border border-slate-200 bg-white p-1">
+            <div className="inline-flex flex-wrap rounded-md border border-slate-200 bg-white p-1 gap-0.5">
               <button
                 type="button"
                 onClick={() => onSelectBook(BOOK_ITEM_ID)}
                 className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
-                  !isSoftware
+                  !isSoftware && !isIphone
                     ? 'bg-[#0B1F4D] text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -115,25 +144,65 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>Software (12 CH)</span>
               </button>
+              <button
+                type="button"
+                onClick={() => onSelectBook(IPHONE_BOOK_ITEM_ID)}
+                className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                  isIphone
+                    ? 'bg-[#1E3A5F] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>iPhone A2Z (15 CH)</span>
+              </button>
             </div>
 
             <button
               type="button"
-              onClick={() => onOpenSampleAtPage(3, selectedBookId)}
+              onClick={() => onOpenSampleAtPage(isIphone ? 3 : 3, selectedBookId)}
               className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer shrink-0"
             >
               <BookOpen
                 className={`w-4 h-4 ${
-                  isSoftware ? 'text-emerald-700' : 'text-blue-700'
+                  isIphone
+                    ? 'text-[#9A4A10]'
+                    : isSoftware
+                    ? 'text-emerald-700'
+                    : 'text-blue-700'
                 }`}
               />
-              <span>Preview Book Index (Page 3–{FREE_SAMPLE_END_PAGE})</span>
+              <span>
+                {isIphone
+                  ? 'Preview TOC & Ch 1 Free'
+                  : `Preview Book Index (Page 3–${FREE_SAMPLE_END_PAGE})`}
+              </span>
             </button>
           </div>
         </div>
 
         {/* Category Filter Tabs */}
-        {isSoftware ? (
+        {isIphone ? (
+          <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
+            {IPHONE_CATEGORIES.map((category) => {
+              const active = ipCategory === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setIpCategory(category)}
+                  className={`min-h-[40px] whitespace-nowrap shrink-0 px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-md border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-amber-300 hover:bg-amber-50/50'
+                  }`}
+                >
+                  {category}
+                </button>
+              );
+            })}
+          </div>
+        ) : isSoftware ? (
           <div className="flex md:flex-wrap gap-2 mb-7 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0">
             {SOFTWARE_CATEGORIES.map((category) => {
               const active = swCategory === category;
@@ -176,7 +245,71 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
         )}
 
         {/* Syllabus Cards Grid */}
-        {isSoftware ? (
+        {isIphone ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {filteredIphone.map((chapter) => {
+              const isFreePreview =
+                chapter.startPage <= IPHONE_FREE_SAMPLE_END_PAGE;
+              return (
+                <div
+                  key={chapter.number}
+                  className="bg-white border border-slate-200 rounded-md p-5 flex flex-col justify-between hover:border-amber-300 transition-colors"
+                >
+                  <div>
+                    <div className="flex items-center justify-between text-xs font-mono text-slate-500 mb-2.5">
+                      <span className="font-semibold text-[#9A4A10] uppercase">
+                        {chapter.category} Level
+                      </span>
+                      <span className="tabular-nums">
+                        ~{chapter.estimatedPages} Pages
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-bold text-slate-900 leading-snug mb-1">
+                      {chapter.titleBn}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-500 mb-3">
+                      {chapter.titleEn}
+                    </p>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      {chapter.topics}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between text-xs">
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      CH {chapter.number}
+                    </span>
+                    {isFreePreview ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSampleAtPage(
+                            chapter.startPage,
+                            IPHONE_BOOK_ITEM_ID
+                          )
+                        }
+                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        Read Free Chapter 1
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTokenReader(IPHONE_BOOK_ITEM_ID)}
+                        className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-[#1E3A5F] cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Unlock with Token
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : isSoftware ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             {filteredSoftware.map((chapter) => {
               const isFreePreview = chapter.startPage <= FREE_SAMPLE_END_PAGE;

@@ -25,11 +25,13 @@ import {
 import {
   BOOK_ITEM_ID,
   BOTH_BOOKS_ITEM_ID,
+  DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatCustomerId,
   formatSupportContact,
+  IPHONE_BOOK_ITEM_ID,
   normalizeMfsMode,
   SCHEMA_LIMITS,
   SITE_CONTENT_LIMITS,
@@ -235,6 +237,9 @@ export function resolveBookIdFromToken(
   if (token?.courseId === SOFTWARE_BOOK_ITEM_ID) {
     return SOFTWARE_BOOK_ITEM_ID;
   }
+  if (token?.courseId === IPHONE_BOOK_ITEM_ID) {
+    return IPHONE_BOOK_ITEM_ID;
+  }
   return BOOK_ITEM_ID;
 }
 
@@ -261,6 +266,9 @@ export function canTokenAccessBook(
     if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
       return bookId === SOFTWARE_BOOK_ITEM_ID;
     }
+    if (token.courseId === IPHONE_BOOK_ITEM_ID) {
+      return bookId === IPHONE_BOOK_ITEM_ID;
+    }
     if (token.courseId === BOOK_ITEM_ID) {
       return bookId === BOOK_ITEM_ID;
     }
@@ -271,6 +279,9 @@ export function canTokenAccessBook(
   }
   if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
     return bookId === SOFTWARE_BOOK_ITEM_ID;
+  }
+  if (token.courseId === IPHONE_BOOK_ITEM_ID) {
+    return bookId === IPHONE_BOOK_ITEM_ID;
   }
   if (token.accessScope === 'book') {
     return bookId === BOOK_ITEM_ID;
@@ -646,6 +657,8 @@ function mapStoreSettingsDoc(
   const fallback =
     settingId === 'software_book'
       ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : settingId === 'iphone_book'
+      ? DEFAULT_IPHONE_BOOK_SETTINGS
       : DEFAULT_STORE_SETTINGS;
   const rawTone = String(data.announcementTone ?? 'info');
   const announcementTone: AnnouncementTone =
@@ -704,6 +717,8 @@ export function subscribeToStoreSettings(
   const fallback =
     settingId === 'software_book'
       ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : settingId === 'iphone_book'
+      ? DEFAULT_IPHONE_BOOK_SETTINGS
       : DEFAULT_STORE_SETTINGS;
   return onSnapshot(
     doc(db, 'storeSettings', settingId),
@@ -727,6 +742,8 @@ export async function fetchStoreSettings(
   const fallback =
     settingId === 'software_book'
       ? DEFAULT_SOFTWARE_BOOK_SETTINGS
+      : settingId === 'iphone_book'
+      ? DEFAULT_IPHONE_BOOK_SETTINGS
       : DEFAULT_STORE_SETTINGS;
   try {
     const snap = await getDoc(doc(db, 'storeSettings', settingId));
@@ -1248,6 +1265,8 @@ export async function payOrderWithWallet(
           ? BOTH_BOOKS_ITEM_ID
           : input.orderCategory === 'book' && itemId === SOFTWARE_BOOK_ITEM_ID
           ? SOFTWARE_BOOK_ITEM_ID
+          : input.orderCategory === 'book' && itemId === IPHONE_BOOK_ITEM_ID
+          ? IPHONE_BOOK_ITEM_ID
           : '';
 
       batch.set(doc(db, 'accessTokens', tokenCode), {
@@ -1635,6 +1654,9 @@ export async function approveOrderAndIssueToken(params: {
       : order.orderCategory === 'book' &&
         order.itemId === SOFTWARE_BOOK_ITEM_ID
       ? SOFTWARE_BOOK_ITEM_ID
+      : order.orderCategory === 'book' &&
+        order.itemId === IPHONE_BOOK_ITEM_ID
+      ? IPHONE_BOOK_ITEM_ID
       : '';
 
   const defaultNote =
@@ -1995,7 +2017,11 @@ export async function toggleAccessTokenStatus(
 
 export async function updateTokenBookAccessAdmin(
   tokenCode: string,
-  nextCourseId: '' | typeof SOFTWARE_BOOK_ITEM_ID | typeof BOTH_BOOKS_ITEM_ID
+  nextCourseId:
+    | ''
+    | typeof SOFTWARE_BOOK_ITEM_ID
+    | typeof IPHONE_BOOK_ITEM_ID
+    | typeof BOTH_BOOKS_ITEM_ID
 ): Promise<void> {
   const path = `accessTokens/${tokenCode}`;
   try {
@@ -6200,6 +6226,7 @@ function mapComboBundleDoc(
   const includedBookTarget: ComboBookTarget =
     rawBook === BOOK_ITEM_ID ||
     rawBook === SOFTWARE_BOOK_ITEM_ID ||
+    rawBook === IPHONE_BOOK_ITEM_ID ||
     rawBook === BOTH_BOOKS_ITEM_ID
       ? rawBook
       : '';

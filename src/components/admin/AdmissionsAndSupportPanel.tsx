@@ -40,6 +40,7 @@ import {
   computeTrainingFeeSummary,
   formatCustomerId,
   formatSupportContact,
+  IPHONE_BOOK_ITEM_ID,
   SCHEMA_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
   TRAINING_TOTAL_FEE_BDT,
@@ -2693,8 +2694,11 @@ export const TokensView: React.FC<TokensViewProps> = ({
                 <option value={SOFTWARE_BOOK_ITEM_ID}>
                   Software Book (26p)
                 </option>
+                <option value={IPHONE_BOOK_ITEM_ID}>
+                  iPhone A2Z Manual (15 CH)
+                </option>
                 <option value={BOTH_BOOKS_ITEM_ID}>
-                  Both Books (1+1 Combo)
+                  All Books Combo
                 </option>
               </select>
             </div>
@@ -2860,7 +2864,9 @@ export const TokensView: React.FC<TokensViewProps> = ({
                           <span className="ml-1 text-slate-600">
                             (
                             {isBoth
-                              ? 'Both Books'
+                              ? 'All Books'
+                              : t.courseId === IPHONE_BOOK_ITEM_ID
+                              ? 'iPhone A2Z PDF'
                               : t.courseId === SOFTWARE_BOOK_ITEM_ID
                               ? 'Software PDF'
                               : 'Hardware PDF'}

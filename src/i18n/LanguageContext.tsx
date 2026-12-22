@@ -92,8 +92,10 @@ export interface TranslationStrings {
   hero: {
     book01Badge: string;
     book02Badge: string;
+    book03Badge: string;
     chapters18: string;
     chapters12: string;
+    chapters15: string;
     pagesLabel: string;
     trainingStripEyebrow: string;
     trainingStripTitle: string;
@@ -113,12 +115,14 @@ export interface TranslationStrings {
     comboDesc: string;
     buyHardware: string;
     buySoftware: string;
+    buyIphone: string;
     buyBothPrefix: string;
     salesPaused: string;
     haveToken: string;
     tokenProtectedReader: string;
     switchToHardware: string;
     switchToSoftware: string;
+    switchToIphone: string;
     hwFeat1: string;
     hwFeat2: string;
     hwFeat3: string;
@@ -127,6 +131,10 @@ export interface TranslationStrings {
     swFeat2: string;
     swFeat3: string;
     swFeat4: string;
+    ipFeat1: string;
+    ipFeat2: string;
+    ipFeat3: string;
+    ipFeat4: string;
   };
   home: {
     browseSoftwareLicenses: string;
@@ -134,6 +142,7 @@ export interface TranslationStrings {
     applyLiveTraining: string;
     buySoftwarePdf: string;
     buyHardwarePdf: string;
+    buyIphonePdf: string;
     softwareAndTools: string;
     driversAndPinouts: string;
     myAccount: string;
@@ -227,8 +236,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     hero: {
       book01Badge: 'বই ০১ • হার্ডওয়্যার',
       book02Badge: 'বই ০২ • সফটওয়্যার',
+      book03Badge: 'বই ০৩ • আইফোন A2Z',
       chapters18: '১৮ অধ্যায়',
       chapters12: '১২ অধ্যায়',
+      chapters15: '১৫ অধ্যায়',
       pagesLabel: 'পৃষ্ঠা',
       trainingStripEyebrow: 'লাইভ ট্রেনিং ব্যাচ • ঢাকা ও অনলাইন',
       trainingStripTitle: 'আইসি রিভলিং, ডেড বুট রিপেয়ার ও জিট্যাগ প্র্যাকটিক্যাল',
@@ -248,12 +259,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       comboDesc: 'দুইটি সম্পূর্ণ ম্যানুয়াল একসাথে নিন ও সাশ্রয় করুন',
       buyHardware: 'হার্ডওয়্যার কিনুন',
       buySoftware: 'সফটওয়্যার কিনুন',
+      buyIphone: 'আইফোন A2Z কিনুন',
       buyBothPrefix: 'দুইটি একসাথে কিনুন',
       salesPaused: 'বিক্রি সাময়িক বন্ধ',
       haveToken: 'টোকেন আছে? PDF খুলুন',
       tokenProtectedReader: 'টোকেন-সুরক্ষিত ওয়াটারমার্ক রিডার',
       switchToHardware: 'হার্ডওয়্যার বুক দেখুন',
       switchToSoftware: 'সফটওয়্যার বুক দেখুন',
+      switchToIphone: 'আইফোন A2Z বুক দেখুন',
       hwFeat1: 'মাল্টিমিটার, শর্ট কিলার ও হট এয়ারের নিরাপদ ব্যবহার',
       hwFeat2: 'বুট সিকোয়েন্স, PMIC, CPU, UFS ও চার্জিং লাইন ডায়াগনোসিস',
       hwFeat3: 'ডায়োড রিডিং, বোর্ড ভিউ ও স্কেম্যাটিক রিডিং কৌশল',
@@ -262,6 +275,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       swFeat2: 'FRP, KG, MDM, NV ব্যাকআপ ও ডাউনগ্রেড নিরাপদ প্রক্রিয়া',
       swFeat3: 'UnlockTool, Pandora, AMT, EasyJTAG ও UFI বেসিক অপারেশন',
       swFeat4: 'ড্রাইভার এরর, পোর্ট ডিটেকশন ও ডেড-রিস্ক প্রতিরোধ টিপস',
+      ipFeat1: 'iPhone 6 থেকে 16 সেফ ডিসঅ্যাসেম্বলি, পাওয়ার ও বুট সিকোয়েন্স',
+      ipFeat2: 'Panic Full লগ ডিকোডিং মাস্টারক্লাস ও ৬টি ভেক্টর ডায়াগ্রাম',
+      ipFeat3: 'Tristar/Hydra, ব্যাকলাইট, Face ID ও স্যান্ডউইচ বোর্ড স্প্লিট',
+      ipFeat4: 'DFU এরর কোড, ৩০টি ভাইভা প্রশ্নোত্তর ও ২০-পয়েন্ট QC শিট',
     },
     home: {
       browseSoftwareLicenses: 'সফটওয়্যার লাইসেন্স দেখুন',
@@ -269,6 +286,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       applyLiveTraining: 'লাইভ ট্রেনিং আবেদন',
       buySoftwarePdf: 'সফটওয়্যার PDF কিনুন',
       buyHardwarePdf: 'হার্ডওয়্যার PDF কিনুন',
+      buyIphonePdf: 'আইফোন A2Z PDF কিনুন',
       softwareAndTools: 'সফটওয়্যার ও টুলস',
       driversAndPinouts: 'ড্রাইভার ও পিনআউট',
       myAccount: 'আমার অ্যাকাউন্ট',
@@ -360,8 +378,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     hero: {
       book01Badge: 'Book 01 • Hardware',
       book02Badge: 'Book 02 • Software',
+      book03Badge: 'Book 03 • iPhone A2Z',
       chapters18: '18 Chapters',
       chapters12: '12 Chapters',
+      chapters15: '15 Chapters',
       pagesLabel: 'Pages',
       trainingStripEyebrow: 'Live Training Batch • Dhaka & Online',
       trainingStripTitle: 'Hands-On IC Reballing, Dead Boot Repair & JTAG',
@@ -381,12 +401,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       comboDesc: 'Get both complete manuals together and save more',
       buyHardware: 'Buy Hardware',
       buySoftware: 'Buy Software',
+      buyIphone: 'Buy iPhone A2Z',
       buyBothPrefix: 'Buy Both',
       salesPaused: 'Sales Paused',
       haveToken: 'Have a Token? Open PDF',
       tokenProtectedReader: 'Token-protected watermarked reader',
       switchToHardware: 'View Hardware Book',
       switchToSoftware: 'View Software Book',
+      switchToIphone: 'View iPhone A2Z Book',
       hwFeat1: 'Safe multimeter, short killer & hot air station usage',
       hwFeat2: 'Boot sequence, PMIC, CPU, UFS & charging line diagnostics',
       hwFeat3: 'Diode mode readings, boardview & schematic techniques',
@@ -395,6 +417,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       swFeat2: 'Safe FRP, KG, MDM, NV backup & downgrade methods',
       swFeat3: 'UnlockTool, Pandora, AMT, EasyJTAG & UFI fundamentals',
       swFeat4: 'Driver error fixes, port detection & dead-risk prevention',
+      ipFeat1: 'iPhone 6 to 16 disassembly, power rails & boot sequence',
+      ipFeat2: 'Panic Full log decoding masterclass & 6 vector diagrams',
+      ipFeat3: 'Tristar/Hydra, backlight, Face ID & sandwich board split',
+      ipFeat4: 'DFU error codes, 30 viva Q&As & 20-point QC checklist',
     },
     home: {
       browseSoftwareLicenses: 'Browse Software Licenses',
@@ -402,6 +428,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       applyLiveTraining: 'Apply Live Training',
       buySoftwarePdf: 'Buy Software PDF',
       buyHardwarePdf: 'Buy Hardware PDF',
+      buyIphonePdf: 'Buy iPhone A2Z PDF',
       softwareAndTools: 'Software & Tools',
       driversAndPinouts: 'Drivers & Pinouts',
       myAccount: 'My Account',
@@ -493,8 +520,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     hero: {
       book01Badge: 'बुक 01 • हार्डवेयर',
       book02Badge: 'बुक 02 • सॉफ्टवेयर',
+      book03Badge: 'बुक 03 • आईफोन A2Z',
       chapters18: '18 अध्याय',
       chapters12: '12 अध्याय',
+      chapters15: '15 अध्याय',
       pagesLabel: 'पृष्ठ',
       trainingStripEyebrow: 'लाइव ट्रेनिंग बैच • ढाका और ऑनलाइन',
       trainingStripTitle: 'IC रीबॉलिंग, डेड बूट रिपेयर और JTAG प्रैक्टिकल',
@@ -514,12 +543,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       comboDesc: 'दोनों संपूर्ण मैनुअल एक साथ लें और बचत करें',
       buyHardware: 'हार्डवेयर खरीदें',
       buySoftware: 'सॉफ्टवेयर खरीदें',
+      buyIphone: 'आईफोन A2Z खरीदें',
       buyBothPrefix: 'दोनों खरीदें',
       salesPaused: 'बिक्री रोकी गई है',
       haveToken: 'टोकन है? PDF खोलें',
       tokenProtectedReader: 'टोकन-सुरक्षित वॉटरमार्क रीडर',
       switchToHardware: 'हार्डवेयर बुक देखें',
       switchToSoftware: 'सॉफ्टवेयर बुक देखें',
+      switchToIphone: 'आईफोन A2Z बुक देखें',
       hwFeat1: 'मल्टीमीटर, शॉर्ट किलर और हॉट एयर का सुरक्षित उपयोग',
       hwFeat2: 'बूट सीक्वेंस, PMIC, CPU, UFS और चार्जिंग लाइन डायग्नोसिस',
       hwFeat3: 'डायोड रीडिंग, बोर्डव्यू और स्कीमैटिक तकनीक',
@@ -528,6 +559,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       swFeat2: 'सुरक्षित FRP, KG, MDM, NV बैकअप और डाउनग्रेड तरीके',
       swFeat3: 'UnlockTool, Pandora, AMT, EasyJTAG और UFI बेसिक्स',
       swFeat4: 'ड्राइवर एरर, पोर्ट डिटेक्शन और डेड-रिस्क से बचाव टिप्स',
+      ipFeat1: 'iPhone 6 से 16 सेफ डिसअसेंबली, पावर और बूट सीक्वेंस',
+      ipFeat2: 'Panic Full लॉग डिकोडिंग और 6 वेक्टर सर्किट डायग्राम',
+      ipFeat3: 'Tristar/Hydra, बैकलाइट, Face ID और सैंडविच बोर्ड स्प्लिट',
+      ipFeat4: 'DFU एरर कोड, 30 वाइवा प्रश्नोत्तर और 20-पॉइंट QC शीट',
     },
     home: {
       browseSoftwareLicenses: 'सॉफ्टवेयर लाइसेंस देखें',
@@ -535,6 +570,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       applyLiveTraining: 'लाइव ट्रेनिंग आवेदन',
       buySoftwarePdf: 'सॉफ्टवेयर PDF खरीदें',
       buyHardwarePdf: 'हार्डवेयर PDF खरीदें',
+      buyIphonePdf: 'आईफोन A2Z PDF खरीदें',
       softwareAndTools: 'सॉफ्टवेयर और टूल्स',
       driversAndPinouts: 'ड्राइवर और पिनआउट',
       myAccount: 'मेरा अकाउंट',
@@ -626,8 +662,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
     hero: {
       book01Badge: 'کتاب 01 • ہارڈویئر',
       book02Badge: 'کتاب 02 • سافٹ ویئر',
+      book03Badge: 'کتاب 03 • آئی فون A2Z',
       chapters18: '18 ابواب',
       chapters12: '12 ابواب',
+      chapters15: '15 ابواب',
       pagesLabel: 'صفحات',
       trainingStripEyebrow: 'لائیو ٹریننگ بیچ • ڈھاکہ اور آن لائن',
       trainingStripTitle: 'IC ری بالنگ، ڈیڈ بوٹ ریپیئر اور JTAG پریکٹیکل',
@@ -647,12 +685,14 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       comboDesc: 'دونوں مکمل مینوئل ایک ساتھ لیں اور بچت کریں',
       buyHardware: 'ہارڈویئر خریدیں',
       buySoftware: 'سافٹ ویئر خریدیں',
+      buyIphone: 'آئی فون A2Z خریدیں',
       buyBothPrefix: 'دونوں خریدیں',
       salesPaused: 'فروخت عارضی بند ہے',
       haveToken: 'ٹوکن ہے؟ PDF کھولیں',
       tokenProtectedReader: 'ٹوکن سے محفوظ واٹر مارک ریڈر',
       switchToHardware: 'ہارڈویئر بک دیکھیں',
       switchToSoftware: 'سافٹ ویئر بک دیکھیں',
+      switchToIphone: 'آئی فون A2Z بک دیکھیں',
       hwFeat1: 'ملٹی میٹر، شارٹ کلر اور ہاٹ ایئر کا محفوظ استعمال',
       hwFeat2: 'بوٹ سیکوئنس، PMIC، CPU، UFS اور چارجنگ لائن تشخیص',
       hwFeat3: 'ڈائیوڈ ریڈنگ، بورڈ ویو اور اسکیمیٹک تکنیک',
@@ -661,6 +701,10 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       swFeat2: 'محفوظ FRP، KG، MDM، NV بیک اپ اور ڈاؤن گریڈ طریقے',
       swFeat3: 'UnlockTool، Pandora، AMT، EasyJTAG اور UFI بنیادی باتیں',
       swFeat4: 'ڈرائیور ایرر، پورٹ ڈیٹیکشن اور ڈیڈ رسک سے بچاؤ کے ٹپس',
+      ipFeat1: 'iPhone 6 سے 16 ڈس اسمبلی، پاور اور بوٹ سیکوئنس',
+      ipFeat2: 'Panic Full لاگ ڈیکوڈنگ اور 6 ویکٹر ڈایاگرام',
+      ipFeat3: 'Tristar/Hydra، بیک لائٹ، Face ID اور سینڈوچ بورڈ اسپلٹ',
+      ipFeat4: 'DFU ایرر کوڈز، 30 وائیوا سوالات اور 20-پوائنٹ QC شیٹ',
     },
     home: {
       browseSoftwareLicenses: 'سافٹ ویئر لائسنس دیکھیں',
@@ -668,6 +712,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       applyLiveTraining: 'لائیو ٹریننگ درخواست',
       buySoftwarePdf: 'سافٹ ویئر PDF خریدیں',
       buyHardwarePdf: 'ہارڈویئر PDF خریدیں',
+      buyIphonePdf: 'آئی فون A2Z PDF خریدیں',
       softwareAndTools: 'سافٹ ویئر اور ٹولز',
       driversAndPinouts: 'ڈرائیورز اور پن آؤٹ',
       myAccount: 'میرا اکاؤنٹ',

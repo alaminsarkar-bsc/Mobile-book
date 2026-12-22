@@ -15,9 +15,13 @@ import {
 import { BookCoverArt } from './BookCoverArt';
 import {
   BOOK_ITEM_ID,
+  DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
   formatSupportContact,
   FREE_SAMPLE_END_PAGE,
+  IPHONE_BOOK_ITEM_ID,
+  IPHONE_FREE_SAMPLE_END_PAGE,
+  IPHONE_TOTAL_BOOK_PAGES,
   SOFTWARE_BOOK_ITEM_ID,
   SOFTWARE_TOTAL_BOOK_PAGES,
   TOTAL_BOOK_PAGES,
@@ -32,6 +36,7 @@ interface StorefrontHeroProps {
   onSelectBook: (bookId: BookId) => void;
   hardwareSettings: StoreSettings;
   softwareSettings: StoreSettings;
+  iphoneSettings?: StoreSettings;
   siteContent?: SiteContent;
   onBuyClick: (bookId: BookId) => void;
   onOpenSample: (bookId: BookId) => void;
@@ -45,6 +50,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   onSelectBook,
   hardwareSettings,
   softwareSettings,
+  iphoneSettings = DEFAULT_IPHONE_BOOK_SETTINGS,
   siteContent = DEFAULT_SITE_CONTENT,
   onBuyClick,
   onOpenSample,
@@ -54,7 +60,12 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 }) => {
   const { t } = useLanguage();
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
-  const activeSettings = isSoftware ? softwareSettings : hardwareSettings;
+  const isIphone = selectedBookId === IPHONE_BOOK_ITEM_ID;
+  const activeSettings = isIphone
+    ? iphoneSettings
+    : isSoftware
+    ? softwareSettings
+    : hardwareSettings;
 
   const discountPercent =
     activeSettings.regularPriceBdt > activeSettings.priceBdt
@@ -65,22 +76,56 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
         )
       : 0;
 
-  const totalPages = isSoftware ? SOFTWARE_TOTAL_BOOK_PAGES : TOTAL_BOOK_PAGES;
+  const totalPages = isIphone
+    ? IPHONE_TOTAL_BOOK_PAGES
+    : isSoftware
+    ? SOFTWARE_TOTAL_BOOK_PAGES
+    : TOTAL_BOOK_PAGES;
 
-  const features = isSoftware
+  const sampleLabel = isIphone
+    ? `${t.hero.readFreeSampleBtn} (Ch 1)`
+    : `${t.hero.readFreeSampleBtn} (1–${FREE_SAMPLE_END_PAGE})`;
+
+  const features = isIphone
+    ? [t.hero.ipFeat1, t.hero.ipFeat2, t.hero.ipFeat3, t.hero.ipFeat4]
+    : isSoftware
     ? [t.hero.swFeat1, t.hero.swFeat2, t.hero.swFeat3, t.hero.swFeat4]
     : [t.hero.hwFeat1, t.hero.hwFeat2, t.hero.hwFeat3, t.hero.hwFeat4];
+
+  const accentText = isIphone
+    ? 'text-[#9A4A10]'
+    : isSoftware
+    ? 'text-emerald-700'
+    : 'text-blue-700';
+
+  const buyBtnClass = isIphone
+    ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
+    : isSoftware
+    ? 'bg-[#062E2B] hover:bg-[#0A4742]'
+    : 'bg-[#0B1F4D] hover:bg-[#132F73]';
+
+  const nextBookId: BookId = isIphone
+    ? BOOK_ITEM_ID
+    : isSoftware
+    ? IPHONE_BOOK_ITEM_ID
+    : SOFTWARE_BOOK_ITEM_ID;
+
+  const nextBookLabel = isIphone
+    ? `${t.hero.switchToHardware} (৳${hardwareSettings.priceBdt})`
+    : isSoftware
+    ? `${t.hero.switchToIphone} (৳${iphoneSettings.priceBdt})`
+    : `${t.hero.switchToSoftware} (৳${softwareSettings.priceBdt})`;
 
   return (
     <section id="hero" className="bg-white border-b border-slate-200">
       <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-6 sm:py-8 lg:py-12">
-        {/* Clean Dual-Book Selector Bar */}
-        <div className="mb-8 lg:mb-10 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {/* Clean 3-Book Selector Bar */}
+        <div className="mb-8 lg:mb-10 grid grid-cols-1 md:grid-cols-3 gap-3">
           <button
             type="button"
             onClick={() => onSelectBook(BOOK_ITEM_ID)}
             className={`text-left p-4 rounded-md border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
-              !isSoftware
+              !isSoftware && !isIphone
                 ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                 : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-slate-100'
             }`}
@@ -88,13 +133,13 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             <div className="flex items-start gap-3 min-w-0">
               <Cpu
                 className={`w-5 h-5 mt-0.5 shrink-0 ${
-                  !isSoftware ? 'text-blue-300' : 'text-blue-700'
+                  !isSoftware && !isIphone ? 'text-blue-300' : 'text-blue-700'
                 }`}
               />
               <div className="min-w-0">
                 <span
                   className={`block text-[10px] font-mono uppercase tracking-wider font-semibold ${
-                    !isSoftware ? 'text-blue-200' : 'text-blue-700'
+                    !isSoftware && !isIphone ? 'text-blue-200' : 'text-blue-700'
                   }`}
                 >
                   {t.hero.book01Badge}
@@ -104,7 +149,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 </span>
                 <span
                   className={`block text-xs mt-0.5 tabular-nums ${
-                    !isSoftware ? 'text-blue-100/80' : 'text-slate-500'
+                    !isSoftware && !isIphone ? 'text-blue-100/80' : 'text-slate-500'
                   }`}
                 >
                   {t.hero.chapters18} · {TOTAL_BOOK_PAGES} {t.hero.pagesLabel}
@@ -113,7 +158,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
             </div>
             <span
               className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
-                !isSoftware ? 'text-white' : 'text-slate-900'
+                !isSoftware && !isIphone ? 'text-white' : 'text-slate-900'
               }`}
             >
               ৳{hardwareSettings.priceBdt}
@@ -161,6 +206,50 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               }`}
             >
               ৳{softwareSettings.priceBdt}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectBook(IPHONE_BOOK_ITEM_ID)}
+            className={`text-left p-4 rounded-md border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+              isIphone
+                ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-amber-300 hover:bg-amber-50/40'
+            }`}
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <BookOpen
+                className={`w-5 h-5 mt-0.5 shrink-0 ${
+                  isIphone ? 'text-amber-300' : 'text-[#9A4A10]'
+                }`}
+              />
+              <div className="min-w-0">
+                <span
+                  className={`block text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                    isIphone ? 'text-amber-200' : 'text-[#9A4A10]'
+                  }`}
+                >
+                  {t.hero.book03Badge} · NEW
+                </span>
+                <span className="block text-sm font-bold truncate mt-0.5">
+                  {iphoneSettings.bookTitle}
+                </span>
+                <span
+                  className={`block text-xs mt-0.5 tabular-nums ${
+                    isIphone ? 'text-amber-100/85' : 'text-slate-500'
+                  }`}
+                >
+                  {t.hero.chapters15} · ~{IPHONE_TOTAL_BOOK_PAGES} {t.hero.pagesLabel}
+                </span>
+              </div>
+            </div>
+            <span
+              className={`font-mono text-base font-extrabold tabular-nums shrink-0 ${
+                isIphone ? 'text-white' : 'text-slate-900'
+              }`}
+            >
+              ৳{iphoneSettings.priceBdt}
             </span>
           </button>
         </div>
@@ -213,24 +302,21 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
           <div className="lg:col-span-5 flex flex-col items-center">
             <BookCoverArt
               title={activeSettings.bookTitle}
-              variant={isSoftware ? 'software' : 'hardware'}
+              variant={isIphone ? 'iphone' : isSoftware ? 'software' : 'hardware'}
             />
             <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs font-mono text-slate-600 text-center">
               <button
                 type="button"
                 onClick={() => onOpenSample(selectedBookId)}
-                className={`min-h-[40px] inline-flex items-center gap-1.5 font-medium underline underline-offset-4 cursor-pointer ${
-                  isSoftware
-                    ? 'text-emerald-700 hover:text-emerald-800'
-                    : 'text-blue-700 hover:text-blue-800'
-                }`}
+                className={`min-h-[40px] inline-flex items-center gap-1.5 font-medium underline underline-offset-4 cursor-pointer ${accentText}`}
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                {t.hero.readFreeSampleBtn} (1–{FREE_SAMPLE_END_PAGE})
+                {sampleLabel}
               </button>
               <span className="hidden sm:inline text-slate-300">|</span>
               <span className="tabular-nums">
-                {totalPages} {t.hero.pagesLabel} · {t.hero.instantTokenLabel}
+                {isIphone ? `~${totalPages}` : totalPages} {t.hero.pagesLabel} ·{' '}
+                {t.hero.instantTokenLabel}
               </span>
             </div>
           </div>
@@ -238,11 +324,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
           {/* Right Column: Contiguous Purchase Module */}
           <div className="lg:col-span-7">
             <p
-              className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold mb-3 ${
-                isSoftware ? 'text-emerald-700' : 'text-blue-700'
-              }`}
+              className={`text-xs font-mono uppercase tracking-[0.14em] font-semibold mb-3 ${accentText}`}
             >
-              {isSoftware
+              {isIphone
+                ? '2nd Edition 2026 · iPhone Chip-Level & Panic Log Guide'
+                : isSoftware
                 ? siteContent.heroEyebrowSoftware
                 : siteContent.heroEyebrowHardware}
             </p>
@@ -264,11 +350,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 <span className="font-semibold text-slate-900 block">
                   {siteContent.founderName}
                 </span>
-                <span
-                  className={`block text-[11px] font-medium ${
-                    isSoftware ? 'text-emerald-700' : 'text-blue-700'
-                  }`}
-                >
+                <span className={`block text-[11px] font-medium ${accentText}`}>
                   {siteContent.heroAuthorTagline}
                 </span>
               </div>
@@ -277,7 +359,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   {t.hero.curriculum}
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {isSoftware ? t.hero.chapters12 : t.hero.chapters18}
+                  {isIphone
+                    ? t.hero.chapters15
+                    : isSoftware
+                    ? t.hero.chapters12
+                    : t.hero.chapters18}
                 </span>
               </div>
               <div>
@@ -285,7 +371,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   {t.hero.length}
                 </span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {totalPages} {t.hero.pagesLabel}
+                  {isIphone ? `~${totalPages}` : totalPages} {t.hero.pagesLabel}
                 </span>
               </div>
               <div>
@@ -339,7 +425,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 ))}
               </ul>
 
-              {hardwareSettings.comboFreeBookEnabled && (
+              {hardwareSettings.comboFreeBookEnabled && !isIphone && (
                 <div className="mb-5 bg-emerald-50 border border-emerald-200 rounded-md px-4 py-3 text-xs text-emerald-950 flex items-start gap-2">
                   <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   <div>
@@ -358,15 +444,13 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   type="button"
                   disabled={!activeSettings.isAvailable}
                   onClick={() => onBuyClick(selectedBookId)}
-                  className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer ${
-                    isSoftware
-                      ? 'bg-[#062E2B] hover:bg-[#0A4742]'
-                      : 'bg-[#0B1F4D] hover:bg-[#132F73]'
-                  }`}
+                  className={`flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 disabled:bg-slate-400 text-white font-semibold rounded-md transition-colors cursor-pointer ${buyBtnClass}`}
                 >
                   <span>
                     {activeSettings.isAvailable
-                      ? hardwareSettings.comboFreeBookEnabled
+                      ? isIphone
+                        ? `${t.hero.buyIphone} — ৳${activeSettings.priceBdt}`
+                        : hardwareSettings.comboFreeBookEnabled
                         ? `${t.hero.buyBothPrefix} — ৳${activeSettings.priceBdt}`
                         : `${isSoftware ? t.hero.buySoftware : t.hero.buyHardware} — ৳${activeSettings.priceBdt}`
                       : t.hero.salesPaused}
@@ -379,11 +463,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   onClick={() => onOpenTokenReader(selectedBookId)}
                   className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 text-slate-800 font-semibold rounded-md transition-colors cursor-pointer"
                 >
-                  <KeyRound
-                    className={`w-4 h-4 ${
-                      isSoftware ? 'text-emerald-700' : 'text-blue-700'
-                    }`}
-                  />
+                  <KeyRound className={`w-4 h-4 ${accentText}`} />
                   <span>{t.hero.haveToken}</span>
                 </button>
               </div>
@@ -399,7 +479,12 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <span className="inline-flex items-center gap-1.5">
                       <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>{t.hero.tokenProtectedReader}</span>
+                      <span>
+                        {t.hero.tokenProtectedReader}
+                        {isIphone
+                          ? ` · Free Ch 1 (1–${IPHONE_FREE_SAMPLE_END_PAGE})`
+                          : ''}
+                      </span>
                     </span>
                     <span className="text-slate-300">·</span>
                     <a
@@ -425,14 +510,10 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 
               <button
                 type="button"
-                onClick={() =>
-                  onSelectBook(isSoftware ? BOOK_ITEM_ID : SOFTWARE_BOOK_ITEM_ID)
-                }
+                onClick={() => onSelectBook(nextBookId)}
                 className="font-semibold text-blue-700 hover:underline cursor-pointer"
               >
-                {isSoftware
-                  ? `${t.hero.switchToHardware} (৳${hardwareSettings.priceBdt})`
-                  : `${t.hero.switchToSoftware} (৳${softwareSettings.priceBdt})`}
+                {nextBookLabel}
               </button>
             </div>
           </div>

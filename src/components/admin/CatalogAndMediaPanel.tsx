@@ -68,6 +68,24 @@ interface BooksSettingsViewProps {
   savingSwSettings: boolean;
   swSettingsSavedMsg: string;
   onSaveSoftwareBook: (e: React.FormEvent) => void;
+  iphoneSettings: StoreSettings;
+  ipFormSettings: {
+    bookTitle: string;
+    bookSubtitle: string;
+    isAvailable: boolean;
+  };
+  onChangeIpFormSettings: (next: {
+    bookTitle: string;
+    bookSubtitle: string;
+    isAvailable: boolean;
+  }) => void;
+  ipPriceInput: string;
+  onChangeIpPriceInput: (val: string) => void;
+  ipRegularPriceInput: string;
+  onChangeIpRegularPriceInput: (val: string) => void;
+  savingIpSettings: boolean;
+  ipSettingsSavedMsg: string;
+  onSaveIphoneBook: (e: React.FormEvent) => void;
 }
 
 export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
@@ -91,13 +109,23 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
   savingSwSettings,
   swSettingsSavedMsg,
   onSaveSoftwareBook,
+  iphoneSettings,
+  ipFormSettings,
+  onChangeIpFormSettings,
+  ipPriceInput,
+  onChangeIpPriceInput,
+  ipRegularPriceInput,
+  onChangeIpRegularPriceInput,
+  savingIpSettings,
+  ipSettingsSavedMsg,
+  onSaveIphoneBook,
 }) => {
   return (
     <div className="space-y-6">
       <AdminSubjectHeader
         subjectGroup="Catalog · Repair Books"
-        title="PDF Books Catalog & 1+1 Free Combo Offer"
-        description="হার্ডওয়্যার ৩০৮ পৃষ্ঠার বই ও সফটওয়্যার ২৬ পৃষ্ঠার বইয়ের শিরোনাম, মূল্য এবং ১টি কিনলে আরেকটি ফ্রি অফার আলাদাভাবে নিয়ন্ত্রণ করুন।"
+        title="PDF Books Catalog & Combo Offer Settings"
+        description="হার্ডওয়্যার ৩০৮ পৃষ্ঠার বই, সফটওয়্যার ২৬ পৃষ্ঠার বই এবং নতুন iPhone Repair A2Z ১৫ অধ্যায়ের বইয়ের শিরোনাম, মূল্য ও অর্ডার স্ট্যাটাস আলাদাভাবে নিয়ন্ত্রণ করুন।"
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
@@ -384,6 +412,143 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
             >
               {savingSwSettings && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Save Book 02 Settings</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Book 03: iPhone Repair A2Z Training Manual */}
+        <form
+          onSubmit={onSaveIphoneBook}
+          className="bg-white border border-[#1E3A5F]/25 rounded-lg p-5 sm:p-6 space-y-4 xl:col-span-2"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span className="text-[11px] font-mono uppercase text-[#9A4A10] font-semibold">
+                Book 03 · iPhone Repair A2Z Manual (15 Chapters · ~70 Pages)
+              </span>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">
+                iPhone Repair A2Z Manual Settings
+              </h3>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1E3A5F]/5 border border-[#1E3A5F]/20 text-[#1E3A5F] text-xs font-mono font-semibold rounded-md shrink-0">
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Protected Reader · Ch 1 Free Sample</span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  iPhone Book Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={160}
+                  value={ipFormSettings.bookTitle}
+                  onChange={(e) =>
+                    onChangeIpFormSettings({
+                      ...ipFormSettings,
+                      bookTitle: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  iPhone Book Subtitle / Description
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  minLength={3}
+                  maxLength={320}
+                  value={ipFormSettings.bookSubtitle}
+                  onChange={(e) =>
+                    onChangeIpFormSettings({
+                      ...ipFormSettings,
+                      bookSubtitle: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Selling Price (৳) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={SCHEMA_LIMITS.priceBdt.min}
+                    max={SCHEMA_LIMITS.priceBdt.max}
+                    value={ipPriceInput}
+                    onChange={(e) => onChangeIpPriceInput(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                  />
+                  <span className="block text-[11px] text-slate-500 mt-1">
+                    Live: ৳{iphoneSettings.priceBdt.toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Regular Price (৳)
+                  </label>
+                  <input
+                    type="number"
+                    min={SCHEMA_LIMITS.regularPriceBdt.min}
+                    max={SCHEMA_LIMITS.regularPriceBdt.max}
+                    value={ipRegularPriceInput}
+                    onChange={(e) => onChangeIpRegularPriceInput(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={ipFormSettings.isAvailable}
+                  onChange={(e) =>
+                    onChangeIpFormSettings({
+                      ...ipFormSettings,
+                      isAvailable: e.target.checked,
+                    })
+                  }
+                  className="w-4 h-4 accent-[#1E3A5F]"
+                />
+                <span>Accept online orders for Book 03 (iPhone A2Z Manual)</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            {ipSettingsSavedMsg ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <ShieldCheck className="w-4 h-4" />
+                {ipSettingsSavedMsg}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                <BookOpen className="w-3.5 h-3.5 text-[#1E3A5F]" />
+                15 Chapters · 6 Circuit Diagrams · Panic Full &amp; 30 Viva Q&amp;A
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={savingIpSettings}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingIpSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save Book 03 Settings</span>
             </button>
           </div>
         </form>

@@ -11,14 +11,21 @@ export const BOOK_ITEM_ID = 'main-hardware-book';
 export const SOFTWARE_PDF_ASSET_URL = `${BASE_PREFIX}assets/aistudio/Mobile_Software_Repair_Solution_Book.pdf`;
 export const SOFTWARE_TOTAL_BOOK_PAGES = 26;
 export const SOFTWARE_BOOK_ITEM_ID = 'software-repair-book';
+export const IPHONE_BOOK_ITEM_ID = 'iphone-repair-book';
+export const IPHONE_TOTAL_BOOK_PAGES = 70;
+export const IPHONE_READER_SECTIONS = 18;
+export const IPHONE_FREE_SAMPLE_END_PAGE = 4;
 export const BOTH_BOOKS_ITEM_ID = 'both-books';
 export const WALLET_DEPOSIT_ITEM_ID = 'wallet-deposit';
 export const TRAINING_TOTAL_FEE_BDT = 20000;
 export const TRAINING_SEAT_BOOKING_FEE_BDT = 2000;
 
-export type BookId = 'main-hardware-book' | 'software-repair-book';
+export type BookId =
+  | 'main-hardware-book'
+  | 'software-repair-book'
+  | 'iphone-repair-book';
 export type BookAccessTarget = BookId | 'both-books';
-export type StoreSettingId = 'main' | 'software_book';
+export type StoreSettingId = 'main' | 'software_book' | 'iphone_book';
 
 export type PaymentMethod = 'bkash' | 'nagad' | 'rocket' | 'bank' | 'wallet';
 export type MfsChannelMode = 'send_money' | 'payment' | 'agent';
@@ -86,6 +93,7 @@ export type ComboBookTarget =
   | ''
   | 'main-hardware-book'
   | 'software-repair-book'
+  | 'iphone-repair-book'
   | 'both-books';
 export type NoticeTargetView =
   | ''
@@ -981,6 +989,189 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
   isAvailable: true,
   comboFreeBookEnabled: false,
 };
+
+export const DEFAULT_IPHONE_BOOK_SETTINGS: StoreSettings = {
+  bookTitle: 'iPhone Repair A2Z Training Manual',
+  bookSubtitle:
+    'আইফোন রিপেয়ারিং বেসিক থেকে প্রফেশনাল গাইডবুক — ১৫টি সম্পূর্ণ বাংলা অধ্যায়, ৬টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full লগ ডিকোডিং মাস্টারক্লাস, স্যান্ডউইচ বোর্ড স্প্লিট, ৩০টি ভাইভা প্রশ্নোত্তর ও প্র্যাকটিক্যাল ল্যাব শিট।',
+  priceBdt: 499,
+  regularPriceBdt: 999,
+  bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,
+  bkashMode: DEFAULT_STORE_SETTINGS.bkashMode,
+  nagadNumber: DEFAULT_STORE_SETTINGS.nagadNumber,
+  nagadMode: DEFAULT_STORE_SETTINGS.nagadMode,
+  rocketNumber: DEFAULT_STORE_SETTINGS.rocketNumber,
+  rocketMode: DEFAULT_STORE_SETTINGS.rocketMode,
+  bankDetails: DEFAULT_STORE_SETTINGS.bankDetails,
+  whatsappNumber: DEFAULT_STORE_SETTINGS.whatsappNumber,
+  paymentInstructions: DEFAULT_STORE_SETTINGS.paymentInstructions,
+  isAvailable: true,
+  comboFreeBookEnabled: false,
+};
+
+export interface IphoneChapterItem {
+  number: string;
+  sectionId: string;
+  titleBn: string;
+  titleEn: string;
+  category: 'Basic' | 'Intermediate' | 'Advanced' | 'Professional';
+  startPage: number;
+  estimatedPages: number;
+  topics: string;
+}
+
+export const IPHONE_BOOK_CHAPTERS: IphoneChapterItem[] = [
+  {
+    number: '01',
+    sectionId: 'ch-1',
+    titleBn: 'অধ্যায় ১: মোবাইল রিপেয়ারিং-এর ফাউন্ডেশন, টুলস ও ESD নিরাপত্তা',
+    titleEn: 'Foundation, Lab Tools & ESD Safety',
+    category: 'Basic',
+    startPage: 4,
+    estimatedPages: 4,
+    topics: 'নিরাপদ ল্যাব সেটআপ, ESD সুরক্ষা, মাল্টিমিটার ও DC পাওয়ার সাপ্লাইয়ের সঠিক ব্যবহার।',
+  },
+  {
+    number: '02',
+    sectionId: 'ch-2',
+    titleBn: 'অধ্যায় ২: কাস্টমার হিস্ট্রি নেওয়া ও প্রফেশনাল ডায়াগনসিস প্রোটোকল',
+    titleEn: 'Customer History & Pre-Repair Intake',
+    category: 'Basic',
+    startPage: 5,
+    estimatedPages: 4,
+    topics: 'ফোন খোলার আগে সঠিক প্রশ্ন, ইনটেক চেকলিস্ট এবং ৮০% সমস্যা শনাক্ত করার প্রোটোকল।',
+  },
+  {
+    number: '03',
+    sectionId: 'ch-3',
+    titleBn: 'অধ্যায় ৩: আইফোন ইন্টারনাল আর্কিটেকচার ও জেনারেশন পার্থক্য',
+    titleEn: 'Internal Architecture & Parts Pairing',
+    category: 'Basic',
+    startPage: 6,
+    estimatedPages: 3,
+    topics: 'iPhone 6 থেকে iPhone 16 মাদারবোর্ডের বিবর্তন, সাব-সিস্টেম ও Apple Serial Pairing।',
+  },
+  {
+    number: '04',
+    sectionId: 'ch-4',
+    titleBn: 'অধ্যায় ৪: বেসিক রিপেয়ারিং ও সেফ ডিসঅ্যাসেম্বলি',
+    titleEn: 'Safe Disassembly, Screen, Battery & Back Glass',
+    category: 'Basic',
+    startPage: 7,
+    estimatedPages: 5,
+    topics: 'স্ক্রিন না ভেঙে খোলা, তাপমাত্রা প্রোফাইল, ফ্লেক্স সতর্কতা, ব্যাটারি ও ব্যাক গ্লাস রিপ্লেসমেন্ট।',
+  },
+  {
+    number: '05',
+    sectionId: 'ch-5',
+    titleBn: 'অধ্যায় ৫: স্কিমেটিক, বোর্ডভিউ ও আইফোন পাওয়ার সিকোয়েন্স',
+    titleEn: 'Schematics, Boardview & Boot Sequence',
+    category: 'Intermediate',
+    startPage: 8,
+    estimatedPages: 5,
+    topics: 'চিপ-লেভেল স্কিমেটিক, বোর্ডভিউ রিডিং, পাওয়ার রেল ও আইফোন বুট সিকোয়েন্স ডায়াগ্রাম।',
+  },
+  {
+    number: '06',
+    sectionId: 'ch-6',
+    titleBn: 'অধ্যায় ৬: DC Power Supply ডায়াগনসিস ও ডেড ফোন রিপেয়ার',
+    titleEn: 'DC Ammeter Reading & Dead iPhone Repair',
+    category: 'Intermediate',
+    startPage: 9,
+    estimatedPages: 5,
+    topics: '4.2V DC রিডিং বিশ্লেষণ, শর্ট সার্কিট, PMIC, Tristar/Hydra ও ডেড আইফোন ফ্লোচার্ট।',
+  },
+  {
+    number: '07',
+    sectionId: 'ch-7',
+    titleBn: 'অধ্যায় ৭: চার্জিং সিস্টেম, নো-চার্জ ও Tristar/Hydra রিপেয়ার',
+    titleEn: 'Charging System, USB Meter & Tristar/Hydra IC',
+    category: 'Intermediate',
+    startPage: 10,
+    estimatedPages: 4,
+    topics: 'নো-চার্জ, স্লো চার্জ, ফেক চার্জ, Accessory Not Supported ও চার্জিং সার্কিট ডায়াগ্রাম।',
+  },
+  {
+    number: '08',
+    sectionId: 'ch-8',
+    titleBn: 'অধ্যায় ৮: ডিসপ্লে, ব্যাকলাইট, টাচ ও গ্রিন/হোয়াইট স্ক্রিন রিপেয়ার',
+    titleEn: 'Display, Backlight, Touch & Graphics',
+    category: 'Intermediate',
+    startPage: 11,
+    estimatedPages: 4,
+    topics: 'No Display বনাম No Backlight, বুস্ট সার্কিট, টাচ আইসি ও OLED গ্রিন/হোয়াইট স্ক্রিন।',
+  },
+  {
+    number: '09',
+    sectionId: 'ch-9',
+    titleBn: 'অধ্যায় ৯: অডিও, নেটওয়ার্ক, Wi-Fi, ক্যামেরা ও Face ID ট্রাবলশুটিং',
+    titleEn: 'Audio, Baseband, Wi-Fi, Camera & Face ID',
+    category: 'Advanced',
+    startPage: 12,
+    estimatedPages: 5,
+    topics: 'Audio IC, No Service / Blank IMEI, Grayed-out Wi-Fi, ব্ল্যাক ক্যামেরা ও Face ID ফল্ট।',
+  },
+  {
+    number: '10',
+    sectionId: 'ch-10',
+    titleBn: 'অধ্যায় ১০: প্যানিক রিপোর্ট (Panic Full Log) পড়া ও ডিকোড করার মাস্টারক্লাস',
+    titleEn: 'Complete Panic Full Log Reading & Analysis Mastery',
+    category: 'Advanced',
+    startPage: 13,
+    estimatedPages: 7,
+    topics: 'Analytics panic-full লগ, Hex Bitmask, I2C সেন্সর ও ৩ মিনিটে নষ্ট ফ্লেক্স/আইসি শনাক্তকরণ।',
+  },
+  {
+    number: '11',
+    sectionId: 'ch-11',
+    titleBn: 'অধ্যায় ১১: সফটওয়্যার, DFU মোড, iTunes/3uTools এরর কোড ও ডেটা রিকভারি',
+    titleEn: 'Software, DFU Modes, Error Codes & Data Rescue',
+    category: 'Intermediate',
+    startPage: 14,
+    estimatedPages: 4,
+    topics: 'Update বনাম Restore, DFU মোড, এরর কোড ৪০০৫/৯/১৪/৪০১৩ বিশ্লেষণ ও ডেটা রিকভারি।',
+  },
+  {
+    number: '12',
+    sectionId: 'ch-12',
+    titleBn: 'অধ্যায় ১২: মাইক্রো-সোল্ডারিং, BGA Reballing ও IC রিপ্লেসমেন্ট',
+    titleEn: 'Micro-Soldering, Temperature Profiles & Reballing',
+    category: 'Advanced',
+    startPage: 15,
+    estimatedPages: 5,
+    topics: 'প্যাড না তুলে IC খোলা, Black Glue/আন্ডারফিল ক্লিনিং, স্টেনসিল রি-বলিং ও হট এয়ার প্রোফাইল।',
+  },
+  {
+    number: '13',
+    sectionId: 'ch-13',
+    titleBn: 'অধ্যায় ১৩: ডাবল-লেয়ার স্যান্ডউইচ বোর্ড স্প্লিট ও রি-জয়নিং',
+    titleEn: 'Dual-Layer Sandwich Board Split & Reballing',
+    category: 'Professional',
+    startPage: 16,
+    estimatedPages: 4,
+    topics: 'iPhone X–16 স্যান্ডউইচ বোর্ড স্প্লিট, iSocket টেস্ট ফিক্সচার ও মিডল ফ্রেম রি-বলিং।',
+  },
+  {
+    number: '14',
+    sectionId: 'ch-14',
+    titleBn: 'অধ্যায় ১৪: প্রফেশনাল ওয়ার্কফ্লো, ২০-পয়েন্ট QC, প্রাইসিং ও নৈতিকতা',
+    titleEn: 'Shop SOP, Final QC, Pricing & Ethics',
+    category: 'Professional',
+    startPage: 17,
+    estimatedPages: 3,
+    topics: 'ওয়ার্কবেঞ্চ SOP, ২০-পয়েন্ট ফাইনাল QC চেকলিস্ট, সার্ভিস প্রাইসিং ও ব্যবসায়িক নৈতিকতা।',
+  },
+  {
+    number: '15',
+    sectionId: 'ch-15',
+    titleBn: 'অধ্যায় ১৫: ভাইভা প্রশ্নোত্তর, কুইক রেফারেন্স শিট ও সমাপনী মূল্যায়ন',
+    titleEn: 'Viva Exam, Cheat Sheets & Trainer Sign-Off',
+    category: 'Professional',
+    startPage: 18,
+    estimatedPages: 5,
+    topics: '৩০টি বাস্তব ভাইভা প্রশ্নোত্তর, Diode ও Temperature চিট শিট এবং প্রশিক্ষকের স্বাক্ষর ফর্ম।',
+  },
+];
 
 export const SITE_CONTENT_LIMITS = {
   brandShortName: 60,

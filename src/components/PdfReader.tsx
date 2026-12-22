@@ -40,6 +40,10 @@ import {
   BOOK_CHAPTERS,
   BOOK_ITEM_ID,
   FREE_SAMPLE_END_PAGE,
+  IPHONE_BOOK_CHAPTERS,
+  IPHONE_BOOK_ITEM_ID,
+  IPHONE_FREE_SAMPLE_END_PAGE,
+  IPHONE_READER_SECTIONS,
   PDF_ASSET_URL,
   SOFTWARE_BOOK_CHAPTERS,
   SOFTWARE_BOOK_ITEM_ID,
@@ -50,6 +54,7 @@ import {
   type BookId,
   type DeviceChangeRequestRecord,
 } from '../types/bookStore';
+import { IphoneBookViewer } from './IphoneBookViewer';
 import { getCurrentDeviceInfo } from '../utils/deviceIdentity';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -100,7 +105,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [loadedBookId, setLoadedBookId] = useState<BookId | null>(null);
   const [numPages, setNumPages] = useState(
-    initialBookId === SOFTWARE_BOOK_ITEM_ID
+    initialBookId === IPHONE_BOOK_ITEM_ID
+      ? IPHONE_READER_SECTIONS
+      : initialBookId === SOFTWARE_BOOK_ITEM_ID
       ? SOFTWARE_TOTAL_BOOK_PAGES
       : TOTAL_BOOK_PAGES
   );
@@ -159,6 +166,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   } | null>(null);
 
   const isSoftwareBook = activeBookId === SOFTWARE_BOOK_ITEM_ID;
+  const isIphoneBook = activeBookId === IPHONE_BOOK_ITEM_ID;
+  const activeSampleEndPage = isIphoneBook
+    ? IPHONE_FREE_SAMPLE_END_PAGE
+    : FREE_SAMPLE_END_PAGE;
   const hasUnlockedFull = canTokenAccessBook(activeToken, activeBookId);
   const canReadCurrent = hasUnlockedFull || isSampleMode;
   const isComboBothToken = isBothBooksToken(activeToken);
@@ -166,6 +177,23 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     !activeToken || isComboBothToken || isSampleMode;
 
   const bookMeta = useMemo(() => {
+    if (isIphoneBook) {
+      return {
+        title: 'iPhone Repair A2Z Training Manual',
+        shortTitle: 'iPhone A2Z (15 CH)',
+        assetUrl: '',
+        defaultPages: IPHONE_READER_SECTIONS,
+        chapters: IPHONE_BOOK_CHAPTERS.map((ch) => ({
+          number: ch.number,
+          titleBn: ch.titleBn,
+          titleEn: ch.titleEn,
+          startPage: ch.startPage,
+        })),
+        chaptersLabel: '15 Chapters Index',
+        sampleEndHint:
+          'বাকি ১৪টি অধ্যায় (ডিসঅ্যাসেম্বলি, পাওয়ার সিকোয়েন্স, DC ডায়াগনসিস, Panic Full লগ ডিকোডিং, স্যান্ডউইচ বোর্ড স্প্লিট ও ৩০টি ভাইভা প্রশ্নোত্তর) পড়তে বইটি কিনে Access Token নিন।',
+      };
+    }
     if (isSoftwareBook) {
       return {
         title: 'Mobile Software, CPU IMEI & Locks Repair Solution',
@@ -198,7 +226,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       sampleEndHint:
         'বাকি ৩০২ পৃষ্ঠা (PMIC, BGA Reballing, Network, CPU ও Schematic Net Name) পড়তে বইটি কিনে Access Token নিন।',
     };
-  }, [isSoftwareBook]);
+  }, [isIphoneBook, isSoftwareBook]);
 
   const handleVerifyToken = useCallback(async (rawCode: string) => {
     const cleaned = normalizeTokenCode(rawCode);
@@ -293,9 +321,13 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   useEffect(() => {
     if (initialSampleMode && !activeToken) {
       setIsSampleMode(true);
-      setCurrentPage(Math.min(FREE_SAMPLE_END_PAGE, Math.max(1, initialPage)));
+      const limit =
+        initialBookId === IPHONE_BOOK_ITEM_ID
+          ? IPHONE_FREE_SAMPLE_END_PAGE
+          : FREE_SAMPLE_END_PAGE;
+      setCurrentPage(Math.min(limit, Math.max(1, initialPage)));
     }
-  }, [initialSampleMode, initialPage, activeToken]);
+  }, [initialSampleMode, initialPage, initialBookId, activeToken]);
 
   // Sync Escape key & native browser fullscreen exit
   useEffect(() => {
@@ -354,6 +386,26 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   // Load (or reload) PDF document whenever activeBookId or access changes
   useEffect(() => {
     if (!canReadCurrent) return;
+    if (isIphoneBook) {
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
+      }
+      if (loadingTaskRef.current) {
+        void loadingTaskRef.current.destroy();
+        loadingTaskRef.current = null;
+      }
+      if (pdfDoc) {
+        void pdfDoc.cleanup(false);
+        setPdfDoc(null);
+        setLoadedBookId(null);
+      }
+      setLoadingPdf(false);
+      setPdfError('');
+      setNumPages(IPHONE_READER_SECTIONS);
+      setPageJumpInput(String(currentPage));
+      return;
+    }
     if (pdfDoc && loadedBookId === activeBookId) return;
 
     let cancelled = false;
@@ -417,7 +469,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
     // Intentionally keyed on activeBookId & canReadCurrent so switching books reloads cleanly
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canReadCurrent, activeBookId, bookMeta.assetUrl, bookMeta.defaultPages]);
+  }, [canReadCurrent, activeBookId, isIphoneBook, bookMeta.assetUrl, bookMeta.defaultPages]);
 
   const handleSwitchReaderBook = (nextBookId: BookId) => {
     if (nextBookId === activeBookId) return;
@@ -452,11 +504,23 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   }, [zoomMultiplier]);
 
   // Clamp current page in sample mode
-  const maxAllowedPage = hasUnlockedFull ? numPages : FREE_SAMPLE_END_PAGE;
+  const maxAllowedPage = hasUnlockedFull ? numPages : activeSampleEndPage;
+
+  // Keep page jump input synced when navigating interactive iPhone manual
+  useEffect(() => {
+    if (isIphoneBook) {
+      const clamped = Math.max(1, Math.min(maxAllowedPage, currentPage));
+      if (clamped !== currentPage) {
+        setCurrentPage(clamped);
+      }
+      setPageJumpInput(String(clamped));
+    }
+  }, [isIphoneBook, currentPage, maxAllowedPage]);
 
   // Render active page on canvas at high DPI with exact proportional width/height
   useEffect(() => {
     if (
+      isIphoneBook ||
       !pdfDoc ||
       loadedBookId !== activeBookId ||
       !canvasRef.current ||
@@ -557,6 +621,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       }
     };
   }, [
+    isIphoneBook,
     pdfDoc,
     loadedBookId,
     activeBookId,
@@ -845,7 +910,11 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           <div className="flex items-center gap-3 mb-4">
             <div
               className={`w-10 h-10 rounded-md text-white flex items-center justify-center shrink-0 ${
-                isSoftwareBook ? 'bg-[#062E2B]' : 'bg-[#0B1F4D]'
+                isIphoneBook
+                  ? 'bg-[#1E3A5F]'
+                  : isSoftwareBook
+                  ? 'bg-[#062E2B]'
+                  : 'bg-[#0B1F4D]'
               }`}
             >
               <KeyRound className="w-5 h-5" />
@@ -855,17 +924,18 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 Access Token PDF Reader
               </h2>
               <p className="text-xs text-slate-500">
-                {bookMeta.title} ({bookMeta.defaultPages} Pages)
+                {bookMeta.title} ({isIphoneBook ? '~70' : bookMeta.defaultPages}{' '}
+                Pages)
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 mb-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-5">
             <button
               type="button"
               onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
               className={`px-3 py-2 text-xs font-semibold rounded-md border cursor-pointer transition-colors ${
-                !isSoftwareBook
+                !isSoftwareBook && !isIphoneBook
                   ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
@@ -883,12 +953,23 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             >
               Book 02: Software (26 P)
             </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
+              className={`px-3 py-2 text-xs font-semibold rounded-md border cursor-pointer transition-colors ${
+                isIphoneBook
+                  ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-amber-50'
+              }`}
+            >
+              Book 03: iPhone A2Z (15 CH)
+            </button>
           </div>
 
           <p className="text-sm text-slate-600 mb-4 leading-relaxed">
             বইটি সম্পূর্ণ পড়তে আপনার ইস্যুকৃত Access Token কোডটি নিচে লিখুন
             (১টি টোকেনে সর্বোচ্চ <strong>১টি Mobile + ১টি Laptop/PC</strong> চালানো যাবে)। এখনো টোকেন না থাকলে আগে
-            ফ্রি স্যাম্পল (পৃষ্ঠা ১–{FREE_SAMPLE_END_PAGE}) পড়ে দেখতে পারেন।
+            ফ্রি স্যাম্পল (পৃষ্ঠা ১–{activeSampleEndPage}) পড়ে দেখতে পারেন।
           </p>
 
           <div className="mb-4 px-3 py-2 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-600 flex items-center justify-between gap-2">
@@ -1080,8 +1161,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             >
               <BookOpen className="w-4 h-4" />
               <span>
-                Try {isSoftwareBook ? 'Software' : 'Hardware'} Sample (Pages 1–
-                {FREE_SAMPLE_END_PAGE})
+                {isIphoneBook
+                  ? 'Try iPhone A2Z Sample (Cover–Ch 1)'
+                  : `Try ${isSoftwareBook ? 'Software' : 'Hardware'} Sample (Pages 1–${FREE_SAMPLE_END_PAGE})`}
               </span>
             </button>
 
@@ -1147,7 +1229,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   type="button"
                   onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
                   className={`px-2 py-1 rounded cursor-pointer transition-colors ${
-                    !isSoftwareBook
+                    !isSoftwareBook && !isIphoneBook
                       ? 'bg-[#0B1F4D] text-white'
                       : isFullscreen
                       ? 'text-slate-300 hover:text-white'
@@ -1168,6 +1250,19 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   }`}
                 >
                   Software (26 P)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
+                  className={`px-2 py-1 rounded cursor-pointer transition-colors ${
+                    isIphoneBook
+                      ? 'bg-[#1E3A5F] text-white'
+                      : isFullscreen
+                      ? 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  iPhone A2Z (15 CH)
                 </button>
               </div>
             )}
@@ -1197,8 +1292,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                     isFullscreen ? 'text-amber-300' : 'text-amber-700'
                   }`}
                 >
-                  {isSoftwareBook ? 'Software' : 'Hardware'} Sample (1–
-                  {FREE_SAMPLE_END_PAGE})
+                  {isIphoneBook
+                    ? 'iPhone A2Z Sample (1–Ch 1)'
+                    : `${isSoftwareBook ? 'Software' : 'Hardware'} Sample (1–${FREE_SAMPLE_END_PAGE})`}
                 </span>
                 <button
                   type="button"
@@ -1313,29 +1409,31 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <ZoomIn className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => setMagnifierEnabled((v) => !v)}
-              title={
-                magnifierEnabled
-                  ? 'Turn Off Magnifier Glass'
-                  : 'Turn On Magnifier Glass (Loupe)'
-              }
-              aria-label="Toggle Magnifier"
-              aria-pressed={magnifierEnabled}
-              className={`min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded cursor-pointer transition-colors ${
-                magnifierEnabled
-                  ? 'border-amber-500 bg-amber-500 text-slate-950 hover:bg-amber-400'
-                  : isFullscreen
-                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
-            >
-              <ScanSearch className="w-4 h-4" />
-              <span className="hidden xl:inline">Lens</span>
-            </button>
+            {!isIphoneBook && (
+              <button
+                type="button"
+                onClick={() => setMagnifierEnabled((v) => !v)}
+                title={
+                  magnifierEnabled
+                    ? 'Turn Off Magnifier Glass'
+                    : 'Turn On Magnifier Glass (Loupe)'
+                }
+                aria-label="Toggle Magnifier"
+                aria-pressed={magnifierEnabled}
+                className={`min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded cursor-pointer transition-colors ${
+                  magnifierEnabled
+                    ? 'border-amber-500 bg-amber-500 text-slate-950 hover:bg-amber-400'
+                    : isFullscreen
+                    ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
+                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                }`}
+              >
+                <ScanSearch className="w-4 h-4" />
+                <span className="hidden xl:inline">Lens</span>
+              </button>
+            )}
 
-            {magnifierEnabled && (
+            {!isIphoneBook && magnifierEnabled && (
               <button
                 type="button"
                 onClick={() =>
@@ -1441,28 +1539,39 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 </button>
               </div>
               {canSwitchBooksInReader && (
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-semibold">
+                <div className="grid grid-cols-1 gap-1.5 text-[11px] font-semibold">
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                    className={`py-1.5 px-2 rounded border cursor-pointer ${
-                      !isSoftwareBook
+                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                      !isSoftwareBook && !isIphoneBook
                         ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Hardware Book
+                    Book 01: Hardware (308 P)
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(SOFTWARE_BOOK_ITEM_ID)}
-                    className={`py-1.5 px-2 rounded border cursor-pointer ${
+                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
                       isSoftwareBook
                         ? 'bg-[#062E2B] text-white border-[#062E2B]'
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Software Book
+                    Book 02: Software (26 P)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
+                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                      isIphoneBook
+                        ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
+                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    Book 03: iPhone A2Z (15 CH)
                   </button>
                 </div>
               )}
@@ -1472,16 +1581,44 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 type="button"
                 onClick={() => handleSelectChapter(1)}
                 className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                  currentPage <= 3
+                  currentPage === 1 || (!isIphoneBook && currentPage <= 3)
                     ? 'bg-blue-50 text-blue-800 font-semibold'
                     : 'text-slate-700'
                 }`}
               >
-                <span>Cover & Table of Contents</span>
+                <span>{isIphoneBook ? 'Book Cover' : 'Cover & Table of Contents'}</span>
                 <span className="font-mono text-[11px] text-slate-400">P.1</span>
               </button>
+              {isIphoneBook && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectChapter(2)}
+                    className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
+                      currentPage === 2
+                        ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    <span>ভূমিকা ও প্রশিক্ষকের বার্তা (Preface)</span>
+                    <span className="font-mono text-[11px] text-slate-400">P.2</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectChapter(3)}
+                    className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
+                      currentPage === 3
+                        ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                        : 'text-slate-700'
+                    }`}
+                  >
+                    <span>সূচিপত্র (Table of Contents)</span>
+                    <span className="font-mono text-[11px] text-slate-400">P.3</span>
+                  </button>
+                </>
+              )}
               {bookMeta.chapters.map((ch) => {
-                const locked = !hasUnlockedFull && ch.startPage > FREE_SAMPLE_END_PAGE;
+                const locked = !hasUnlockedFull && ch.startPage > activeSampleEndPage;
                 const isActive =
                   currentPage >= ch.startPage &&
                   (bookMeta.chapters.find((next) => next.startPage > ch.startPage)
@@ -1499,7 +1636,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                         : 'hover:bg-slate-50 cursor-pointer'
                     } ${
                       isActive
-                        ? isSoftwareBook
+                        ? isIphoneBook
+                          ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                          : isSoftwareBook
                           ? 'bg-emerald-50 text-emerald-900 font-semibold'
                           : 'bg-blue-50 text-blue-900 font-semibold'
                         : 'text-slate-800'
@@ -1569,7 +1708,20 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             </div>
           )}
 
-          {!loadingPdf && !pdfError && (
+          {isIphoneBook ? (
+            <IphoneBookViewer
+              pageNumber={currentPage}
+              zoomMultiplier={zoomMultiplier}
+              onJumpToChapter={goToPage}
+              hasUnlockedFull={hasUnlockedFull}
+              watermarkText={
+                hasUnlockedFull && activeToken
+                  ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
+                  : 'FREE SAMPLE PREVIEW · AL AMIN HARDWARE ACADEMY'
+              }
+            />
+          ) : (
+            !loadingPdf && !pdfError && (
             <div
               ref={pageWrapperRef}
               onClick={() => {
@@ -1665,6 +1817,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 </div>
               )}
             </div>
+            )
           )}
 
           {/* Floating Zoom Badge during active 2-finger pinch */}
@@ -1675,7 +1828,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {/* Floating Hint when Magnifier Mode is active & waiting for hover/drag */}
-          {magnifierEnabled && !magnifierPos && !loadingPdf && !pdfError && (
+          {!isIphoneBook && magnifierEnabled && !magnifierPos && !loadingPdf && !pdfError && (
             <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none px-3 py-1.5 rounded-full bg-[#0B1F4D]/90 text-white text-[11px] font-medium shadow-lg flex items-center gap-1.5 whitespace-nowrap">
               <ScanSearch className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span>
@@ -1685,19 +1838,29 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {/* Free Sample Upgrade Banner on Last Sample Page */}
-          {!hasUnlockedFull && currentPage >= FREE_SAMPLE_END_PAGE && (
+          {!hasUnlockedFull && currentPage >= activeSampleEndPage && (
             <div
               className={`mt-5 mx-auto max-w-xl w-full text-white rounded-md p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                isSoftwareBook ? 'bg-[#062E2B]' : 'bg-[#0B1F4D]'
+                isIphoneBook
+                  ? 'bg-[#1E3A5F]'
+                  : isSoftwareBook
+                  ? 'bg-[#062E2B]'
+                  : 'bg-[#0B1F4D]'
               }`}
             >
               <div>
                 <h4 className="text-sm font-bold">
-                  Free Sample Ends at Page {FREE_SAMPLE_END_PAGE}
+                  {isIphoneBook
+                    ? 'Free Sample Ends After Chapter 1'
+                    : `Free Sample Ends at Page ${FREE_SAMPLE_END_PAGE}`}
                 </h4>
                 <p
                   className={`text-xs mt-0.5 ${
-                    isSoftwareBook ? 'text-emerald-100' : 'text-blue-100'
+                    isIphoneBook
+                      ? 'text-amber-100'
+                      : isSoftwareBook
+                      ? 'text-emerald-100'
+                      : 'text-blue-100'
                   }`}
                 >
                   {bookMeta.sampleEndHint}
