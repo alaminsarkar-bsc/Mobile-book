@@ -58,6 +58,7 @@ import {
 import { EditorialBookFrontMatter } from './EditorialBookFrontMatter';
 import { IphoneBookViewer } from './IphoneBookViewer';
 import { PdfChapterScrollViewer } from './PdfChapterScrollViewer';
+import { ShareBookButton } from './ShareBookButton';
 import { getCurrentDeviceInfo } from '../utils/deviceIdentity';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -1644,6 +1645,16 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 <span className="hidden sm:inline">Hide Bars</span>
               </button>
             )}
+
+            <ShareBookButton
+              bookId={activeBookId}
+              bookTitle={bookMeta.title}
+              isFree={isCurrentBookFree}
+              pageNumber={currentPage}
+              includePageOption={true}
+              referrerUid={user?.uid}
+              variant={isFullscreen ? 'reader-dark' : 'reader-light'}
+            />
 
             <button
               type="button"

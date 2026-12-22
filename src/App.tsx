@@ -344,10 +344,35 @@ function AppShell() {
     const urlCert = params.get('cert')?.trim();
     const urlView = params.get('view')?.trim().toLowerCase();
     const urlCourse = params.get('course')?.trim();
+    const urlBook = params.get('book')?.trim();
+    const urlRead = params.get('read')?.trim();
+    const urlPage = parseInt(params.get('page')?.trim() || '1', 10);
+    const resolvedBookId: BookId | null =
+      urlBook === BOOK_ITEM_ID ||
+      urlBook === SOFTWARE_BOOK_ITEM_ID ||
+      urlBook === IPHONE_BOOK_ITEM_ID
+        ? urlBook
+        : null;
+
     if (urlToken) {
+      if (resolvedBookId) {
+        setSelectedBookId(resolvedBookId);
+        setReaderBookId(resolvedBookId);
+      }
       setReaderToken(urlToken);
       setReaderSampleMode(false);
       setActiveView('reader');
+    } else if (resolvedBookId) {
+      setSelectedBookId(resolvedBookId);
+      if (urlRead === '1') {
+        setReaderBookId(resolvedBookId);
+        setReaderToken('');
+        setReaderSampleMode(true);
+        setReaderInitialPage(Number.isFinite(urlPage) && urlPage >= 1 ? urlPage : 1);
+        setActiveView('reader');
+      } else {
+        setActiveView('storefront');
+      }
     } else if (urlRefundOrder) {
       setSelectedRefundOrderId(urlRefundOrder);
       setActiveView('refund');
@@ -1065,6 +1090,7 @@ function AppShell() {
               onOpenTokenReader={(bookId) => handleOpenTokenReader('', bookId)}
               onOpenTraining={() => setActiveView('training')}
               onOpenRemote={() => setActiveView('remote')}
+              referrerUid={user?.uid}
             />
 
             <ChapterSyllabus

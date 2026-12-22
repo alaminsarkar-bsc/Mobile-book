@@ -13,6 +13,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { BookCoverArt } from './BookCoverArt';
+import { ShareBookButton } from './ShareBookButton';
 import {
   BOOK_ITEM_ID,
   DEFAULT_IPHONE_BOOK_SETTINGS,
@@ -43,6 +44,7 @@ interface StorefrontHeroProps {
   onOpenTokenReader: (bookId: BookId) => void;
   onOpenTraining?: () => void;
   onOpenRemote?: () => void;
+  referrerUid?: string;
 }
 
 export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
@@ -57,6 +59,7 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
   onOpenTokenReader,
   onOpenTraining,
   onOpenRemote,
+  referrerUid,
 }) => {
   const { t } = useLanguage();
   const isSoftware = selectedBookId === SOFTWARE_BOOK_ITEM_ID;
@@ -524,6 +527,15 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                     </button>
                   </>
                 )}
+
+                <ShareBookButton
+                  bookId={selectedBookId}
+                  bookTitle={activeSettings.bookTitle}
+                  isFree={isCurrentBookFree}
+                  priceBdt={activeSettings.priceBdt}
+                  referrerUid={referrerUid}
+                  variant="store"
+                />
               </div>
             </div>
 
