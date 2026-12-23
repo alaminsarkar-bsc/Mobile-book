@@ -358,7 +358,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'tokenCode', 'label', 'orderId', 'buyerUid', 'accessScope', 'courseId',
-        'status', 'viewCount', 'maxViews', 'mobileDeviceId', 'mobileDeviceName',
+        'allowedBookIds', 'status', 'viewCount', 'maxViews', 'mobileDeviceId', 'mobileDeviceName',
         'desktopDeviceId', 'desktopDeviceName', 'createdByUid', 'createdAt', 'updatedAt'
       ]) &&
       isValidTokenId(data.tokenCode) &&
@@ -367,6 +367,11 @@ service cloud.firestore {
       data.buyerUid is string && data.buyerUid.size() <= 128 &&
       (!('accessScope' in data) || data.accessScope in ['book', 'course', 'bundle']) &&
       (!('courseId' in data) || (data.courseId is string && data.courseId.size() <= 128)) &&
+      (!('allowedBookIds' in data) || (
+        data.allowedBookIds is list &&
+        data.allowedBookIds.size() <= 20 &&
+        (data.allowedBookIds.size() == 0 || (data.allowedBookIds[0] is string && data.allowedBookIds[0].size() >= 1 && data.allowedBookIds[0].size() <= 80))
+      )) &&
       data.status in ['active', 'revoked'] &&
       data.viewCount is int && data.viewCount >= 0 && data.viewCount <= 100000 &&
       data.maxViews is int && data.maxViews >= 1 && data.maxViews <= 100000 &&
@@ -838,7 +843,7 @@ service cloud.firestore {
         'isPublished', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'title', 'subtitle', 'badgeLabel', 'includedBookTarget',
+        'title', 'subtitle', 'badgeLabel', 'includedBookTarget', 'includedBookIds',
         'includedCourseIds', 'includedBonusNote', 'priceBdt', 'regularPriceBdt',
         'isPublished', 'createdAt', 'updatedAt'
       ]) &&
@@ -846,6 +851,11 @@ service cloud.firestore {
       data.subtitle is string && data.subtitle.size() >= 3 && data.subtitle.size() <= 320 &&
       data.badgeLabel is string && data.badgeLabel.size() <= 40 &&
       data.includedBookTarget in ['', 'main-hardware-book', 'software-repair-book', 'iphone-repair-book', 'both-books'] &&
+      (!('includedBookIds' in data) || (
+        data.includedBookIds is list &&
+        data.includedBookIds.size() <= 20 &&
+        (data.includedBookIds.size() == 0 || (data.includedBookIds[0] is string && data.includedBookIds[0].size() >= 1 && data.includedBookIds[0].size() <= 80))
+      )) &&
       data.includedCourseIds is list && data.includedCourseIds.size() <= 10 &&
       (data.includedCourseIds.size() == 0 || data.includedCourseIds[0] is string) &&
       data.includedBonusNote is string && data.includedBonusNote.size() <= 240 &&
@@ -1093,7 +1103,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'label', 'status', 'maxViews', 'buyerUid', 'accessScope', 'courseId',
+            'label', 'status', 'maxViews', 'buyerUid', 'accessScope', 'courseId', 'allowedBookIds',
             'mobileDeviceId', 'mobileDeviceName', 'desktopDeviceId', 'desktopDeviceName', 'updatedAt'
           ])) ||
           (existing().status == 'active' &&

@@ -1199,13 +1199,17 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                                 ? 'Approve & Unlock Course'
                                 : order.orderCategory === 'bundle'
                                 ? 'Approve & Unlock Bundle'
-                                : settings.comboFreeBookEnabled
-                                ? 'Approve (Both Books Free)'
+                                : settings.comboFreeBookEnabled &&
+                                  (order.itemId === 'main-hardware-book' ||
+                                    order.itemId === 'software-repair-book')
+                                ? 'Approve (HW + SW Free)'
                                 : 'Approve & Issue Token'}
                             </span>
                           </button>
 
                           {order.orderCategory === 'book' &&
+                            (order.itemId === 'main-hardware-book' ||
+                              order.itemId === 'software-repair-book') &&
                             !settings.comboFreeBookEnabled && (
                               <button
                                 type="button"
@@ -1214,7 +1218,7 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#062E2B] hover:bg-[#0A4742] disabled:bg-slate-300 text-white text-xs font-semibold rounded-md transition-colors cursor-pointer"
                               >
                                 <BookOpen className="w-3.5 h-3.5" />
-                                <span>+ 2nd Book Free</span>
+                                <span>+ HW/SW 2nd Book Free</span>
                               </button>
                             )}
                         </div>

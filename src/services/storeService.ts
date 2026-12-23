@@ -231,9 +231,129 @@ export function isValidTokenFormat(code: string): boolean {
   );
 }
 
+export function sanitizeBookIdList(
+  ids: unknown,
+  maxCount: number = SCHEMA_LIMITS.bundleBooksMax
+): string[] {
+  if (!Array.isArray(ids)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of ids) {
+    const id = String(raw ?? '').trim().slice(0, 80);
+    if (!id || !SCHEMA_LIMITS.idPattern.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    clean.push(id);
+    if (clean.length >= maxCount) break;
+  }
+  return clean;
+}
+
+export function deriveLegacyBookTarget(bookIds: string[]): ComboBookTarget {
+  const unique = sanitizeBookIdList(bookIds);
+  if (unique.length === 1) {
+    const only = unique[0];
+    if (
+      only === BOOK_ITEM_ID ||
+      only === SOFTWARE_BOOK_ITEM_ID ||
+      only === IPHONE_BOOK_ITEM_ID
+    ) {
+      return only;
+    }
+    return '';
+  }
+  if (
+    unique.length === 2 &&
+    unique.includes(BOOK_ITEM_ID) &&
+    unique.includes(SOFTWARE_BOOK_ITEM_ID)
+  ) {
+    return BOTH_BOOKS_ITEM_ID;
+  }
+  return '';
+}
+
+export function resolveBundleBookIds(
+  bundle: Pick<ComboBundleRecord, 'includedBookTarget' | 'includedBookIds'>
+): string[] {
+  if (Array.isArray(bundle.includedBookIds)) {
+    return sanitizeBookIdList(
+      bundle.includedBookIds,
+      SCHEMA_LIMITS.bundleBooksMax
+    );
+  }
+  if (bundle.includedBookTarget === BOTH_BOOKS_ITEM_ID) {
+    return [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID];
+  }
+  if (
+    bundle.includedBookTarget === BOOK_ITEM_ID ||
+    bundle.includedBookTarget === SOFTWARE_BOOK_ITEM_ID ||
+    bundle.includedBookTarget === IPHONE_BOOK_ITEM_ID
+  ) {
+    return [bundle.includedBookTarget];
+  }
+  return [];
+}
+
+/**
+ * Returns the exact list of book IDs this token unlocks.
+ * When `token.allowedBookIds` is present, it is the sole source of truth so
+ * unselected or future books are NEVER granted automatically.
+ */
+export function resolveTokenAllowedBookIds(
+  token: AccessTokenRecord | null | undefined
+): string[] {
+  if (!token || token.status !== 'active') return [];
+  if (Array.isArray(token.allowedBookIds)) {
+    return sanitizeBookIdList(
+      token.allowedBookIds,
+      SCHEMA_LIMITS.tokenAllowedBooksMax
+    );
+  }
+  // Legacy tokens created before explicit allowedBookIds existed
+  if (token.accessScope === 'bundle') {
+    if (token.courseId === BOTH_BOOKS_ITEM_ID || token.courseId === '') {
+      // Legacy 1+1 / both-books bundles cover Hardware + Software only — never iPhone Pro or future books
+      return [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID];
+    }
+    if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
+      return [SOFTWARE_BOOK_ITEM_ID];
+    }
+    if (token.courseId === IPHONE_BOOK_ITEM_ID) {
+      return [IPHONE_BOOK_ITEM_ID];
+    }
+    if (token.courseId === BOOK_ITEM_ID) {
+      return [BOOK_ITEM_ID];
+    }
+    return [];
+  }
+  if (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID) {
+    return [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID];
+  }
+  if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
+    return [SOFTWARE_BOOK_ITEM_ID];
+  }
+  if (token.courseId === IPHONE_BOOK_ITEM_ID) {
+    return [IPHONE_BOOK_ITEM_ID];
+  }
+  if (token.accessScope === 'book') {
+    return [BOOK_ITEM_ID];
+  }
+  return [];
+}
+
 export function resolveBookIdFromToken(
   token: AccessTokenRecord | null | undefined
 ): BookId {
+  const allowed = resolveTokenAllowedBookIds(token);
+  if (allowed.length > 0) {
+    const first = allowed[0];
+    if (
+      first === BOOK_ITEM_ID ||
+      first === SOFTWARE_BOOK_ITEM_ID ||
+      first === IPHONE_BOOK_ITEM_ID
+    ) {
+      return first;
+    }
+  }
   if (token?.courseId === SOFTWARE_BOOK_ITEM_ID) {
     return SOFTWARE_BOOK_ITEM_ID;
   }
@@ -247,46 +367,15 @@ export function isBothBooksToken(
   token: AccessTokenRecord | null | undefined
 ): boolean {
   if (!token || token.status !== 'active') return false;
-  return (
-    (token.accessScope === 'bundle' &&
-      (token.courseId === BOTH_BOOKS_ITEM_ID || token.courseId === '')) ||
-    (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID)
-  );
+  return resolveTokenAllowedBookIds(token).length > 1;
 }
 
 export function canTokenAccessBook(
   token: AccessTokenRecord | null | undefined,
-  bookId: BookId
+  bookId: string
 ): boolean {
   if (!token || token.status !== 'active') return false;
-  if (token.accessScope === 'bundle') {
-    if (token.courseId === BOTH_BOOKS_ITEM_ID || token.courseId === '') {
-      return true;
-    }
-    if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
-      return bookId === SOFTWARE_BOOK_ITEM_ID;
-    }
-    if (token.courseId === IPHONE_BOOK_ITEM_ID) {
-      return bookId === IPHONE_BOOK_ITEM_ID;
-    }
-    if (token.courseId === BOOK_ITEM_ID) {
-      return bookId === BOOK_ITEM_ID;
-    }
-    return false;
-  }
-  if (token.accessScope === 'book' && token.courseId === BOTH_BOOKS_ITEM_ID) {
-    return true;
-  }
-  if (token.courseId === SOFTWARE_BOOK_ITEM_ID) {
-    return bookId === SOFTWARE_BOOK_ITEM_ID;
-  }
-  if (token.courseId === IPHONE_BOOK_ITEM_ID) {
-    return bookId === IPHONE_BOOK_ITEM_ID;
-  }
-  if (token.accessScope === 'book') {
-    return bookId === BOOK_ITEM_ID;
-  }
-  return false;
+  return resolveTokenAllowedBookIds(token).includes(bookId);
 }
 
 export interface ParsedVideoSource {
@@ -516,6 +605,14 @@ function mapAccessTokenDoc(
     buyerUid: String(data.buyerUid ?? ''),
     accessScope: (data.accessScope ?? 'book') as AccessScope,
     courseId: String(data.courseId ?? ''),
+    ...(Array.isArray(data.allowedBookIds)
+      ? {
+          allowedBookIds: sanitizeBookIdList(
+            data.allowedBookIds,
+            SCHEMA_LIMITS.tokenAllowedBooksMax
+          ),
+        }
+      : {}),
     status: (data.status ?? 'active') as TokenStatus,
     viewCount: Number(data.viewCount ?? 0),
     maxViews: Number(data.maxViews ?? 100),
@@ -1170,8 +1267,12 @@ export async function payOrderWithWallet(
 
     let comboFreeBook = false;
     let bundleBookTarget: ComboBookTarget = '';
+    let bundleBookIds: string[] = [];
     let bundleCourseIds: string[] = [];
-    if (input.orderCategory === 'book') {
+    if (
+      input.orderCategory === 'book' &&
+      (itemId === BOOK_ITEM_ID || itemId === SOFTWARE_BOOK_ITEM_ID)
+    ) {
       try {
         const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
         comboFreeBook = Boolean(mainSnap.data()?.comboFreeBookEnabled ?? false);
@@ -1183,11 +1284,13 @@ export async function payOrderWithWallet(
         const bundleSnap = await getDoc(doc(db, 'comboBundles', itemId));
         if (bundleSnap.exists()) {
           const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
-          bundleBookTarget = b.includedBookTarget;
+          bundleBookIds = resolveBundleBookIds(b);
+          bundleBookTarget = deriveLegacyBookTarget(bundleBookIds);
           bundleCourseIds = b.includedCourseIds;
         }
       } catch {
         bundleBookTarget = '';
+        bundleBookIds = [];
         bundleCourseIds = [];
       }
     }
@@ -1260,18 +1363,27 @@ export async function payOrderWithWallet(
           : input.orderCategory === 'course'
           ? 'course'
           : 'book';
+      const allowedBookIds: string[] =
+        input.orderCategory === 'bundle'
+          ? bundleBookIds
+          : input.orderCategory === 'course'
+          ? []
+          : comboFreeBook
+          ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
+          : sanitizeBookIdList([itemId]);
       const courseId =
         input.orderCategory === 'bundle'
-          ? bundleBookTarget || 'bundle-courses-only'
+          ? bundleBookTarget ||
+            (bundleBookIds.length > 0
+              ? `bundle-${bundleBookIds.length}-books`
+              : 'bundle-courses-only')
           : input.orderCategory === 'course'
           ? itemId
-          : input.orderCategory === 'book' && comboFreeBook
+          : comboFreeBook
           ? BOTH_BOOKS_ITEM_ID
-          : input.orderCategory === 'book' && itemId === SOFTWARE_BOOK_ITEM_ID
-          ? SOFTWARE_BOOK_ITEM_ID
-          : input.orderCategory === 'book' && itemId === IPHONE_BOOK_ITEM_ID
-          ? IPHONE_BOOK_ITEM_ID
-          : '';
+          : itemId === BOOK_ITEM_ID
+          ? ''
+          : itemId;
 
       batch.set(doc(db, 'accessTokens', tokenCode), {
         tokenCode,
@@ -1280,6 +1392,7 @@ export async function payOrderWithWallet(
         buyerUid: input.buyerUid,
         accessScope,
         courseId,
+        allowedBookIds,
         status: 'active',
         viewCount: 0,
         maxViews: 100,
@@ -1621,17 +1734,20 @@ export async function approveOrderAndIssueToken(params: {
   }
 
   let bundleBookTarget: ComboBookTarget = '';
+  let bundleBookIds: string[] = [];
   let bundleCourseIds: string[] = [];
   if (order.orderCategory === 'bundle' && order.itemId) {
     try {
       const bundleSnap = await getDoc(doc(db, 'comboBundles', order.itemId));
       if (bundleSnap.exists()) {
         const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
-        bundleBookTarget = b.includedBookTarget;
+        bundleBookIds = resolveBundleBookIds(b);
+        bundleBookTarget = deriveLegacyBookTarget(bundleBookIds);
         bundleCourseIds = b.includedCourseIds;
       }
     } catch {
       bundleBookTarget = '';
+      bundleBookIds = [];
       bundleCourseIds = [];
     }
   }
@@ -1647,21 +1763,30 @@ export async function approveOrderAndIssueToken(params: {
       ? 'course'
       : 'book';
   const unlockBothBooks =
-    order.orderCategory === 'book' && Boolean(params.includeOtherBookFree);
+    order.orderCategory === 'book' &&
+    Boolean(params.includeOtherBookFree) &&
+    (order.itemId === BOOK_ITEM_ID || order.itemId === SOFTWARE_BOOK_ITEM_ID);
+  const allowedBookIds: string[] =
+    order.orderCategory === 'bundle'
+      ? bundleBookIds
+      : order.orderCategory === 'course'
+      ? []
+      : unlockBothBooks
+      ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
+      : sanitizeBookIdList([order.itemId || BOOK_ITEM_ID]);
   const courseId =
     order.orderCategory === 'bundle'
-      ? bundleBookTarget || 'bundle-courses-only'
+      ? bundleBookTarget ||
+        (bundleBookIds.length > 0
+          ? `bundle-${bundleBookIds.length}-books`
+          : 'bundle-courses-only')
       : order.orderCategory === 'course'
       ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
       : unlockBothBooks
       ? BOTH_BOOKS_ITEM_ID
-      : order.orderCategory === 'book' &&
-        order.itemId === SOFTWARE_BOOK_ITEM_ID
-      ? SOFTWARE_BOOK_ITEM_ID
-      : order.orderCategory === 'book' &&
-        order.itemId === IPHONE_BOOK_ITEM_ID
-      ? IPHONE_BOOK_ITEM_ID
-      : '';
+      : order.itemId === BOOK_ITEM_ID
+      ? ''
+      : (order.itemId || '').slice(0, SCHEMA_LIMITS.itemId.max);
 
   const defaultNote =
     order.orderCategory === 'bundle'
@@ -1700,6 +1825,7 @@ export async function approveOrderAndIssueToken(params: {
       buyerUid: order.buyerUid,
       accessScope,
       courseId,
+      allowedBookIds,
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -1936,6 +2062,7 @@ export async function mintManualToken(params: {
   buyerUid?: string;
   accessScope?: AccessScope;
   courseId?: string;
+  allowedBookIds?: string[];
 }): Promise<string> {
   const tokenCode = generateAccessTokenCode();
   const path = `accessTokens/${tokenCode}`;
@@ -1952,7 +2079,40 @@ export async function mintManualToken(params: {
     Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews || 100))
   );
   const accessScope: AccessScope = params.accessScope ?? 'book';
-  const courseId = (params.courseId ?? '').trim().slice(0, 128);
+  const allowedBookIds =
+    accessScope === 'course'
+      ? []
+      : Array.isArray(params.allowedBookIds)
+      ? sanitizeBookIdList(
+          params.allowedBookIds,
+          SCHEMA_LIMITS.tokenAllowedBooksMax
+        )
+      : params.courseId === BOTH_BOOKS_ITEM_ID
+      ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
+      : params.courseId === SOFTWARE_BOOK_ITEM_ID
+      ? [SOFTWARE_BOOK_ITEM_ID]
+      : params.courseId === IPHONE_BOOK_ITEM_ID
+      ? [IPHONE_BOOK_ITEM_ID]
+      : accessScope === 'book'
+      ? [BOOK_ITEM_ID]
+      : [];
+
+  if (accessScope === 'book' && allowedBookIds.length === 0) {
+    throw new Error('Please select at least one book for this token.');
+  }
+
+  const legacyTarget = deriveLegacyBookTarget(allowedBookIds);
+  const courseId =
+    accessScope === 'course'
+      ? (params.courseId ?? '').trim().slice(0, 128)
+      : accessScope === 'bundle'
+      ? legacyTarget ||
+        (allowedBookIds.length > 0
+          ? `bundle-${allowedBookIds.length}-books`
+          : 'bundle-courses-only')
+      : allowedBookIds.length === 1 && allowedBookIds[0] === BOOK_ITEM_ID
+      ? ''
+      : legacyTarget || (allowedBookIds[0] ?? '').slice(0, 128);
 
   if (accessScope === 'course' && !courseId) {
     throw new Error('Please select a target video course for course tokens.');
@@ -1966,6 +2126,7 @@ export async function mintManualToken(params: {
       buyerUid: (params.buyerUid ?? '').trim().slice(0, 128),
       accessScope,
       courseId,
+      allowedBookIds,
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -2027,11 +2188,42 @@ export async function updateTokenBookAccessAdmin(
     | typeof IPHONE_BOOK_ITEM_ID
     | typeof BOTH_BOOKS_ITEM_ID
 ): Promise<void> {
+  const nextAllowed =
+    nextCourseId === BOTH_BOOKS_ITEM_ID
+      ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
+      : nextCourseId === SOFTWARE_BOOK_ITEM_ID
+      ? [SOFTWARE_BOOK_ITEM_ID]
+      : nextCourseId === IPHONE_BOOK_ITEM_ID
+      ? [IPHONE_BOOK_ITEM_ID]
+      : [BOOK_ITEM_ID];
+  await updateTokenAllowedBooksAdmin(tokenCode, nextAllowed, 'book');
+}
+
+export async function updateTokenAllowedBooksAdmin(
+  tokenCode: string,
+  nextAllowedBookIds: string[],
+  nextScope?: AccessScope
+): Promise<void> {
   const path = `accessTokens/${tokenCode}`;
+  const allowedBookIds = sanitizeBookIdList(
+    nextAllowedBookIds,
+    SCHEMA_LIMITS.tokenAllowedBooksMax
+  );
+  const legacyTarget = deriveLegacyBookTarget(allowedBookIds);
+  const courseId =
+    nextScope === 'bundle'
+      ? legacyTarget ||
+        (allowedBookIds.length > 0
+          ? `bundle-${allowedBookIds.length}-books`
+          : 'bundle-courses-only')
+      : allowedBookIds.length === 1 && allowedBookIds[0] === BOOK_ITEM_ID
+      ? ''
+      : legacyTarget || (allowedBookIds[0] ?? '').slice(0, 128);
   try {
     await updateDoc(doc(db, 'accessTokens', tokenCode), {
-      accessScope: 'book',
-      courseId: nextCourseId,
+      ...(nextScope ? { accessScope: nextScope } : {}),
+      courseId,
+      allowedBookIds,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -6234,12 +6426,17 @@ function mapComboBundleDoc(
     rawBook === BOTH_BOOKS_ITEM_ID
       ? rawBook
       : '';
+  const hasExplicitBookIds = Array.isArray(data.includedBookIds);
+  const includedBookIds = hasExplicitBookIds
+    ? sanitizeBookIdList(data.includedBookIds, SCHEMA_LIMITS.bundleBooksMax)
+    : undefined;
   return {
     id,
     title: String(data.title ?? ''),
     subtitle: String(data.subtitle ?? ''),
     badgeLabel: String(data.badgeLabel ?? ''),
     includedBookTarget,
+    ...(includedBookIds !== undefined ? { includedBookIds } : {}),
     includedCourseIds: Array.isArray(data.includedCourseIds)
       ? data.includedCourseIds.map((c) => String(c)).slice(0, SCHEMA_LIMITS.bundleCoursesMax)
       : [],
@@ -6292,7 +6489,8 @@ export async function saveComboBundleAdmin(params: {
   title: string;
   subtitle: string;
   badgeLabel: string;
-  includedBookTarget: ComboBookTarget;
+  includedBookTarget?: ComboBookTarget;
+  includedBookIds?: string[];
   includedCourseIds: string[];
   includedBonusNote: string;
   priceBdt: number;
@@ -6310,6 +6508,12 @@ export async function saveComboBundleAdmin(params: {
   const includedBonusNote = params.includedBonusNote
     .trim()
     .slice(0, SCHEMA_LIMITS.bundleBonusNote.max);
+  const includedBookIds = Array.isArray(params.includedBookIds)
+    ? sanitizeBookIdList(params.includedBookIds, SCHEMA_LIMITS.bundleBooksMax)
+    : resolveBundleBookIds({
+        includedBookTarget: params.includedBookTarget ?? '',
+      });
+  const includedBookTarget = deriveLegacyBookTarget(includedBookIds);
   const includedCourseIds = params.includedCourseIds
     .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
     .slice(0, SCHEMA_LIMITS.bundleCoursesMax);
@@ -6331,7 +6535,7 @@ export async function saveComboBundleAdmin(params: {
   if (subtitle.length < SCHEMA_LIMITS.bundleSubtitle.min) {
     throw new Error('Bundle subtitle must be at least 3 characters.');
   }
-  if (!params.includedBookTarget && includedCourseIds.length === 0) {
+  if (includedBookIds.length === 0 && includedCourseIds.length === 0) {
     throw new Error('Include at least one Book or Video Course inside the bundle.');
   }
 
@@ -6343,7 +6547,8 @@ export async function saveComboBundleAdmin(params: {
         title,
         subtitle,
         badgeLabel,
-        includedBookTarget: params.includedBookTarget,
+        includedBookTarget,
+        includedBookIds,
         includedCourseIds,
         includedBonusNote,
         priceBdt,
@@ -6356,7 +6561,8 @@ export async function saveComboBundleAdmin(params: {
         title,
         subtitle,
         badgeLabel,
-        includedBookTarget: params.includedBookTarget,
+        includedBookTarget,
+        includedBookIds,
         includedCourseIds,
         includedBonusNote,
         priceBdt,

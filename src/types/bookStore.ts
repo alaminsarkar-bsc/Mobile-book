@@ -24,6 +24,33 @@ export type BookId =
   | 'main-hardware-book'
   | 'software-repair-book'
   | 'iphone-repair-book';
+export interface BookCatalogEntry {
+  id: BookId;
+  code: string;
+  shortLabel: string;
+  label: string;
+}
+/** Single source of truth for all books — append future books here so combos & token access stay exact. */
+export const BOOK_CATALOG: readonly BookCatalogEntry[] = [
+  {
+    id: BOOK_ITEM_ID,
+    code: 'Book 01',
+    shortLabel: 'Hardware (308p)',
+    label: 'Hardware Repair PDF Book (308p)',
+  },
+  {
+    id: SOFTWARE_BOOK_ITEM_ID,
+    code: 'Book 02',
+    shortLabel: 'Software (26p)',
+    label: 'Mobile Software & Locks PDF Book (26p)',
+  },
+  {
+    id: IPHONE_BOOK_ITEM_ID,
+    code: 'Book 03',
+    shortLabel: 'iPhone Pro (17 CH)',
+    label: 'iPhone Diagnosis & Micro-Soldering Pro Edition (17 CH)',
+  },
+] as const;
 export type BookAccessTarget = BookId | 'both-books';
 export type StoreSettingId = 'main' | 'software_book' | 'iphone_book';
 
@@ -350,6 +377,8 @@ export interface AccessTokenRecord {
   buyerUid: string;
   accessScope: AccessScope;
   courseId: string;
+  /** Exact list of book IDs unlocked by this token (authoritative when present; never grants future books). */
+  allowedBookIds?: string[];
   status: TokenStatus;
   viewCount: number;
   maxViews: number;
@@ -665,6 +694,8 @@ export interface ComboBundleRecord {
   subtitle: string;
   badgeLabel: string;
   includedBookTarget: ComboBookTarget;
+  /** Exact list of book IDs included in this combo pack (authoritative when present; supports any combination & future books). */
+  includedBookIds?: string[];
   includedCourseIds: string[];
   includedBonusNote: string;
   priceBdt: number;
@@ -803,6 +834,8 @@ export const SCHEMA_LIMITS = {
   bundleTitle: { min: 3, max: 160 },
   bundleSubtitle: { min: 3, max: 320 },
   bundleBadge: { max: 40 },
+  bundleBooksMax: 20,
+  tokenAllowedBooksMax: 20,
   bundleCoursesMax: 10,
   bundleBonusNote: { max: 240 },
   bundlePriceBdt: { min: 1, max: 100000 },
@@ -999,7 +1032,7 @@ export const DEFAULT_SOFTWARE_BOOK_SETTINGS: StoreSettings = {
 export const DEFAULT_IPHONE_BOOK_SETTINGS: StoreSettings = {
   bookTitle: 'iPhone Diagnosis & Micro-Soldering Pro Edition',
   bookSubtitle:
-    'আইফোন রিপেয়ারিং বেসিক থেকে প্রফেশনাল স্পেশালিস্ট গাইডবুক — ১৭টি সম্পূর্ণ বাংলা অধ্যায়, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, ৬টি ল্যাব ফটো, Panic Full লগ ডিকোডিং, eSIM/Dual-SIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 Repair Assistant, গ্রিন-স্ক্রিন জাম্পার ও সম্পূর্ণ বোর্ড সোয়াপ (Board Swap) A2Z।',
+    'আইফোন রিপেয়ারিং বেসিক থেকে প্রফেশনাল স্পেশালিস্ট গাইডবুক — ১৭টি সম্পূর্ণ বাংলা অধ্যায়, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full লগ ডিকোডিং, eSIM/Dual-SIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 Repair Assistant, গ্রিন-স্ক্রিন জাম্পার ও সম্পূর্ণ বোর্ড সোয়াপ (Board Swap) A2Z।',
   priceBdt: 499,
   regularPriceBdt: 999,
   bkashNumber: DEFAULT_STORE_SETTINGS.bkashNumber,

@@ -25,17 +25,14 @@ import {
   fetchAllNoticesAdmin,
   fetchAllReviewsAdmin,
   replyReviewAdmin,
+  resolveBundleBookIds,
   saveComboBundleAdmin,
   saveNoticeAdmin,
 } from '../../services/storeService';
 import {
-  BOOK_ITEM_ID,
-  BOTH_BOOKS_ITEM_ID,
-  IPHONE_BOOK_ITEM_ID,
+  BOOK_CATALOG,
   SCHEMA_LIMITS,
-  SOFTWARE_BOOK_ITEM_ID,
   type AnnouncementTone,
-  type ComboBookTarget,
   type ComboBundleRecord,
   type CourseRecord,
   type NoticeRecord,
@@ -48,13 +45,9 @@ import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
 
 // ==================== 1. COMBO BUNDLES MANAGER ====================
 
-const BOOK_TARGET_OPTIONS: Array<{ id: ComboBookTarget; label: string }> = [
-  { id: 'both-books', label: 'All PDF Books (Hardware + Software + iPhone Pro)' },
-  { id: BOOK_ITEM_ID, label: 'Hardware Repair PDF Book Only (308p)' },
-  { id: SOFTWARE_BOOK_ITEM_ID, label: 'Software & iOS PDF Book Only (26p)' },
-  { id: IPHONE_BOOK_ITEM_ID, label: 'iPhone Diagnosis & Micro-Soldering Pro (17 CH)' },
-  { id: '', label: 'Video Courses Only (No PDF Book)' },
-];
+const BOOK_LABEL_MAP = new Map<string, string>(
+  BOOK_CATALOG.map((b) => [b.id, `${b.code}: ${b.label}`])
+);
 
 export const ComboBundlesManagerView: React.FC<{
   courses: CourseRecord[];
@@ -66,8 +59,7 @@ export const ComboBundlesManagerView: React.FC<{
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [badgeLabel, setBadgeLabel] = useState('COMBO PACK');
-  const [includedBookTarget, setIncludedBookTarget] =
-    useState<ComboBookTarget>(BOTH_BOOKS_ITEM_ID);
+  const [includedBookIds, setIncludedBookIds] = useState<string[]>([]);
   const [includedCourseIds, setIncludedCourseIds] = useState<string[]>([]);
   const [includedBonusNote, setIncludedBonusNote] = useState('');
   const [priceBdt, setPriceBdt] = useState('1490');
@@ -99,12 +91,22 @@ export const ComboBundlesManagerView: React.FC<{
     setTitle('');
     setSubtitle('');
     setBadgeLabel('COMBO PACK');
-    setIncludedBookTarget(BOTH_BOOKS_ITEM_ID);
+    setIncludedBookIds([]);
     setIncludedCourseIds([]);
     setIncludedBonusNote('');
     setPriceBdt('1490');
     setRegularPriceBdt('3200');
     setIsPublished(true);
+  };
+
+  const handleToggleBook = (bookId: string) => {
+    setIncludedBookIds((prev) =>
+      prev.includes(bookId)
+        ? prev.filter((id) => id !== bookId)
+        : prev.length < SCHEMA_LIMITS.bundleBooksMax
+        ? [...prev, bookId]
+        : prev
+    );
   };
 
   const handleToggleCourse = (courseId: string) => {
@@ -127,7 +129,7 @@ export const ComboBundlesManagerView: React.FC<{
         title,
         subtitle,
         badgeLabel,
-        includedBookTarget,
+        includedBookIds,
         includedCourseIds,
         includedBonusNote,
         priceBdt: Number(priceBdt),
@@ -150,7 +152,7 @@ export const ComboBundlesManagerView: React.FC<{
     setTitle(b.title);
     setSubtitle(b.subtitle);
     setBadgeLabel(b.badgeLabel || 'COMBO PACK');
-    setIncludedBookTarget(b.includedBookTarget);
+    setIncludedBookIds(resolveBundleBookIds(b));
     setIncludedCourseIds(b.includedCourseIds);
     setIncludedBonusNote(b.includedBonusNote);
     setPriceBdt(String(b.priceBdt));
@@ -248,22 +250,49 @@ export const ComboBundlesManagerView: React.FC<{
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Included PDF Book Access
-            </label>
-            <select
-              value={includedBookTarget}
-              onChange={(e) =>
-                setIncludedBookTarget(e.target.value as ComboBookTarget)
-              }
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-            >
-              {BOOK_TARGET_OPTIONS.map((opt) => (
-                <option key={opt.id || 'none'} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-800">
+                  Included PDF Books (Select exact books for this combo)
+                </label>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {includedBookIds.length === 0
+                    ? '0 selected (Courses only)'
+                    : `${includedBookIds.length} book${includedBookIds.length === 1 ? '' : 's'} selected`}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {BOOK_CATALOG.map((book) => {
+                  const checked = includedBookIds.includes(book.id);
+                  return (
+                    <label
+                      key={book.id}
+                      className={`flex items-start gap-2 p-2.5 rounded border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-blue-50 border-blue-300 text-[#0B1F4D]'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handleToggleBook(book.id)}
+                        className="w-4 h-4 mt-0.5 accent-[#0B1F4D]"
+                      />
+                      <span className="leading-snug">
+                        <strong className="font-mono text-[10px] uppercase block text-slate-500">
+                          {book.code}
+                        </strong>
+                        <span className="font-medium">{book.label}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                ক্রেতা শুধু টিক দেওয়া বইগুলোর অ্যাক্সেসই পাবে — ভবিষ্যতে নতুন বই যোগ করলেও এই কম্বোতে অটোমেটিক আনলক হবে না।
+              </p>
+            </div>
           </div>
 
           <div>
@@ -412,16 +441,12 @@ export const ComboBundlesManagerView: React.FC<{
                 <h4 className="text-base font-bold text-slate-900">{b.title}</h4>
                 <p className="text-xs text-slate-600">{b.subtitle}</p>
                 <div className="text-xs text-slate-700 space-y-1 pt-1">
-                  {b.includedBookTarget && (
-                    <p className="flex items-center gap-1.5">
-                      <BookOpen className="w-3.5 h-3.5 text-[#0B1F4D]" />
-                      <span>
-                        {BOOK_TARGET_OPTIONS.find(
-                          (o) => o.id === b.includedBookTarget
-                        )?.label || b.includedBookTarget}
-                      </span>
+                  {resolveBundleBookIds(b).map((bid) => (
+                    <p key={`${b.id}_${bid}`} className="flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-[#0B1F4D] shrink-0" />
+                      <span>{BOOK_LABEL_MAP.get(bid) || bid}</span>
                     </p>
-                  )}
+                  ))}
                   <p className="flex items-center gap-1.5">
                     <Video className="w-3.5 h-3.5 text-blue-700" />
                     <span>

@@ -1,59 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import ch1LabToolsImg from '../assets/images/iphone_lab_tools_1797932617400.jpg';
-import ch3InternalArchImg from '../assets/images/iphone_internal_arch_1797932617804.jpg';
-import ch4DisassemblyImg from '../assets/images/iphone_safe_disassembly_1797932617524.jpg';
-import ch6DcDiagImg from '../assets/images/iphone_dc_diag_1797932619436.jpg';
-import ch9ModulesImg from '../assets/images/iphone_faceid_modules_1797932619520.jpg';
-import ch12MicroSolderImg from '../assets/images/iphone_micro_soldering_1797932620053.jpg';
-
-const CHAPTER_VISUALS: Record<
-  string,
-  { src: string; alt: string; label: string; caption: string }
-> = {
-  'ch-1': {
-    src: ch1LabToolsImg,
-    alt: 'iPhone repair workbench with ESD mat, multimeter, precision screwdrivers, suction cup, and DC power supply',
-    label: 'ফটো চিত্র ১.১ · ল্যাব সেটআপ',
-    caption:
-      'প্রফেশনাল আইফোন রিপেয়ার ওয়ার্কবেঞ্চ — অ্যান্টি-স্ট্যাটিক ম্যাট, ESD রিস্ট স্ট্র্যাপ, ম্যাগনেটিক স্ক্রু ম্যাট, Pentalobe/Tri-Point স্ক্রুড্রাইভার, মাল্টিমিটার ও DC পাওয়ার সাপ্লাই।',
-  },
-  'ch-3': {
-    src: ch3InternalArchImg,
-    alt: 'Opened iPhone internal architecture showing logic board, battery bay, Taptic Engine, wireless charging coil, and cameras',
-    label: 'ফটো চিত্র ৩.১ · ইন্টারনাল আর্কিটেকচার',
-    caption:
-      'খোলা আইফোনের অভ্যন্তরীণ গঠন — লজিক বোর্ড, ব্যাটারি বে, Taptic Engine, ট্রিপল ক্যামেরা মডিউল, ওয়্যারলেস চার্জিং কয়েল ও উপরের Face ID সেন্সর ফ্লেক্স।',
-  },
-  'ch-4': {
-    src: ch4DisassemblyImg,
-    alt: 'Technician wearing ESD gloves safely lifting an iPhone display with plastic pick and suction cup on a warming mat',
-    label: 'ফটো চিত্র ৪.১ · সেফ ডিসঅ্যাসেম্বলি',
-    caption:
-      '৭৫°C ওয়ার্মিং ম্যাট, সাকশন কাপ ও প্লাস্টিক পিক ব্যবহার করে ফ্লেক্স কেবল না টেনে নিরাপদে ডিসপ্লে খোলার সঠিক কৌশল (কাজের শুরুতে ESD গ্লাভস পরুন)।',
-  },
-  'ch-6': {
-    src: ch6DcDiagImg,
-    alt: 'Bench DC power supply set to 4.20V connected to exposed iPhone logic board in PCB holder during diagnosis',
-    label: 'ফটো চিত্র ৬.১ · DC ডায়াগনসিস সেটআপ',
-    caption:
-      '৪.২০V DC পাওয়ার সাপ্লাই ও বুট কেবলের মাধ্যমে PCB হোল্ডারে রাখা লজিক বোর্ডে অ্যাম্পিয়ার রিডিং এবং মাল্টিমিটার দিয়ে ভোল্টেজ/শর্ট পরীক্ষার বাস্তব সেটআপ।',
-  },
-  'ch-9': {
-    src: ch9ModulesImg,
-    alt: 'Flat lay of iPhone triple camera, infrared Face ID sensors, earpiece flex, Lightning port flex, and EMI shields',
-    label: 'ফটো চিত্র ৯.১ · মডিউল পরিচিতি',
-    caption:
-      'আইফোনের প্রধান সাব-সিস্টেম মডিউলসমূহ — ট্রিপল ক্যামেরা, TrueDepth/Face ID অ্যারে, ইয়ারপিস ফ্লেক্স, চার্জিং পোর্ট ফ্লেক্স ও EMI শিল্ড প্লেট।',
-  },
-  'ch-12': {
-    src: ch12MicroSolderImg,
-    alt: 'Macro view of BGA micro-soldering under a trinocular stereo microscope with hot air rework nozzle and stencil',
-    label: 'ফটো চিত্র ১২.১ · BGA মাইক্রো-সোল্ডারিং',
-    caption:
-      'ট্রাইনোকুলার মাইক্রোস্কোপের নিচে হট এয়ার রিওয়ার্ক নজল, টাইটানিয়াম টুইজার, কপার ডিসোল্ডারিং উইক ও স্টেনসিল ব্যবহার করে নিখুঁত BGA IC রিবলিং ও রিপ্লেসমেন্ট।',
-  },
-};
 
 export interface IphoneBookPageEntry {
   id: string;
@@ -389,7 +335,6 @@ export const IphoneBookViewer: React.FC<IphoneBookViewerProps> = ({
   // Clamp zoom nicely for readable reflowing Bengali editorial pages
   const maxWidthPx = Math.round(Math.max(420, Math.min(1280, 880 * zoomMultiplier)));
   const fontScale = Math.max(0.88, Math.min(1.25, zoomMultiplier));
-  const chapterVisual = currentEntry ? CHAPTER_VISUALS[currentEntry.id] : undefined;
 
   return (
     <div
@@ -401,26 +346,6 @@ export const IphoneBookViewer: React.FC<IphoneBookViewerProps> = ({
     >
       {/* Rendered Declarative React Manual Section */}
       <div className="iphone-manual-surface overflow-x-auto rounded-lg space-y-4">
-        {chapterVisual && (
-          <figure className="overflow-hidden rounded-lg border border-[#DCD9CE] bg-white shadow-sm">
-            <div className="relative bg-[#FAF9F5]">
-              <img
-                src={chapterVisual.src}
-                alt={chapterVisual.alt}
-                referrerPolicy="no-referrer"
-                draggable={false}
-                loading="eager"
-                className="w-full h-auto aspect-video object-cover block"
-              />
-              <span className="absolute top-3 left-3 inline-flex items-center px-2.5 py-1 rounded bg-[#1E3A5F]/90 text-white text-[11px] font-semibold tracking-wide">
-                {chapterVisual.label}
-              </span>
-            </div>
-            <figcaption className="px-4 py-2.5 bg-[#FAF9F5] border-t border-[#E5E3DC] text-xs sm:text-[13px] text-[#3F3F46] leading-relaxed">
-              {chapterVisual.caption}
-            </figcaption>
-          </figure>
-        )}
         {renderedTree}
       </div>
 

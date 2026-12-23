@@ -32,11 +32,13 @@ import {
   isBothBooksToken,
   normalizeTokenCode,
   resolveBookIdFromToken,
+  resolveTokenAllowedBookIds,
   submitDeviceChangeRequest,
   verifyAndConsumeToken,
   type TokenVerifyResult,
 } from '../services/storeService';
 import {
+  BOOK_CATALOG,
   BOOK_CHAPTERS,
   BOOK_ITEM_ID,
   FREE_SAMPLE_END_PAGE,
@@ -264,6 +266,32 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         return;
       }
       setActiveToken(result.token);
+      if (!canTokenAccessBook(result.token, activeBookId)) {
+        const allowedIds = resolveTokenAllowedBookIds(result.token);
+        if (allowedIds.length > 0) {
+          const allowedNames = allowedIds
+            .map((bid) => {
+              const entry = BOOK_CATALOG.find((b) => b.id === bid);
+              return entry ? `${entry.code} (${entry.shortLabel})` : bid;
+            })
+            .join(' + ');
+          const activeEntry = BOOK_CATALOG.find((b) => b.id === activeBookId);
+          setVerifyError(
+            `এই Access Token টি শুধু ${allowedNames}-এর জন্য প্রযোজ্য। ${
+              activeEntry ? activeEntry.code : 'এই বইটি'
+            } পড়তে আলাদা টোকেন বা উপযুক্ত কম্বো প্রয়োজন।`
+          );
+          setIsSampleMode(false);
+          return;
+        }
+        if (result.token.accessScope === 'bundle' || result.token.accessScope === 'course') {
+          setVerifyError(
+            'এই Access Token টি শুধু ভিডিও কোর্সের জন্য — এই PDF বইটির জন্য আলাদা টোকেন প্রয়োজন।'
+          );
+          setIsSampleMode(false);
+          return;
+        }
+      }
       if (!isBothBooksToken(result.token)) {
         const targetBookId = resolveBookIdFromToken(result.token);
         setActiveBookId(targetBookId);
@@ -277,7 +305,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     } finally {
       setVerifying(false);
     }
-  }, []);
+  }, [activeBookId]);
 
   const currentDevice = useMemo(() => getCurrentDeviceInfo(), []);
   const matchingDeviceRequests = useMemo(() => {
@@ -1330,7 +1358,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                  className={`px-2 py-1 rounded cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
                     !isSoftwareBook && !isIphoneBook
                       ? 'bg-[#0B1F4D] text-white'
                       : isFullscreen
@@ -1338,12 +1366,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
+                  {activeToken &&
+                    !freeBooks?.[BOOK_ITEM_ID] &&
+                    !canTokenAccessBook(activeToken, BOOK_ITEM_ID) && (
+                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                    )}
                   Hardware (308 P)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSwitchReaderBook(SOFTWARE_BOOK_ITEM_ID)}
-                  className={`px-2 py-1 rounded cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
                     isSoftwareBook
                       ? 'bg-[#062E2B] text-white'
                       : isFullscreen
@@ -1351,12 +1384,17 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
+                  {activeToken &&
+                    !freeBooks?.[SOFTWARE_BOOK_ITEM_ID] &&
+                    !canTokenAccessBook(activeToken, SOFTWARE_BOOK_ITEM_ID) && (
+                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                    )}
                   Software (26 P)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
-                  className={`px-2 py-1 rounded cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
                     isIphoneBook
                       ? 'bg-[#1E3A5F] text-white'
                       : isFullscreen
@@ -1364,6 +1402,11 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
+                  {activeToken &&
+                    !freeBooks?.[IPHONE_BOOK_ITEM_ID] &&
+                    !canTokenAccessBook(activeToken, IPHONE_BOOK_ITEM_ID) && (
+                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                    )}
                   iPhone Pro (17 CH)
                 </button>
               </div>
@@ -1740,35 +1783,50 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
                       !isSoftwareBook && !isIphoneBook
                         ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Book 01: Hardware (308 P)
+                    {activeToken &&
+                      !freeBooks?.[BOOK_ITEM_ID] &&
+                      !canTokenAccessBook(activeToken, BOOK_ITEM_ID) && (
+                        <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                      )}
+                    <span>Book 01: Hardware (308 P)</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(SOFTWARE_BOOK_ITEM_ID)}
-                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
                       isSoftwareBook
                         ? 'bg-[#062E2B] text-white border-[#062E2B]'
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Book 02: Software (26 P)
+                    {activeToken &&
+                      !freeBooks?.[SOFTWARE_BOOK_ITEM_ID] &&
+                      !canTokenAccessBook(activeToken, SOFTWARE_BOOK_ITEM_ID) && (
+                        <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                      )}
+                    <span>Book 02: Software (26 P)</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
-                    className={`py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
                       isIphoneBook
                         ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
                         : 'bg-slate-50 text-slate-700 border-slate-200'
                     }`}
                   >
-                    Book 03: iPhone Pro (17 CH)
+                    {activeToken &&
+                      !freeBooks?.[IPHONE_BOOK_ITEM_ID] &&
+                      !canTokenAccessBook(activeToken, IPHONE_BOOK_ITEM_ID) && (
+                        <Lock className="w-3 h-3 opacity-75 shrink-0" />
+                      )}
+                    <span>Book 03: iPhone Pro (17 CH)</span>
                   </button>
                 </div>
               )}

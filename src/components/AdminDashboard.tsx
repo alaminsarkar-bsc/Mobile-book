@@ -90,21 +90,17 @@ import {
   removeTrainingInstallmentAdmin,
   updateProductOrderStatusAdmin,
   updateRemoteOrderStatus,
-  updateTokenBookAccessAdmin,
+  updateTokenAllowedBooksAdmin,
   updateTrainingApplicationStatus,
   updateTrainingFeeAdmin,
 } from '../services/storeService';
 import {
   BOOK_ITEM_ID,
-  BOTH_BOOKS_ITEM_ID,
   DEFAULT_SITE_CONTENT,
   formatCustomerId,
-  IPHONE_BOOK_ITEM_ID,
   SCHEMA_LIMITS,
-  SOFTWARE_BOOK_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
-  type BookAccessTarget,
   type CertificateRecord,
   type CouponRecord,
   type CourseLessonRecord,
@@ -448,7 +444,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [mintLabel, setMintLabel] = useState('');
   const [mintMaxViews, setMintMaxViews] = useState('100');
   const [mintScope, setMintScope] = useState<AccessScope>('book');
-  const [mintBookId, setMintBookId] = useState<BookAccessTarget>(BOOK_ITEM_ID);
+  const [mintBookIds, setMintBookIds] = useState<string[]>([BOOK_ITEM_ID]);
   const [mintCourseId, setMintCourseId] = useState('');
   const [minting, setMinting] = useState(false);
   const [mintedCode, setMintedCode] = useState('');
@@ -2102,22 +2098,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setMinting(true);
     setMintedCode('');
     try {
-      const targetCourseId =
-        mintScope === 'course'
-          ? mintCourseId
-          : mintScope === 'book' && mintBookId === BOTH_BOOKS_ITEM_ID
-          ? BOTH_BOOKS_ITEM_ID
-          : mintScope === 'book' && mintBookId === IPHONE_BOOK_ITEM_ID
-          ? IPHONE_BOOK_ITEM_ID
-          : mintScope === 'book' && mintBookId === SOFTWARE_BOOK_ITEM_ID
-          ? SOFTWARE_BOOK_ITEM_ID
-          : '';
       const code = await mintManualToken({
         label: mintLabel,
         maxViews: parseInt(mintMaxViews, 10) || 100,
         adminUid: user.uid,
         accessScope: mintScope,
-        courseId: targetCourseId,
+        courseId: mintScope === 'course' ? mintCourseId : '',
+        allowedBookIds: mintScope === 'course' ? [] : mintBookIds,
       });
       setMintedCode(code);
       setMintLabel('');
@@ -2147,14 +2134,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleToggleTokenBothBooks = async (token: AccessTokenRecord) => {
+  const handleUpdateTokenBooks = async (
+    token: AccessTokenRecord,
+    nextBookIds: string[]
+  ) => {
     setActionError('');
     setTokenActionCode(token.tokenCode);
     try {
-      const currentlyBoth = token.courseId === BOTH_BOOKS_ITEM_ID;
-      await updateTokenBookAccessAdmin(
+      await updateTokenAllowedBooksAdmin(
         token.tokenCode,
-        currentlyBoth ? '' : BOTH_BOOKS_ITEM_ID
+        nextBookIds,
+        token.accessScope === 'bundle' ? 'bundle' : 'book'
       );
     } catch (err) {
       setActionError(
@@ -3102,8 +3092,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onChangeMintLabel={setMintLabel}
               mintScope={mintScope}
               onChangeMintScope={setMintScope}
-              mintBookId={mintBookId}
-              onChangeMintBookId={setMintBookId}
+              mintBookIds={mintBookIds}
+              onChangeMintBookIds={setMintBookIds}
               mintCourseId={mintCourseId}
               onChangeMintCourseId={setMintCourseId}
               mintMaxViews={mintMaxViews}
@@ -3115,7 +3105,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               copiedText={copiedText}
               onCopy={handleCopy}
               onDetachDevice={handleDetachTokenDevice}
-              onToggleBothBooks={handleToggleTokenBothBooks}
+              onUpdateTokenBooks={handleUpdateTokenBooks}
               onToggleTokenStatus={handleToggleToken}
               onDeleteToken={handleDeleteToken}
               searchSeed={searchSeed}

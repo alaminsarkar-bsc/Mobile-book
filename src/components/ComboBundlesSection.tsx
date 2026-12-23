@@ -16,13 +16,14 @@ import {
   fetchAllPublishedReviewsSummary,
   fetchPublishedComboBundles,
   fetchPublishedCourses,
+  resolveBundleBookIds,
 } from '../services/storeService';
-import type {
-  CheckoutItem,
-  ComboBookTarget,
-  ComboBundleRecord,
-  CourseRecord,
-  ReviewRecord,
+import {
+  BOOK_CATALOG,
+  type CheckoutItem,
+  type ComboBundleRecord,
+  type CourseRecord,
+  type ReviewRecord,
 } from '../types/bookStore';
 import {
   computeRatingSummary,
@@ -38,13 +39,9 @@ interface ComboBundlesSectionProps {
   onOpenAdminBundles?: () => void;
 }
 
-const BOOK_TARGET_LABELS: Record<ComboBookTarget, string> = {
-  '': 'Courses Only Pack',
-  'main-hardware-book': 'Full Hardware Repair PDF Book (308 Pages)',
-  'software-repair-book': 'Mobile Software & iOS PDF Book (26 Pages)',
-  'iphone-repair-book': 'iPhone Diagnosis & Micro-Soldering Pro Edition (17 CH)',
-  'both-books': 'All PDF Books (Hardware + Software + iPhone Pro)',
-};
+const BOOK_LABEL_MAP = new Map<string, string>(
+  BOOK_CATALOG.map((b) => [b.id, `${b.code} · ${b.label}`])
+);
 
 export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
   user,
@@ -232,14 +229,14 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
                       What&apos;s Included Inside
                     </p>
 
-                    {bundle.includedBookTarget && (
-                      <div className="flex items-start gap-2">
+                    {resolveBundleBookIds(bundle).map((bid) => (
+                      <div key={`${bundle.id}_b_${bid}`} className="flex items-start gap-2">
                         <BookOpen className="w-4 h-4 text-[#0B1F4D] shrink-0 mt-0.5" />
                         <span className="font-medium text-slate-900">
-                          {BOOK_TARGET_LABELS[bundle.includedBookTarget]}
+                          {BOOK_LABEL_MAP.get(bid) || bid}
                         </span>
                       </div>
-                    )}
+                    ))}
 
                     {includedCourseNames.map((name, idx) => (
                       <div
@@ -288,7 +285,10 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
                         priceBdt: bundle.priceBdt,
                         subtitle:
                           bundle.subtitle ||
-                          BOOK_TARGET_LABELS[bundle.includedBookTarget],
+                          resolveBundleBookIds(bundle)
+                            .map((bid) => BOOK_LABEL_MAP.get(bid) || bid)
+                            .join(' + ') ||
+                          'Combo Bundle Pack',
                       })
                     }
                     className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"

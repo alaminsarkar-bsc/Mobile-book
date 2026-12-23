@@ -35,18 +35,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
-  BOOK_ITEM_ID,
-  BOTH_BOOKS_ITEM_ID,
+  BOOK_CATALOG,
   computeTrainingFeeSummary,
   formatCustomerId,
   formatSupportContact,
-  IPHONE_BOOK_ITEM_ID,
   SCHEMA_LIMITS,
-  SOFTWARE_BOOK_ITEM_ID,
   TRAINING_TOTAL_FEE_BDT,
   type AccessScope,
   type AccessTokenRecord,
-  type BookAccessTarget,
   type CourseRecord,
   type DeviceChangeRequestRecord,
   type DeviceChangeStatus,
@@ -66,6 +62,7 @@ import {
   type UserProfileRecord,
   type WalletRecord,
 } from '../../types/bookStore';
+import { resolveTokenAllowedBookIds } from '../../services/storeService';
 import {
   AdminSearchBar,
   AdminSubjectHeader,
@@ -2556,8 +2553,8 @@ interface TokensViewProps {
   onChangeMintLabel: (v: string) => void;
   mintScope: AccessScope;
   onChangeMintScope: (s: AccessScope) => void;
-  mintBookId: BookAccessTarget;
-  onChangeMintBookId: (b: BookAccessTarget) => void;
+  mintBookIds: string[];
+  onChangeMintBookIds: (ids: string[]) => void;
   mintCourseId: string;
   onChangeMintCourseId: (v: string) => void;
   mintMaxViews: string;
@@ -2569,7 +2566,7 @@ interface TokensViewProps {
   copiedText: string | null;
   onCopy: (text: string) => void;
   onDetachDevice: (tokenCode: string, slot: DeviceType) => void;
-  onToggleBothBooks: (token: AccessTokenRecord) => void;
+  onUpdateTokenBooks: (token: AccessTokenRecord, nextBookIds: string[]) => void;
   onToggleTokenStatus: (token: AccessTokenRecord) => void;
   onDeleteToken: (tokenCode: string) => void;
   searchSeed?: SearchSeed;
@@ -2582,8 +2579,8 @@ export const TokensView: React.FC<TokensViewProps> = ({
   onChangeMintLabel,
   mintScope,
   onChangeMintScope,
-  mintBookId,
-  onChangeMintBookId,
+  mintBookIds,
+  onChangeMintBookIds,
   mintCourseId,
   onChangeMintCourseId,
   mintMaxViews,
@@ -2595,7 +2592,7 @@ export const TokensView: React.FC<TokensViewProps> = ({
   copiedText,
   onCopy,
   onDetachDevice,
-  onToggleBothBooks,
+  onUpdateTokenBooks,
   onToggleTokenStatus,
   onDeleteToken,
   searchSeed,
@@ -2678,29 +2675,51 @@ export const TokensView: React.FC<TokensViewProps> = ({
             </select>
           </div>
 
-          {mintScope === 'book' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Target Book
-              </label>
-              <select
-                value={mintBookId}
-                onChange={(e) =>
-                  onChangeMintBookId(e.target.value as BookAccessTarget)
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
-              >
-                <option value={BOOK_ITEM_ID}>Hardware Book (308p)</option>
-                <option value={SOFTWARE_BOOK_ITEM_ID}>
-                  Software Book (26p)
-                </option>
-                <option value={IPHONE_BOOK_ITEM_ID}>
-                  iPhone Pro Edition (17 CH)
-                </option>
-                <option value={BOTH_BOOKS_ITEM_ID}>
-                  All Books Combo
-                </option>
-              </select>
+          {(mintScope === 'book' || mintScope === 'bundle') && (
+            <div className="sm:col-span-2 lg:col-span-4 bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-800">
+                  Allowed Books for This Token (Exact Combo Access)
+                </label>
+                <span className="text-[11px] font-mono text-slate-500">
+                  {mintBookIds.length === 0
+                    ? mintScope === 'bundle'
+                      ? '0 books (Courses only)'
+                      : 'Select at least 1 book'
+                    : `${mintBookIds.length} book${mintBookIds.length === 1 ? '' : 's'} selected`}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {BOOK_CATALOG.map((book) => {
+                  const checked = mintBookIds.includes(book.id);
+                  return (
+                    <label
+                      key={book.id}
+                      className={`flex items-center gap-2 px-3 py-2 rounded border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-blue-50 border-blue-300 text-[#0B1F4D] font-semibold'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          onChangeMintBookIds(
+                            checked
+                              ? mintBookIds.filter((id) => id !== book.id)
+                              : [...mintBookIds, book.id]
+                          );
+                        }}
+                        className="w-4 h-4 accent-[#0B1F4D]"
+                      />
+                      <span className="truncate">
+                        {book.code}: {book.shortLabel}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -2825,7 +2844,11 @@ export const TokensView: React.FC<TokensViewProps> = ({
             <tbody className="divide-y divide-slate-200">
               {filteredTokens.map((t) => {
                 const busy = tokenActionCode === t.tokenCode;
-                const isBoth = t.courseId === BOTH_BOOKS_ITEM_ID;
+                const allowedBookIds = resolveTokenAllowedBookIds(t);
+                const allowedLabels = allowedBookIds.map((bid) => {
+                  const found = BOOK_CATALOG.find((b) => b.id === bid);
+                  return found ? `${found.code} (${found.shortLabel})` : bid;
+                });
                 return (
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-4">
@@ -2857,24 +2880,23 @@ export const TokensView: React.FC<TokensViewProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-xs">
+                    <td className="py-3 px-4 text-xs space-y-1">
                       <span className="font-mono uppercase font-semibold text-blue-700 block">
                         {t.accessScope}
-                        {t.accessScope === 'book' && (
-                          <span className="ml-1 text-slate-600">
-                            (
-                            {isBoth
-                              ? 'All Books'
-                              : t.courseId === IPHONE_BOOK_ITEM_ID
-                              ? 'iPhone Pro PDF'
-                              : t.courseId === SOFTWARE_BOOK_ITEM_ID
-                              ? 'Software PDF'
-                              : 'Hardware PDF'}
-                            )
+                        {Array.isArray(t.allowedBookIds) && (
+                          <span className="ml-1.5 text-[10px] font-normal text-emerald-700">
+                            · EXACT
                           </span>
                         )}
                       </span>
-                      <span className="font-mono text-slate-500 tabular-nums">
+                      {(t.accessScope === 'book' || t.accessScope === 'bundle') && (
+                        <p className="text-[11px] text-slate-700 leading-snug">
+                          {allowedLabels.length > 0
+                            ? allowedLabels.join(' + ')
+                            : 'No PDF books (Courses only)'}
+                        </p>
+                      )}
+                      <span className="font-mono text-slate-500 tabular-nums block">
                         Views: {t.viewCount} / {t.maxViews}
                       </span>
                     </td>
@@ -2921,19 +2943,37 @@ export const TokensView: React.FC<TokensViewProps> = ({
                     </td>
 
                     <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                        {t.accessScope === 'book' && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => onToggleBothBooks(t)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-emerald-300 text-emerald-800 hover:bg-emerald-50 rounded cursor-pointer"
-                          >
-                            <BookOpen className="w-3 h-3" />
-                            <span>
-                              {isBoth ? '1 Book Only' : '+ Free 2nd Book'}
-                            </span>
-                          </button>
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5 max-w-[320px]">
+                        {(t.accessScope === 'book' || t.accessScope === 'bundle') && (
+                          <div className="flex flex-wrap items-center justify-end gap-1 w-full mb-1">
+                            {BOOK_CATALOG.map((book) => {
+                              const hasBook = allowedBookIds.includes(book.id);
+                              return (
+                                <button
+                                  key={`${t.tokenCode}_${book.id}`}
+                                  type="button"
+                                  disabled={busy}
+                                  title={`${hasBook ? 'Remove' : 'Grant'} ${book.label}`}
+                                  onClick={() => {
+                                    const next = hasBook
+                                      ? allowedBookIds.filter((id) => id !== book.id)
+                                      : [...allowedBookIds, book.id];
+                                    onUpdateTokenBooks(t, next);
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono rounded border cursor-pointer transition-colors ${
+                                    hasBook
+                                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold'
+                                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <BookOpen className="w-2.5 h-2.5" />
+                                  <span>
+                                    {hasBook ? '✓' : '+'} {book.code.replace('Book ', 'B')}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                         <button
                           type="button"

@@ -114,7 +114,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
             </h2>
             <p className="text-sm sm:text-base text-slate-600 mt-1.5">
               {isIphone
-                ? 'iPhone 6 থেকে 16 পর্যন্ত ডিসঅ্যাসেম্বলি, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, ৬টি ল্যাব ফটো, Panic Full, eSIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 ও সম্পূর্ণ Board Swap A2Z।'
+                ? 'iPhone 6 থেকে 16 পর্যন্ত ডিসঅ্যাসেম্বলি, ৮টি ভেক্টর সার্কিট ডায়াগ্রাম, Panic Full, eSIM, USB-C (CD3217/Ace3), NAND Purple Mode, iOS 18 ও সম্পূর্ণ Board Swap A2Z।'
                 : isSoftware
                 ? 'Basic থেকে Master—ADB, Flashing, সকল CPU IMEI/Baseband রিপেয়ার, FRP/Mi/KG/MDM/iCloud Lock ও জটিল সফটওয়্যার সমাধান।'
                 : 'বইয়ের প্রতিটি অধ্যায়ে প্র্যাকটিক্যাল সার্কিট বিশ্লেষণ, ডায়াগনোসিস ধাপ ও সমাধান।'}
