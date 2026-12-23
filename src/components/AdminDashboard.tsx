@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Activity,
   AlertCircle,
   Award,
   BellRing,
@@ -33,6 +34,7 @@ import {
   approveDeviceChangeRequestAdmin,
   approveOrderAndIssueToken,
   batchImportCoursePlaylist,
+  cleanupStaleActiveVisitorsAdmin,
   clearAdminDatabaseSections,
   compressImageFileToDataUrl,
   deleteAccessTokenAdmin,
@@ -53,6 +55,7 @@ import {
   fetchAllStoreProductsAdmin,
   fetchAllTechResourcesAdmin,
   fetchCourseLessons,
+  getOrCreateVisitorSessionId,
   markOrderServiceFailed,
   markSupportThreadRead,
   mintManualToken,
@@ -72,6 +75,7 @@ import {
   seedStarterStoreProductsAdmin,
   seedStarterTechResourcesAdmin,
   sendSupportMessage,
+  subscribeToAdminActiveVisitors,
   subscribeToAdminCertificates,
   subscribeToAdminCoupons,
   subscribeToAdminDeviceChangeRequests,
@@ -101,6 +105,7 @@ import {
   SCHEMA_LIMITS,
   type AccessScope,
   type AccessTokenRecord,
+  type ActiveVisitorRecord,
   type CertificateRecord,
   type CouponRecord,
   type CourseLessonRecord,
@@ -169,9 +174,11 @@ import {
   NoticesManagerView,
   ReviewsModerationView,
 } from './admin/BundlesNoticesReviewsPanel';
+import { LiveVisitorsView } from './admin/LiveVisitorsView';
 
 export type AdminTab =
   | 'overview'
+  | 'visitors'
   | 'orders'
   | 'licenses'
   | 'shop'
@@ -262,6 +269,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     RefundRequestRecord[]
   >([]);
   const [tokens, setTokens] = useState<AccessTokenRecord[]>([]);
+  const [activeVisitors, setActiveVisitors] = useState<ActiveVisitorRecord[]>([]);
+  const [cleaningStaleVisitors, setCleaningStaleVisitors] = useState(false);
+  const [visitorClockMs, setVisitorClockMs] = useState(() => Date.now());
+  const [currentVisitorSessionId] = useState(() => getOrCreateVisitorSessionId());
   const [userProfiles, setUserProfiles] = useState<UserProfileRecord[]>([]);
   const [wallets, setWallets] = useState<WalletRecord[]>([]);
   const [productLicenses, setProductLicenses] = useState<
@@ -658,6 +669,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? subscribeToAdminDeviceChangeRequests(setLocalDeviceChangeRequests)
         : undefined;
     const unsubTokens = subscribeToAdminTokens(setTokens);
+    const unsubVisitors = subscribeToAdminActiveVisitors(setActiveVisitors, (err) => {
+      setActionError(
+        err instanceof Error
+          ? `Live visitors could not load: ${err.message}`
+          : 'Live visitors could not load.'
+      );
+    });
     const unsubProfiles = subscribeToAdminUserProfiles(setUserProfiles, (err) => {
       setActionError(
         err instanceof Error
@@ -703,6 +721,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       unsubChat?.();
       unsubDeviceReqs?.();
       unsubTokens();
+      unsubVisitors();
       unsubProfiles();
       unsubWallets();
       unsubLicenses();
@@ -717,6 +736,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     liveChatThreads === undefined,
     liveDeviceChangeRequests === undefined,
   ]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setVisitorClockMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const onlineVisitorsCount = useMemo(() => {
+    const cutoffMs = visitorClockMs - 5 * 60 * 1000;
+    return activeVisitors.reduce((count, visitor) => {
+      const seenMs = visitor.lastSeenAt?.toMillis
+        ? visitor.lastSeenAt.toMillis()
+        : 0;
+      return seenMs >= cutoffMs ? count + 1 : count;
+    }, 0);
+  }, [activeVisitors, visitorClockMs]);
+
+  const handleCleanupStaleVisitors = async (staleSessionIds: string[]) => {
+    if (staleSessionIds.length === 0) return;
+    setCleaningStaleVisitors(true);
+    setActionError('');
+    try {
+      await cleanupStaleActiveVisitorsAdmin(staleSessionIds);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to clean up inactive visitor sessions.'
+      );
+    } finally {
+      setCleaningStaleVisitors(false);
+    }
+  };
 
   const selectedChatThread = useMemo(
     () =>
@@ -2557,6 +2608,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       groupLabel: 'Overview & Merchant',
       items: [
         { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+        {
+          id: 'visitors',
+          label: 'Live Visitors',
+          icon: Activity,
+          badge: onlineVisitorsCount,
+          badgeTone: 'stock',
+        },
         { id: 'site_content', label: 'Front-End CMS & Contact', icon: LayoutTemplate },
         { id: 'payments', label: 'Payment Accounts', icon: CreditCard },
       ],
@@ -2906,6 +2964,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               orders={orders}
               productLicenses={productLicenses}
               onNavigateTab={navigateWithOptionalSearch}
+            />
+          )}
+
+          {tab === 'visitors' && (
+            <LiveVisitorsView
+              visitors={activeVisitors}
+              currentSessionId={currentVisitorSessionId}
+              cleaningStale={cleaningStaleVisitors}
+              onCleanupStale={handleCleanupStaleVisitors}
+              onOpenCustomerProfile={(searchText) =>
+                navigateWithOptionalSearch('customers', searchText)
+              }
+              onOpenChatForUser={(uid) => {
+                setSelectedChatUid(uid);
+                setTab('chat');
+                setMobileNavOpen(false);
+              }}
             />
           )}
 

@@ -45,13 +45,13 @@ const LOGO_META: Record<
     src: bankLogo,
     alt: 'Bank Transfer icon',
     fullBleed: true,
-    imgClass: 'w-full h-full object-cover scale-[1.34]',
+    imgClass: 'w-full h-full object-cover scale-[1.62]',
   },
   wallet: {
     src: walletLogo,
     alt: 'Academy Wallet icon',
     fullBleed: true,
-    imgClass: 'w-full h-full object-cover scale-[1.34]',
+    imgClass: 'w-full h-full object-cover scale-[1.28]',
   },
 };
 

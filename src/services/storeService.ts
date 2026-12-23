@@ -17,6 +17,7 @@ import {
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   getCurrentDeviceInfo,
@@ -45,6 +46,7 @@ import {
   WALLET_DEPOSIT_ITEM_ID,
   type AccessScope,
   type AccessTokenRecord,
+  type ActiveVisitorRecord,
   type AnnouncementTone,
   type BookId,
   type CertificateProgramType,
@@ -103,6 +105,7 @@ import {
   type TrainingPaymentStatus,
   type TrainingShift,
   type TrainingStatus,
+  type VisitorUserType,
   type WalletRecord,
 } from '../types/bookStore';
 
@@ -6980,5 +6983,253 @@ export function subscribeToAdminUserProfiles(
     }
   );
 }
+
+// ==================== LIVE VISITORS & ACTIVE USERS PRESENCE ====================
+
+const VISITOR_SESSION_KEY = 'alamin_visitor_session_id_v1';
+const VISITOR_SESSION_CREATED_KEY = 'alamin_visitor_session_created_v1';
+const VISITOR_SESSION_OWNER_KEY = 'alamin_visitor_session_owner_v1';
+const VISITOR_SESSION_ID_REGEX = /^VIS-[A-Z0-9]{8,24}$/;
+
+let fallbackMemorySessionId = '';
+const createdVisitorSessions = new Set<string>();
+const visitorSessionOwners = new Map<string, string>();
+
+function generateVisitorSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `VIS-${crypto.randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+  }
+  const bytes = new Uint8Array(8);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+  return `VIS-${hex || Date.now().toString(36).toUpperCase().padStart(12, '0')}`;
+}
+
+export function getOrCreateVisitorSessionId(forceNew = false): string {
+  if (!forceNew) {
+    try {
+      const existing = sessionStorage.getItem(VISITOR_SESSION_KEY)?.trim() ?? '';
+      if (VISITOR_SESSION_ID_REGEX.test(existing)) {
+        if (sessionStorage.getItem(VISITOR_SESSION_CREATED_KEY) === existing) {
+          createdVisitorSessions.add(existing);
+        }
+        const storedOwner = sessionStorage.getItem(VISITOR_SESSION_OWNER_KEY);
+        if (storedOwner !== null) {
+          visitorSessionOwners.set(existing, storedOwner);
+        }
+        return existing;
+      }
+    } catch {
+      if (fallbackMemorySessionId && VISITOR_SESSION_ID_REGEX.test(fallbackMemorySessionId)) {
+        return fallbackMemorySessionId;
+      }
+    }
+  }
+
+  const nextId = generateVisitorSessionId();
+  fallbackMemorySessionId = nextId;
+  try {
+    sessionStorage.setItem(VISITOR_SESSION_KEY, nextId);
+    sessionStorage.removeItem(VISITOR_SESSION_CREATED_KEY);
+    sessionStorage.removeItem(VISITOR_SESSION_OWNER_KEY);
+  } catch {
+    // Ignore storage unavailability
+  }
+  return nextId;
+}
+
+export function getStoredVisitorSessionOwner(sessionId: string): string {
+  if (visitorSessionOwners.has(sessionId)) {
+    return visitorSessionOwners.get(sessionId) ?? '';
+  }
+  try {
+    const currentId = sessionStorage.getItem(VISITOR_SESSION_KEY)?.trim() ?? '';
+    if (currentId === sessionId) {
+      return sessionStorage.getItem(VISITOR_SESSION_OWNER_KEY) ?? '';
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return '';
+}
+
+function markVisitorSessionPersisted(sessionId: string, ownerUid: string): void {
+  createdVisitorSessions.add(sessionId);
+  visitorSessionOwners.set(sessionId, ownerUid);
+  try {
+    sessionStorage.setItem(VISITOR_SESSION_CREATED_KEY, sessionId);
+    sessionStorage.setItem(VISITOR_SESSION_OWNER_KEY, ownerUid);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export interface VisitorHeartbeatParams {
+  sessionId: string;
+  user: User | null;
+  isAdmin: boolean;
+  currentView: string;
+  pageLabel: string;
+  deviceType: DeviceType;
+  deviceName: string;
+}
+
+export async function reportActiveVisitorHeartbeat(
+  params: VisitorHeartbeatParams
+): Promise<string> {
+  const nextUid = params.user?.uid ?? '';
+  let sessionId = VISITOR_SESSION_ID_REGEX.test(params.sessionId)
+    ? params.sessionId
+    : getOrCreateVisitorSessionId();
+
+  // Rotate session ID if a previously signed-in user switched accounts or logged out
+  const previousOwnerUid = getStoredVisitorSessionOwner(sessionId);
+  if (previousOwnerUid && previousOwnerUid !== nextUid) {
+    sessionId = getOrCreateVisitorSessionId(true);
+  }
+
+  const isSignedIn = Boolean(params.user);
+  const userType: VisitorUserType = isSignedIn
+    ? params.isAdmin
+      ? 'admin'
+      : 'member'
+    : 'guest';
+  const userEmail = isSignedIn ? (params.user?.email ?? '').trim().slice(0, 150) : '';
+  const rawDisplayName = isSignedIn
+    ? (params.user?.displayName || userEmail.split('@')[0] || 'Member').trim()
+    : 'Guest Visitor';
+  const displayName = (rawDisplayName || (isSignedIn ? 'Member' : 'Guest Visitor')).slice(0, 80);
+  const currentView = (params.currentView || 'storefront').trim().slice(0, 40) || 'storefront';
+  const pageLabel = (params.pageLabel || 'Home / Books').trim().slice(0, 100) || 'Home / Books';
+  const deviceType: DeviceType = params.deviceType === 'mobile' ? 'mobile' : 'desktop';
+  const fallbackDevice = deviceType === 'mobile' ? 'Mobile Device' : 'Laptop / Desktop PC';
+  const deviceName = (params.deviceName || fallbackDevice).trim().slice(0, 120) || fallbackDevice;
+
+  const basePayload = {
+    uid: nextUid,
+    displayName,
+    userEmail,
+    userType,
+    currentView,
+    pageLabel,
+    deviceType,
+    deviceName,
+    lastSeenAt: serverTimestamp(),
+  };
+
+  const ref = doc(db, 'activeVisitors', sessionId);
+
+  try {
+    if (createdVisitorSessions.has(sessionId)) {
+      try {
+        await updateDoc(ref, basePayload);
+        markVisitorSessionPersisted(sessionId, nextUid);
+        return sessionId;
+      } catch (err) {
+        const code = (err as { code?: string } | null)?.code;
+        if (code !== 'not-found') {
+          return sessionId;
+        }
+        // Admin may have pruned this stale session while the tab remained open
+      }
+    }
+
+    await setDoc(ref, {
+      sessionId,
+      ...basePayload,
+      startedAt: serverTimestamp(),
+    });
+    markVisitorSessionPersisted(sessionId, nextUid);
+  } catch {
+    // Non-critical presence ping — never interrupt the user experience
+  }
+  return sessionId;
+}
+
+function mapActiveVisitorDoc(
+  id: string,
+  data: Record<string, unknown>
+): ActiveVisitorRecord {
+  const rawType = String(data.userType ?? 'guest');
+  const userType: VisitorUserType =
+    rawType === 'admin' || rawType === 'member' ? rawType : 'guest';
+  const rawDevice = String(data.deviceType ?? 'desktop');
+  const deviceType: DeviceType = rawDevice === 'mobile' ? 'mobile' : 'desktop';
+  return {
+    id,
+    sessionId: String(data.sessionId ?? id),
+    uid: String(data.uid ?? ''),
+    displayName: String(data.displayName ?? 'Guest Visitor'),
+    userEmail: String(data.userEmail ?? ''),
+    userType,
+    currentView: String(data.currentView ?? 'storefront'),
+    pageLabel: String(data.pageLabel ?? 'Home / Books'),
+    deviceType,
+    deviceName: String(data.deviceName ?? ''),
+    startedAt: data.startedAt as ActiveVisitorRecord['startedAt'],
+    lastSeenAt: data.lastSeenAt as ActiveVisitorRecord['lastSeenAt'],
+  };
+}
+
+export function subscribeToAdminActiveVisitors(
+  onData: (visitors: ActiveVisitorRecord[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const path = 'activeVisitors';
+  const q = query(
+    collection(db, path),
+    orderBy('lastSeenAt', 'desc'),
+    limit(100)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      onData(
+        snapshot.docs.map((d) =>
+          mapActiveVisitorDoc(d.id, d.data() as Record<string, unknown>)
+        )
+      );
+    },
+    (error) => {
+      if (onError) {
+        console.error('Firestore Error on activeVisitors:', error);
+        onError(error);
+        return;
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function cleanupStaleActiveVisitorsAdmin(
+  sessionIds: string[]
+): Promise<number> {
+  const validIds = Array.from(
+    new Set(
+      sessionIds
+        .map((id) => id.trim())
+        .filter((id) => id.length >= 8 && id.length <= 64 && SCHEMA_LIMITS.idPattern.test(id))
+    )
+  ).slice(0, 400);
+
+  if (validIds.length === 0) return 0;
+
+  try {
+    const batch = writeBatch(db);
+    for (const id of validIds) {
+      batch.delete(doc(db, 'activeVisitors', id));
+    }
+    await batch.commit();
+    return validIds.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'activeVisitors');
+    return 0;
+  }
+}
+
 
 

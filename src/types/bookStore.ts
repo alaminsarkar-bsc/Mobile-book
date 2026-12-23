@@ -707,6 +707,23 @@ export interface ComboBundleRecord {
   updatedAt?: Timestamp;
 }
 
+export type VisitorUserType = 'guest' | 'member' | 'admin';
+
+export interface ActiveVisitorRecord {
+  id: string;
+  sessionId: string;
+  uid: string;
+  displayName: string;
+  userEmail: string;
+  userType: VisitorUserType;
+  currentView: string;
+  pageLabel: string;
+  deviceType: DeviceType;
+  deviceName: string;
+  startedAt?: Timestamp;
+  lastSeenAt?: Timestamp;
+}
+
 export interface NoticeRecord {
   id: string;
   title: string;

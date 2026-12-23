@@ -65,6 +65,8 @@ import {
 import {
   fetchPublishedNotices,
   fetchPublishedTechResources,
+  getOrCreateVisitorSessionId,
+  reportActiveVisitorHeartbeat,
   saveReferrerUid,
   subscribeToAdminDeviceChangeRequests,
   subscribeToAdminOrders,
@@ -80,6 +82,10 @@ import {
   subscribeToSiteContent,
   subscribeToStoreSettings,
 } from './services/storeService';
+import {
+  detectDeviceName,
+  detectDeviceType,
+} from './utils/deviceIdentity';
 import {
   ADMIN_EMAIL,
   BOOK_ITEM_ID,
@@ -110,6 +116,21 @@ import {
 import { useLanguage } from './i18n/LanguageContext';
 
 const CART_STORAGE_KEY = 'alamin_shop_cart_v1';
+
+const VIEW_LABELS: Record<AppView, string> = {
+  storefront: 'Home / Books',
+  shop: 'Shop & Software',
+  training: 'Live Training',
+  courses: 'Video Courses',
+  remote: 'Remote Services',
+  tools: 'Drivers & Tools',
+  certificates: 'Certificates',
+  account: 'My Account',
+  terms: 'Terms & Conditions',
+  refund: 'Refund Request',
+  reader: 'PDF Book Reader',
+  admin: 'Admin Dashboard',
+};
 
 function isEditableOrAllowedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -296,6 +317,8 @@ function AppShell() {
     DeviceChangeRequestRecord[]
   >([]);
   const prevAdminTotalRef = useRef<number | null>(null);
+  const visitorSessionIdRef = useRef<string>('');
+  const lastVisitorUidRef = useRef<string>('');
 
   const isAdmin = Boolean(
     user &&
@@ -561,6 +584,61 @@ function AppShell() {
       unsubDeviceReqs();
     };
   }, [authReady, isAdmin]);
+
+  // Lightweight live visitor presence heartbeat (rotates session ID on logout/account switch)
+  useEffect(() => {
+    if (!authReady) return;
+    const currentUid = user?.uid ?? '';
+    if (!visitorSessionIdRef.current) {
+      visitorSessionIdRef.current = getOrCreateVisitorSessionId();
+    }
+    if (lastVisitorUidRef.current && lastVisitorUidRef.current !== currentUid) {
+      visitorSessionIdRef.current = getOrCreateVisitorSessionId(true);
+    }
+    lastVisitorUidRef.current = currentUid;
+
+    const deviceType = detectDeviceType();
+    const deviceName = detectDeviceName(deviceType);
+    const pageLabel = VIEW_LABELS[activeView] ?? 'Home / Books';
+
+    let cancelled = false;
+    const sendHeartbeat = () => {
+      if (cancelled) return;
+      void reportActiveVisitorHeartbeat({
+        sessionId: visitorSessionIdRef.current,
+        user,
+        isAdmin,
+        currentView: activeView,
+        pageLabel,
+        deviceType,
+        deviceName,
+      }).then((resolvedId) => {
+        if (!cancelled && resolvedId) {
+          visitorSessionIdRef.current = resolvedId;
+        }
+      });
+    };
+
+    sendHeartbeat();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat();
+      }
+    }, 120_000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [authReady, user, isAdmin, activeView]);
 
   const adminActionCounts = useMemo(() => {
     const pendingOrders = adminOrders.filter(

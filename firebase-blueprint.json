@@ -911,6 +911,37 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ActiveVisitor": {
+      "title": "ActiveVisitor",
+      "description": "Live visitor and signed-in active user presence heartbeat (admin-listable only).",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "userEmail": { "type": "string", "minLength": 0, "maxLength": 150 },
+        "userType": { "type": "string", "enum": ["guest", "member", "admin"] },
+        "currentView": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "pageLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "deviceType": { "type": "string", "enum": ["mobile", "desktop"] },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "uid",
+        "displayName",
+        "userEmail",
+        "userType",
+        "currentView",
+        "pageLabel",
+        "deviceType",
+        "deviceName",
+        "startedAt",
+        "lastSeenAt"
+      ]
     }
   },
   "firestore": {
@@ -1021,6 +1052,10 @@
     "/userProfiles/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private customer biodata and permanent friendly support ID (AAH-XXXXXX)."
+    },
+    "/activeVisitors/{sessionId}": {
+      "schema": { "$ref": "#/entities/ActiveVisitor" },
+      "description": "Real-time active users and guest visitor sessions for Admin live monitoring."
     }
   }
 }
