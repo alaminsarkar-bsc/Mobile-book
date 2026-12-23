@@ -35,6 +35,10 @@ import {
   PaymentChannelGuide,
   TrxIdPasteInput,
 } from './PaymentChannelGuide';
+import {
+  getPaymentMethodAccentClasses,
+  PaymentMethodLogo,
+} from './PaymentMethodLogo';
 
 interface CartDrawerProps {
   open: boolean;
@@ -594,14 +598,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('wallet')}
-                      className={`w-full mb-2 p-3 rounded-md border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                      className={`w-full mb-2 p-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${getPaymentMethodAccentClasses(
+                        'wallet',
                         isWalletPayment
-                          ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                          : 'bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300'
-                      }`}
+                      )}`}
                     >
-                      <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold">
-                        <Wallet className="w-4 h-4" />
+                      <span className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+                        <PaymentMethodLogo
+                          method="wallet"
+                          size="sm"
+                          className={isWalletPayment ? 'ring-white/60 ring-2' : ''}
+                        />
                         <span>Academy Wallet Balance</span>
                       </span>
                       <span className="font-mono text-xs font-bold tabular-nums">
@@ -611,6 +618,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
                     <div className="grid grid-cols-4 gap-1.5">
                       {PAYMENT_OPTIONS.map((opt) => {
+                        const active = paymentMethod === opt.id;
                         const modeLabel = getMfsChannelMeta(
                           opt.id,
                           getPaymentMethodMode(settings, opt.id)
@@ -620,20 +628,22 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                             key={opt.id}
                             type="button"
                             onClick={() => setPaymentMethod(opt.id)}
-                            className={`min-h-[42px] px-2 py-1.5 rounded-md border text-center cursor-pointer ${
-                              paymentMethod === opt.id
-                                ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
+                            className={`min-h-[68px] px-1.5 py-2 rounded-lg border text-center flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${getPaymentMethodAccentClasses(
+                              opt.id,
+                              active
+                            )}`}
                           >
-                            <span className="block text-xs font-bold">
+                            <PaymentMethodLogo
+                              method={opt.id}
+                              size="sm"
+                              className={active ? 'ring-white/60 ring-2' : ''}
+                            />
+                            <span className="block text-[11px] font-bold leading-tight">
                               {opt.label}
                             </span>
                             <span
-                              className={`block text-[9px] truncate ${
-                                paymentMethod === opt.id
-                                  ? 'text-blue-200'
-                                  : 'text-slate-500'
+                              className={`block text-[9px] truncate w-full leading-tight ${
+                                active ? 'text-white/85' : 'text-slate-500'
                               }`}
                             >
                               {modeLabel}

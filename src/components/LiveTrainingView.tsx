@@ -53,6 +53,10 @@ import {
   PaymentChannelGuide,
   TrxIdPasteInput,
 } from './PaymentChannelGuide';
+import {
+  getPaymentMethodAccentClasses,
+  PaymentMethodLogo,
+} from './PaymentMethodLogo';
 
 const INSTALLMENT_METHOD_LABEL: Record<TrainingInstallmentMethod, string> = {
   cash: 'Cash (Shop)',
@@ -1348,22 +1352,28 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                           userPickedMethod.current = true;
                           setPaymentMethod(opt.id);
                         }}
-                        className={`min-h-[48px] p-2.5 rounded-md border text-left transition-colors cursor-pointer ${
+                        className={`min-h-[68px] p-2.5 rounded-lg border text-left transition-all cursor-pointer flex flex-col items-start gap-2 ${getPaymentMethodAccentClasses(
+                          opt.id,
                           active
-                            ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                            : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300'
-                        }`}
+                        )}`}
                       >
-                        <span className="block text-xs sm:text-sm font-bold">
-                          {opt.label}
-                        </span>
-                        <span
-                          className={`block text-[10px] ${
-                            active ? 'text-blue-200' : 'text-slate-500'
-                          }`}
-                        >
-                          {dynamicSub}
-                        </span>
+                        <PaymentMethodLogo
+                          method={opt.id}
+                          size="md"
+                          className={active ? 'ring-white/60 ring-2' : ''}
+                        />
+                        <div className="min-w-0 w-full">
+                          <span className="block text-xs sm:text-sm font-bold leading-tight truncate">
+                            {opt.label}
+                          </span>
+                          <span
+                            className={`block text-[10px] leading-tight mt-0.5 truncate ${
+                              active ? 'text-white/85' : 'text-slate-500'
+                            }`}
+                          >
+                            {dynamicSub}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}

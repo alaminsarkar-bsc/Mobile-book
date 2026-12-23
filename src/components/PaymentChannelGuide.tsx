@@ -7,6 +7,7 @@ import {
   type PaymentMethod,
   type StoreSettings,
 } from '../types/bookStore';
+import { PaymentMethodLogo } from './PaymentMethodLogo';
 
 interface PaymentChannelGuideProps {
   paymentMethod: Exclude<PaymentMethod, 'wallet'>;
@@ -48,26 +49,29 @@ export const PaymentChannelGuide: React.FC<PaymentChannelGuideProps> = ({
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 sm:p-4 space-y-3">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-[11px] font-mono uppercase text-slate-500">
-              {methodLabel} · ৳{amountBdt.toLocaleString()}
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border ${
-                mode === 'payment'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : mode === 'agent'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-blue-50 text-blue-800 border-blue-200'
-              }`}
-            >
-              {meta.accountTypeBadge}
-            </span>
+        <div className="min-w-0 flex-1 flex items-start gap-3">
+          <PaymentMethodLogo method={paymentMethod} size="lg" className="mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-[11px] font-mono uppercase text-slate-500">
+                {methodLabel} · ৳{amountBdt.toLocaleString()}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border ${
+                  mode === 'payment'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : mode === 'agent'
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-blue-50 text-blue-800 border-blue-200'
+                }`}
+              >
+                {meta.accountTypeBadge}
+              </span>
+            </div>
+            <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
+              {accountNumber}
+            </p>
           </div>
-          <p className="font-mono text-sm sm:text-base font-bold text-slate-900 break-words">
-            {accountNumber}
-          </p>
         </div>
 
         <button
