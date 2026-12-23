@@ -169,6 +169,7 @@
         "demoClaimed": { "type": "boolean" },
         "referralCount": { "type": "number" },
         "referralBonusBdt": { "type": "number" },
+        "lastSpendRef": { "type": "string", "minLength": 0, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -246,6 +247,7 @@
         "accessScope": { "type": "string", "enum": ["book", "course", "bundle"] },
         "courseId": { "type": "string", "minLength": 0, "maxLength": 128 },
         "allowedBookIds": { "type": "array", "description": "Exact book IDs unlocked by this token (max 20)." },
+        "allowedCourseIds": { "type": "array", "description": "Exact video course IDs unlocked by this token (max 10)." },
         "status": { "type": "string", "enum": ["active", "revoked"] },
         "viewCount": { "type": "number" },
         "maxViews": { "type": "number" },
@@ -696,6 +698,7 @@
         "appliesTo": { "type": "string", "enum": ["all", "book", "course", "remote", "product", "bundle"] },
         "description": { "type": "string", "minLength": 0, "maxLength": 160 },
         "isActive": { "type": "boolean" },
+        "lastOrderId": { "type": "string", "minLength": 0, "maxLength": 128 },
         "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

@@ -378,6 +378,28 @@ export function canTokenAccessBook(
   return resolveTokenAllowedBookIds(token).includes(bookId);
 }
 
+/**
+ * Checks whether an active access token grants access to a specific video course.
+ * When `token.allowedCourseIds` is present, it is the sole source of truth for bundles
+ * so books-only or partial combos can never unlock unrelated paid courses.
+ */
+export function canTokenAccessCourse(
+  token: AccessTokenRecord | null | undefined,
+  courseId: string
+): boolean {
+  if (!token || token.status !== 'active' || !courseId) return false;
+  if (token.accessScope === 'course') {
+    return token.courseId === courseId;
+  }
+  if (token.accessScope === 'bundle') {
+    if (Array.isArray(token.allowedCourseIds)) {
+      return token.allowedCourseIds.includes(courseId);
+    }
+    return false;
+  }
+  return false;
+}
+
 export interface ParsedVideoSource {
   type: 'iframe' | 'video' | 'invalid';
   embedUrl: string;
@@ -610,6 +632,14 @@ function mapAccessTokenDoc(
           allowedBookIds: sanitizeBookIdList(
             data.allowedBookIds,
             SCHEMA_LIMITS.tokenAllowedBooksMax
+          ),
+        }
+      : {}),
+    ...(Array.isArray(data.allowedCourseIds)
+      ? {
+          allowedCourseIds: sanitizeBookIdList(
+            data.allowedCourseIds,
+            SCHEMA_LIMITS.tokenAllowedCoursesMax
           ),
         }
       : {}),
@@ -1306,14 +1336,16 @@ export async function payOrderWithWallet(
     if (cleanCouponCode) {
       batch.update(doc(db, 'coupons', cleanCouponCode), {
         usedCount: increment(1),
+        lastOrderId: orderRef.id,
         updatedAt: serverTimestamp(),
       });
     }
 
-    // 1. Deduct balance atomically
+    // 1. Deduct balance atomically (bound to this single order ID to prevent batch double-spend)
     batch.update(walletRef, {
       balanceBdt: nextBalance,
       totalSpentBdt: nextSpent,
+      lastSpendRef: orderRef.id,
       updatedAt: serverTimestamp(),
     });
 
@@ -1385,6 +1417,15 @@ export async function payOrderWithWallet(
           ? ''
           : itemId;
 
+      const allowedCourseIds: string[] =
+        input.orderCategory === 'bundle'
+          ? bundleCourseIds
+              .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
+              .slice(0, SCHEMA_LIMITS.tokenAllowedCoursesMax)
+          : input.orderCategory === 'course' && itemId
+          ? [itemId]
+          : [];
+
       batch.set(doc(db, 'accessTokens', tokenCode), {
         tokenCode,
         label,
@@ -1393,6 +1434,7 @@ export async function payOrderWithWallet(
         accessScope,
         courseId,
         allowedBookIds,
+        allowedCourseIds,
         status: 'active',
         viewCount: 0,
         maxViews: 100,
@@ -1551,6 +1593,7 @@ export async function createOrder(input: CreateOrderInput): Promise<string> {
     if (cleanCouponCode) {
       batch.update(doc(db, 'coupons', cleanCouponCode), {
         usedCount: increment(1),
+        lastOrderId: orderRef.id,
         updatedAt: serverTimestamp(),
       });
     }
@@ -1818,6 +1861,15 @@ export async function approveOrderAndIssueToken(params: {
     const tokenRef = doc(db, 'accessTokens', tokenCode);
     const orderRef = doc(db, 'orders', order.id);
 
+    const allowedCourseIds: string[] =
+      accessScope === 'bundle'
+        ? bundleCourseIds
+            .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
+            .slice(0, SCHEMA_LIMITS.tokenAllowedCoursesMax)
+        : accessScope === 'course' && courseId
+        ? [courseId]
+        : [];
+
     batch.set(tokenRef, {
       tokenCode,
       label,
@@ -1826,6 +1878,7 @@ export async function approveOrderAndIssueToken(params: {
       accessScope,
       courseId,
       allowedBookIds,
+      allowedCourseIds,
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -2127,6 +2180,7 @@ export async function mintManualToken(params: {
       accessScope,
       courseId,
       allowedBookIds,
+      allowedCourseIds: accessScope === 'course' && courseId ? [courseId] : [],
       status: 'active',
       viewCount: 0,
       maxViews,
@@ -2783,10 +2837,10 @@ export async function redeemCourseToken(params: {
     if (token.status !== 'active') {
       return { ok: false, reason: 'This token has been revoked.' };
     }
-    if (token.accessScope !== 'bundle' && token.courseId !== params.courseId) {
+    if (!canTokenAccessCourse(token, params.courseId)) {
       return {
         ok: false,
-        reason: 'This token is not issued for this specific video course.',
+        reason: 'This token does not include access to this specific video course.',
       };
     }
     if (token.buyerUid && token.buyerUid !== params.buyerUid) {
@@ -4209,6 +4263,7 @@ export async function submitTrainingApplicationWithWallet(
     batch.update(walletRef, {
       balanceBdt: nextBalance,
       totalSpentBdt: nextSpent,
+      lastSpendRef: `training_${appRef.id}`,
       updatedAt: serverTimestamp(),
     });
 

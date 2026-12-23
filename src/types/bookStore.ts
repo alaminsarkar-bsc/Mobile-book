@@ -379,6 +379,8 @@ export interface AccessTokenRecord {
   courseId: string;
   /** Exact list of book IDs unlocked by this token (authoritative when present; never grants future books). */
   allowedBookIds?: string[];
+  /** Exact list of video course IDs unlocked by this token (authoritative when present; stops unrelated course enrollment). */
+  allowedCourseIds?: string[];
   status: TokenStatus;
   viewCount: number;
   maxViews: number;
@@ -836,6 +838,7 @@ export const SCHEMA_LIMITS = {
   bundleBadge: { max: 40 },
   bundleBooksMax: 20,
   tokenAllowedBooksMax: 20,
+  tokenAllowedCoursesMax: 10,
   bundleCoursesMax: 10,
   bundleBonusNote: { max: 240 },
   bundlePriceBdt: { min: 1, max: 100000 },

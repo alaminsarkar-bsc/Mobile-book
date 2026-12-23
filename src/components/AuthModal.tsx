@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ConfirmationResult, User } from 'firebase/auth';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   Mail,
@@ -26,7 +29,7 @@ import {
   signUpWithGmailPassword,
 } from '../firebase';
 
-export type AuthModalTab = 'email' | 'phone' | 'google';
+export type AuthModalTab = 'google' | 'email' | 'phone';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -37,9 +40,35 @@ interface AuthModalProps {
   onVerifiedSuccess?: () => void;
 }
 
+/** Crisp 4-color official Google G emblem for instant recognition. */
+const GoogleEmblem: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className={`shrink-0 ${className}`}
+  >
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
+
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
-  initialMode = 'email',
+  initialMode = 'google',
   pendingEmailLinkCompletion = false,
   user,
   onClose,
@@ -50,6 +79,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [passwordAuthAction, setPasswordAuthAction] = useState<'signin' | 'signup'>(
     'signin'
   );
+  const [showPassword, setShowPassword] = useState(false);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -71,12 +101,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setTab(pendingEmailLinkCompletion ? 'email' : initialMode);
       setError('');
       setInfoMsg('');
+      setShowPassword(false);
     } else {
       clearRecaptchaVerifier();
       setConfirmationResult(null);
       setOtpCode('');
     }
   }, [isOpen, initialMode, pendingEmailLinkCompletion]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, busy, onClose]);
 
   useEffect(() => {
     return () => {
@@ -128,7 +175,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       await sendGmailSignInLink(email);
       setEmailLinkSentTo(email.trim().toLowerCase());
       setInfoMsg(
-        'আপনার Gmail ইনবক্সে একটি ভেরিফিকেশন সাইন-ইন লিংক পাঠানো হয়েছে। লিংকটিতে ক্লিক করলেই অটোমেটিক ভেরিফাইড লগইন সম্পন্ন হবে।'
+        'আপনার Gmail ইনবক্সে ভেরিফিকেশন লিংক পাঠানো হয়েছে। লিংকে ক্লিক করলেই অটোমেটিক ভেরিফাইড লগইন সম্পন্ন হবে।'
       );
     } catch (err) {
       setError(getFriendlyAuthError(err));
@@ -155,7 +202,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       setInfoMsg(
         passwordAuthAction === 'signup'
-          ? 'অ্যাকাউন্ট তৈরি হয়েছে এবং আপনার Gmail-এ ভেরিফিকেশন লিংক পাঠানো হয়েছে। ইনবক্স/স্প্যাম চেক করে লিংকে ক্লিক করুন, তারপর "Check Verification" বাটনে চাপ দিন।'
+          ? 'অ্যাকাউন্ট তৈরি হয়েছে এবং আপনার Gmail-এ ভেরিফিকেশন লিংক পাঠানো হয়েছে। ইনবক্স/স্প্যাম চেক করে লিংকে ক্লিক করুন, তারপর "Check Verification" চাপুন।'
           : 'আপনার Gmail এখনো ভেরিফাই করা হয়নি। ইনবক্সের লিংকে ক্লিক করে ভেরিফাই করুন অথবা নিচে থেকে আবার লিংক পাঠান।'
       );
     } catch (err) {
@@ -190,7 +237,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         handleSuccessClose();
       } else {
         setError(
-          'এখনো Gmail ভেরিফিকেশন সম্পন্ন হয়নি। অনুগ্রহ করে ইনবক্স থেকে ভেরিফিকেশন লিংকে ক্লিক করে তারপর আবার চেক করুন।'
+          'এখনো Gmail ভেরিফিকেশন সম্পন্ন হয়নি। ইনবক্স থেকে ভেরিফিকেশন লিংকে ক্লিক করে আবার চেক করুন।'
         );
       }
     } catch (err) {
@@ -239,7 +286,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         handleSuccessClose();
       } else {
         setInfoMsg(
-          `মোবাইল নম্বর (${cred.user.phoneNumber}) সফলভাবে OTP ভেরিফাই হয়েছে! অর্ডার ও বুক অ্যাক্সেস ব্যবহারের জন্য নিচে ১-ক্লিকে আপনার Gmail যুক্ত/ভেরিফাই করুন।`
+          `মোবাইল নম্বর (${cred.user.phoneNumber}) OTP ভেরিফাই হয়েছে! অর্ডার ও বুক অ্যাক্সেসের জন্য নিচে ১-ক্লিকে আপনার Gmail যুক্ত করুন।`
         );
       }
     } catch (err) {
@@ -249,59 +296,92 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md overflow-hidden shadow-xl my-auto">
-        {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={brandLogoImg}
-              alt="Al Amin Hardware Academy Logo"
-              referrerPolicy="no-referrer"
-              className="w-9 h-9 rounded-md object-cover border border-[#0B1F4D]/15 shrink-0"
-            />
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-900 truncate">
-                Verified Sign In & OTP Verification
-              </h2>
-              <p className="text-[11px] text-slate-500 truncate">
-                Gmail Verification · Email Link · Mobile SMS OTP
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-500 hover:text-slate-900 rounded cursor-pointer"
-            aria-label="Close sign-in modal"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  const headingText =
+    tab === 'phone'
+      ? 'মোবাইল SMS OTP ভেরিফিকেশন'
+      : tab === 'email'
+      ? pendingEmailLinkCompletion
+        ? 'Gmail ভেরিফিকেশন সম্পন্ন করুন'
+        : 'Gmail লিংক বা পাসওয়ার্ড'
+      : 'আপনার অ্যাকাউন্টে সাইন ইন করুন';
 
-        <div className="p-5 space-y-5">
-          {/* Pending Email Verification Gate (e.g. Phone-only login or unverified Gmail+Password) */}
+  const subtitleText =
+    tab === 'phone'
+      ? '৬ সংখ্যার OTP কোডে নিরাপদ মোবাইল ভেরিফিকেশন'
+      : tab === 'email'
+      ? 'অর্ডার, ওয়ালেট ও বুক অ্যাক্সেসের জন্য ভেরিফাইড Gmail'
+      : 'Al Amin Hardware Academy · দ্রুত ও নিরাপদ প্রবেশ';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onClose();
+        }
+      }}
+    >
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-[420px] overflow-hidden shadow-2xl my-auto">
+        {/* Top Accent Hairline */}
+        <div className="h-1 bg-[#0B1F4D]" />
+
+        <div className="p-6 sm:p-7 space-y-5">
+          {/* Header Row */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={brandLogoImg}
+                alt="Al Amin Hardware Academy"
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+              <div className="min-w-0">
+                <h2
+                  id="auth-modal-title"
+                  className="text-lg font-bold text-slate-900 tracking-tight leading-snug"
+                >
+                  {headingText}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {subtitleText}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="min-h-[38px] min-w-[38px] -mr-1 -mt-1 inline-flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              aria-label="Close sign-in modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Pending Email Verification Notice */}
           {needsEmailVerification && user && (
-            <div className="bg-amber-50 border border-amber-200 rounded-md p-3.5 space-y-2.5 text-xs text-amber-950">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3.5 space-y-2.5 text-xs text-amber-950">
               <p className="font-semibold">
                 {user.email
-                  ? `Gmail ভেরিফিকেশন বাকি আছে (${user.email})`
-                  : `মোবাইল OTP ভেরিফাইড (${user.phoneNumber}) — এখন Gmail যুক্ত করুন`}
+                  ? `Gmail ভেরিফিকেশন বাকি (${user.email})`
+                  : `মোবাইল OTP ভেরিফাইড (${user.phoneNumber})`}
               </p>
               <p className="leading-relaxed text-amber-900">
                 {user.email
-                  ? 'নিরাপত্তার জন্য অর্ডার, ওয়ালেট বা টোকেন অ্যাক্টিভেশনের আগে Gmail ইনবক্সের লিংক থেকে ইমেইল ভেরিফাই করতে হবে।'
-                  : 'ডাটাবেস নিরাপত্তা ও অর্ডার সিঙ্কের জন্য অনুগ্রহ করে Google দিয়ে আপনার একটি ভেরিফাইড Gmail যুক্ত করুন।'}
+                  ? 'অর্ডার ও বুক অ্যাক্সেসের আগে ইনবক্সের লিংক থেকে Gmail ভেরিফাই করুন।'
+                  : 'অর্ডার সিঙ্ক ও বুক অ্যাক্সেসের জন্য নিচে ১-ক্লিকে আপনার Gmail যুক্ত করুন।'}
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 {user.email ? (
                   <>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleCheckVerified()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md cursor-pointer whitespace-nowrap"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Check Verification</span>
@@ -310,7 +390,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleResendVerification()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded-md cursor-pointer whitespace-nowrap"
                     >
                       <Mail className="w-3.5 h-3.5" />
                       <span>Resend Link</span>
@@ -321,136 +401,187 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleGoogleLogin()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[38px] inline-flex items-center gap-2 px-3.5 py-1.5 bg-white border border-slate-300 hover:border-slate-400 text-slate-900 font-semibold rounded-md cursor-pointer whitespace-nowrap"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Link & Verify Gmail (Google)</span>
+                    <GoogleEmblem className="w-4 h-4" />
+                    <span>Link Gmail with Google</span>
                   </button>
                 )}
               </div>
             </div>
           )}
 
-          {/* Method Switch Tabs (Gmail OTP Link/Pass Primary, Mobile OTP, Google Optional) */}
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-md text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setTab('email');
-                setError('');
-              }}
-              className={`min-h-[38px] px-2 py-1.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'email'
-                  ? 'bg-white text-[#0B1F4D] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Gmail Link/Pass
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('phone');
-                setError('');
-              }}
-              className={`min-h-[38px] px-2 py-1.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'phone'
-                  ? 'bg-white text-[#0B1F4D] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Mobile OTP
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTab('google');
-                setError('');
-              }}
-              className={`min-h-[38px] px-2 py-1.5 rounded transition-colors cursor-pointer whitespace-nowrap ${
-                tab === 'google'
-                  ? 'bg-white text-[#0B1F4D] shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Google 1-Click
-            </button>
-          </div>
-
+          {/* Feedback Banners */}
           {error && (
-            <div className="flex items-start gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-md p-3">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg p-3"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
               <span className="leading-relaxed">{error}</span>
             </div>
           )}
 
           {infoMsg && (
-            <div className="flex items-start gap-2 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md p-3">
+            <div
+              role="status"
+              className="flex items-start gap-2.5 text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg p-3"
+            >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
               <span className="leading-relaxed">{infoMsg}</span>
             </div>
           )}
 
-          {/* TAB 1: GOOGLE SIGN IN */}
+          {/* PRIMARY VIEW: GOOGLE 1-CLICK FIRST */}
           {tab === 'google' && (
             <div className="space-y-4">
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                আপনার <strong>Gmail অ্যাকাউন্ট (Google)</strong> দিয়ে ১ ক্লিকে
-                ভেরিফাইড লগইন করুন। পাসওয়ার্ড বা আলাদা ভেরিফিকেশনের ঝামেলা
-                ছাড়াই সাথে সাথে অ্যাক্সেস পাবেন।
-              </p>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleGoogleLogin()}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-              >
-                {busy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <ShieldCheck className="w-4 h-4" />
-                )}
-                <span>
-                  {user && !user.emailVerified
-                    ? 'Link Verified Gmail with Google'
-                    : 'Continue with Google (Gmail)'}
-                </span>
-              </button>
-
-              {user?.emailVerified && (
-                <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-xs text-slate-600">
-                  <span>Signed in as {user.email}</span>
+              {user?.emailVerified ? (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-emerald-900">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-xs font-semibold">
+                      সাইন ইন করা আছে
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900 truncate">
+                    {user.email}
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setTab('phone')}
-                    className="font-semibold text-blue-700 hover:underline cursor-pointer"
+                    onClick={() => {
+                      setTab('phone');
+                      setError('');
+                    }}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#062E2B] hover:bg-[#0A4742] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
-                    {hasVerifiedPhone ? 'Phone Verified' : 'Verify Mobile OTP ->'}
+                    <Smartphone className="w-4 h-4" />
+                    <span>
+                      {hasVerifiedPhone
+                        ? 'মোবাইল নম্বর ভেরিফাইড'
+                        : 'মোবাইল SMS OTP যুক্ত করুন'}
+                    </span>
                   </button>
                 </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleGoogleLogin()}
+                    className="w-full min-h-[52px] inline-flex items-center justify-center gap-3 px-5 py-3 bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-300 hover:border-[#0B1F4D]/40 text-slate-900 text-sm font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1F4D]/30"
+                  >
+                    {busy ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-[#0B1F4D]" />
+                    ) : (
+                      <GoogleEmblem className="w-5 h-5" />
+                    )}
+                    <span>
+                      {user && !user.emailVerified
+                        ? 'Google দিয়ে Gmail যুক্ত করুন'
+                        : 'Google দিয়ে ১-ক্লিকে সাইন ইন করুন'}
+                    </span>
+                  </button>
+
+                  <p className="text-center text-xs text-slate-500">
+                    পাসওয়ার্ড ছাড়াই ইনস্ট্যান্ট ভেরিফাইড
+                    <span aria-hidden="true"> · </span>
+                    সব অর্ডার ও বই সিঙ্ক থাকবে
+                  </p>
+                </>
               )}
+
+              {/* Subtle Hairline Divider */}
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                  <div className="w-full border-t border-slate-200" />
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="bg-white px-3 text-[11px] font-medium text-slate-400">
+                    অথবা বিকল্প পদ্ধতি
+                  </span>
+                </div>
+              </div>
+
+              {/* Secondary Alternatives */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTab('email');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Gmail ও পাসওয়ার্ড</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTab('phone');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>মোবাইল SMS OTP</span>
+                </button>
+              </div>
             </div>
           )}
 
-          {/* TAB 2: GMAIL EMAIL LINK OR PASSWORD + VERIFICATION */}
+          {/* SECONDARY VIEW: GMAIL LINK / PASSWORD */}
           {tab === 'email' && (
             <div className="space-y-4">
               {!pendingEmailLinkCompletion && (
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setTab('google');
+                      setError('');
+                      setInfoMsg('');
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0B1F4D] transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Google ১-ক্লিকে ফিরে যান</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setTab('phone');
+                      setError('');
+                      setInfoMsg('');
+                    }}
+                    className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap"
+                  >
+                    SMS OTP →
+                  </button>
+                </div>
+              )}
+
+              {!pendingEmailLinkCompletion && (
+                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => {
                       setEmailSubMode('link');
                       setError('');
                     }}
-                    className={`font-semibold pb-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[36px] px-2 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                       emailSubMode === 'link'
-                        ? 'border-[#0B1F4D] text-[#0B1F4D]'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-[#0B1F4D] shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    Gmail OTP Sign-In Link
+                    OTP লিংক
                   </button>
                   <button
                     type="button"
@@ -458,13 +589,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setEmailSubMode('password');
                       setError('');
                     }}
-                    className={`font-semibold pb-1 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[36px] px-2 rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                       emailSubMode === 'password'
-                        ? 'border-[#0B1F4D] text-[#0B1F4D]'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-[#0B1F4D] shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    Gmail + Password Verification
+                    পাসওয়ার্ড
                   </button>
                 </div>
               )}
@@ -472,27 +603,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {emailSubMode === 'link' || pendingEmailLinkCompletion ? (
                 <form onSubmit={handleSendEmailLink} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Your Gmail Address *
+                    <label
+                      htmlFor="auth-email-link"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      আপনার Gmail ঠিকানা
                     </label>
                     <input
+                      id="auth-email-link"
                       type="email"
+                      autoComplete="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="example@gmail.com"
-                      className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F4D] focus:ring-2 focus:ring-[#0B1F4D]/15"
                     />
                   </div>
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <p className="text-xs text-slate-500 leading-relaxed">
                     {pendingEmailLinkCompletion
-                      ? 'আপনার ইমেইলের লিংক ভেরিফিকেশন সম্পন্ন করতে যে Gmail-এ লিংক পেয়েছেন সেটি লিখে Confirm করুন।'
-                      : 'পাসওয়ার্ড ছাড়াই আপনার Gmail-এ ভেরিফিকেশন লগইন লিংক পাঠানো হবে। লিংকে ক্লিক করলেই অ্যাকাউন্ট ভেরিফাই হয়ে যাবে।'}
+                      ? 'যে Gmail-এ ভেরিফিকেশন লিংক পেয়েছেন সেটি লিখে Confirm করুন।'
+                      : 'পাসওয়ার্ড ছাড়াই আপনার Gmail ইনবক্সে একটি ১-ক্লিক লগইন লিংক পাঠানো হবে।'}
                   </p>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {busy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -501,71 +637,105 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     )}
                     <span>
                       {pendingEmailLinkCompletion
-                        ? 'Complete Gmail Sign-In'
+                        ? 'Gmail সাইন-ইন সম্পন্ন করুন'
                         : emailLinkSentTo
-                        ? 'Resend Gmail Sign-In Link'
-                        : 'Send Gmail Verification Link'}
+                        ? 'আবার ভেরিফিকেশন লিংক পাঠান'
+                        : 'ভেরিফিকেশন লিংক পাঠান'}
                     </span>
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleEmailPasswordSubmit} className="space-y-3.5">
-                  <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded text-xs font-semibold">
+                  <div className="flex items-center gap-4 border-b border-slate-200 text-xs font-semibold">
                     <button
                       type="button"
-                      onClick={() => setPasswordAuthAction('signin')}
-                      className={`py-1.5 rounded cursor-pointer ${
+                      onClick={() => {
+                        setPasswordAuthAction('signin');
+                        setError('');
+                      }}
+                      className={`pb-2 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                         passwordAuthAction === 'signin'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600'
+                          ? 'border-[#0B1F4D] text-[#0B1F4D]'
+                          : 'border-transparent text-slate-500 hover:text-slate-900'
                       }`}
                     >
-                      Existing Account
+                      আগের অ্যাকাউন্ট
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPasswordAuthAction('signup')}
-                      className={`py-1.5 rounded cursor-pointer ${
+                      onClick={() => {
+                        setPasswordAuthAction('signup');
+                        setError('');
+                      }}
+                      className={`pb-2 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                         passwordAuthAction === 'signup'
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600'
+                          ? 'border-[#0B1F4D] text-[#0B1F4D]'
+                          : 'border-transparent text-slate-500 hover:text-slate-900'
                       }`}
                     >
-                      New Registration
+                      নতুন রেজিস্ট্রেশন
                     </button>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Gmail Address *
+                    <label
+                      htmlFor="auth-email-pass"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Gmail ঠিকানা
                     </label>
                     <input
+                      id="auth-email-pass"
                       type="email"
+                      autoComplete="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="example@gmail.com"
-                      className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-md"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F4D] focus:ring-2 focus:ring-[#0B1F4D]/15"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Password (min 6 chars) *
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)
                     </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-md"
-                    />
+                    <div className="relative">
+                      <input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete={
+                          passwordAuthAction === 'signup'
+                            ? 'new-password'
+                            : 'current-password'
+                        }
+                        required
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full min-h-[44px] pl-3.5 pr-11 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F4D] focus:ring-2 focus:ring-[#0B1F4D]/15"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] inline-flex items-center justify-center text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {busy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -574,8 +744,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     )}
                     <span>
                       {passwordAuthAction === 'signup'
-                        ? 'Create Account & Send Gmail Verification'
-                        : 'Sign In with Gmail'}
+                        ? 'অ্যাকাউন্ট খুলুন ও ভেরিফাই করুন'
+                        : 'সাইন ইন করুন'}
                     </span>
                   </button>
                 </form>
@@ -583,44 +753,76 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {/* TAB 3: MOBILE SMS OTP VERIFICATION */}
+          {/* SECONDARY VIEW: MOBILE SMS OTP */}
           {tab === 'phone' && (
             <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTab('google');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0B1F4D] transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Google ১-ক্লিকে ফিরে যান</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setTab('email');
+                    setError('');
+                    setInfoMsg('');
+                  }}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap"
+                >
+                  Gmail →
+                </button>
+              </div>
+
               {hasVerifiedPhone && user ? (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 text-xs text-emerald-900 space-y-2">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4 text-xs text-emerald-900 space-y-2">
                   <p className="font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Mobile Number Verified via OTP</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>মোবাইল নম্বর OTP ভেরিফাইড</span>
                   </p>
-                  <p className="font-mono text-sm font-bold text-slate-900">
+                  <p className="font-mono text-sm font-bold text-slate-900 tabular-nums">
                     {user.phoneNumber}
                   </p>
                   <p className="text-emerald-800">
-                    আপনার মোবাইল নম্বরটি OTP দিয়ে সফলভাবে ভেরিফাই করা আছে।
+                    আপনার মোবাইল নম্বরটি সফলভাবে ভেরিফাই করা আছে।
                   </p>
                 </div>
               ) : !confirmationResult ? (
                 <form onSubmit={handleSendSmsOtp} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Mobile Number (Bangladesh / International) *
+                    <label
+                      htmlFor="auth-phone"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      মোবাইল নম্বর (বাংলাদেশ / ইন্টারন্যাশনাল)
                     </label>
                     <input
+                      id="auth-phone"
                       type="tel"
+                      autoComplete="tel"
                       required
                       value={phoneInput}
                       onChange={(e) => setPhoneInput(e.target.value)}
-                      placeholder="017XXXXXXXX or +88017XXXXXXXX"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-md"
+                      placeholder="017XXXXXXXX বা +88017XXXXXXXX"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:border-[#0B1F4D] focus:ring-2 focus:ring-[#0B1F4D]/15"
                     />
-                    <span className="block text-[11px] text-slate-500 mt-1">
+                    <span className="block text-xs text-slate-500 mt-1.5 leading-relaxed">
                       {user
-                        ? 'আপনার বর্তমান Gmail অ্যাকাউন্টের সাথে মোবাইল নম্বরটি OTP দিয়ে ভেরিফাই করে যুক্ত হবে।'
-                        : 'আপনার মোবাইলে ৬ সংখ্যার Firebase SMS OTP কোড পাঠানো হবে।'}
+                        ? 'আপনার বর্তমান Gmail অ্যাকাউন্টের সাথে মোবাইল নম্বরটি যুক্ত হবে।'
+                        : 'আপনার মোবাইলে ৬ সংখ্যার SMS OTP কোড পাঠানো হবে।'}
                     </span>
                   </div>
 
-                  {/* Visible Recaptcha box (required when invisible fails or in iframe) */}
                   <div
                     ref={recaptchaContainerRef}
                     id="firebase-recaptcha-container"
@@ -630,31 +832,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <button
                     type="submit"
                     disabled={busy}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#062E2B] hover:bg-[#0A4742] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#062E2B] hover:bg-[#0A4742] disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {busy ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <Smartphone className="w-4 h-4" />
                     )}
-                    <span>Send SMS OTP Code</span>
+                    <span>OTP কোড পাঠান</span>
                   </button>
                 </form>
               ) : (
                 <form onSubmit={handleVerifySmsOtp} className="space-y-3.5">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      Enter 6-Digit SMS OTP Code *
+                    <label
+                      htmlFor="auth-otp"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      ৬ সংখ্যার SMS OTP কোড লিখুন
                     </label>
                     <input
+                      id="auth-otp"
                       type="text"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       required
                       maxLength={8}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value)}
                       placeholder="123456"
-                      className="w-full px-3.5 py-2.5 text-base font-mono tracking-[0.25em] text-center border border-slate-300 rounded-md tabular-nums"
+                      className="w-full min-h-[48px] px-3.5 py-2.5 text-lg font-mono tracking-[0.25em] text-center border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:border-[#0B1F4D] focus:ring-2 focus:ring-[#0B1F4D]/15"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -666,27 +873,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         setOtpCode('');
                         clearRecaptchaVerifier();
                       }}
-                      className="px-3.5 py-2.5 border border-slate-300 text-slate-700 text-xs font-semibold rounded-md hover:bg-slate-50 cursor-pointer"
+                      className="min-h-[46px] px-3.5 py-2.5 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                     >
-                      Change Number
+                      নম্বর বদলান
                     </button>
                     <button
                       type="submit"
                       disabled={busy || otpCode.trim().length < 4}
-                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                      className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       {busy ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <CheckCircle2 className="w-4 h-4" />
                       )}
-                      <span>Verify OTP & Continue</span>
+                      <span>ভেরিফাই ও এগিয়ে যান</span>
                     </button>
                   </div>
                 </form>
               )}
             </div>
           )}
+
+          {/* Quiet Security Footer */}
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] text-slate-400">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>এনক্রিপ্টেড ভেরিফাইড লগইন</span>
+          </div>
         </div>
       </div>
     </div>

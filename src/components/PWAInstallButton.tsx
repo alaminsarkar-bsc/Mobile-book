@@ -54,11 +54,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   }, [showGuideModal]);
 
   const cleanApkUrl = apkDownloadUrl.trim();
-  const hasDirectApk = /^https?:\/\//i.test(cleanApkUrl);
+  const hasDirectApk = /^https:\/\//i.test(cleanApkUrl);
   const preferDirectApk = hasDirectApk && isAndroid;
 
   const cleanExeUrl = exeDownloadUrl.trim();
-  const hasDirectExe = /^https?:\/\//i.test(cleanExeUrl);
+  const hasDirectExe = /^https:\/\//i.test(cleanExeUrl);
   const preferDirectExe = hasDirectExe && isDesktop;
 
   const currentHref =
