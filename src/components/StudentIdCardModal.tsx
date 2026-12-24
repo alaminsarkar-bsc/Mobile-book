@@ -275,12 +275,12 @@ async function renderCardCanvas(
     // Academy Name
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
-    ctx.font = '800 50px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '800 50px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText('AL AMIN', 238, 178);
-    ctx.font = '700 38px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '700 38px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillStyle = '#E2E8F0';
     ctx.fillText('HARDWARE ACADEMY', 238, 224);
-    ctx.font = '600 24px "JetBrains Mono", monospace';
+    ctx.font = '600 24px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillStyle = '#FCD34D';
     ctx.fillText('OFFICIAL STUDENT ID CARD', 238, 266);
 
@@ -307,18 +307,18 @@ async function renderCardCanvas(
       ctx.fillRect(photoX, photoY, photoW, photoH);
       ctx.fillStyle = '#0B1F4D';
       ctx.textAlign = 'center';
-      ctx.font = '800 168px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '800 168px "Inter", sans-serif';
       ctx.fillText((fullName[0] || 'A').toUpperCase(), W / 2, photoY + 258);
     }
     ctx.restore();
 
     // Name & Role
     ctx.fillStyle = '#0F172A';
-    ctx.font = '800 60px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '800 60px "Inter", "Noto Sans Bengali", sans-serif';
     drawTruncatedText(ctx, fullName, W / 2, 792, W - 120, 'center');
 
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '700 28px "Inter", sans-serif';
     drawTruncatedText(ctx, roleLabel.toUpperCase(), W / 2, 842, W - 140, 'center');
 
     // Thin gold accent line
@@ -335,11 +335,11 @@ async function renderCardCanvas(
 
     ctx.fillStyle = '#64748B';
     ctx.textAlign = 'center';
-    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.font = '700 24px "Inter", sans-serif';
     ctx.fillText('STUDENT / SUPPORT ID', W / 2, 962);
 
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = '800 66px "JetBrains Mono", monospace';
+    ctx.font = '800 66px "Inter", sans-serif';
     ctx.fillText(data.customerId, W / 2, 1034);
 
     // Clean Info Rows
@@ -355,11 +355,11 @@ async function renderCardCanvas(
       const [label, value] = rows[i];
       ctx.fillStyle = '#64748B';
       ctx.textAlign = 'left';
-      ctx.font = '700 25px "JetBrains Mono", monospace';
+      ctx.font = '700 25px "Inter", sans-serif';
       ctx.fillText(label, 96, rowY);
 
       ctx.fillStyle = '#0F172A';
-      ctx.font = '700 32px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+      ctx.font = '700 32px "Inter", "Noto Sans Bengali", sans-serif';
       drawTruncatedText(ctx, value, W - 96, rowY, 580, 'right');
 
       if (i < rows.length - 1) {
@@ -378,18 +378,18 @@ async function renderCardCanvas(
     ctx.fillRect(0, H - 156, W, 156);
     ctx.fillStyle = data.isVerified ? '#34D399' : '#FCD34D';
     ctx.textAlign = 'left';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.font = '700 26px "Inter", sans-serif';
     ctx.fillText(
       data.isVerified ? 'VERIFIED ACCOUNT MEMBER' : 'ACADEMY PORTAL MEMBER',
       76,
       H - 86
     );
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = '500 22px "JetBrains Mono", monospace';
+    ctx.font = '500 22px "Inter", sans-serif';
     ctx.fillText('https://unlocka2z.pages.dev', 76, H - 46);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.font = '700 26px "Inter", sans-serif';
     ctx.fillText(supportDisplayPhone, W - 76, H - 66);
   } else {
     // BACK SIDE
@@ -405,10 +405,10 @@ async function renderCardCanvas(
 
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '800 38px "Inter", sans-serif';
     ctx.fillText('AL AMIN HARDWARE ACADEMY', W / 2, 152);
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = '600 24px "JetBrains Mono", monospace';
+    ctx.font = '600 24px "Inter", sans-serif';
     ctx.fillText('VERIFICATION & RETURN DETAILS', W / 2, 198);
 
     // Return / Office Contact Block
@@ -421,20 +421,20 @@ async function renderCardCanvas(
 
     ctx.fillStyle = '#0B1F4D';
     ctx.textAlign = 'left';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.font = '700 26px "Inter", sans-serif';
     ctx.fillText('IF FOUND, PLEASE RETURN TO:', 126, 360);
 
     ctx.fillStyle = '#0F172A';
-    ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '700 34px "Inter", sans-serif';
     ctx.fillText('Al Amin Hardware Academy', 126, 412);
-    ctx.font = '500 28px "JetBrains Mono", monospace';
+    ctx.font = '500 28px "Inter", sans-serif';
     ctx.fillStyle = '#334155';
     ctx.fillText(`Phone / WA: ${supportDisplayPhone}`, 126, 464);
     ctx.fillText('https://unlocka2z.pages.dev', 126, 510);
 
     // Rules / Guidelines
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
+    ctx.font = '700 26px "Inter", sans-serif';
     ctx.fillText('CARD GUIDELINES', 84, 642);
 
     const rules = [
@@ -443,7 +443,7 @@ async function renderCardCanvas(
       `3. Always quote ID ${data.customerId} when requesting Admin help.`,
     ];
     ctx.fillStyle = '#334155';
-    ctx.font = '500 27px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '500 27px "Inter", sans-serif';
     let ry = 702;
     for (const r of rules) {
       drawTruncatedText(ctx, r, 84, ry, W - 168, 'left');
@@ -459,10 +459,10 @@ async function renderCardCanvas(
     ctx.stroke();
 
     ctx.fillStyle = '#64748B';
-    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.font = '700 24px "Inter", sans-serif';
     ctx.fillText('MEMBER CONTACT & ADDRESS', 122, 954);
     ctx.fillStyle = '#0F172A';
-    ctx.font = '600 29px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '600 29px "Inter", "Noto Sans Bengali", sans-serif';
     drawTruncatedText(
       ctx,
       [data.phone || data.whatsapp, data.email].filter(Boolean).join(' · ') || '—',
@@ -472,7 +472,7 @@ async function renderCardCanvas(
       'left'
     );
     ctx.fillStyle = '#475569';
-    ctx.font = '500 26px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '500 26px "Inter", "Noto Sans Bengali", sans-serif';
     drawTruncatedText(
       ctx,
       [data.address, data.district].filter(Boolean).join(', ') || 'Bangladesh',
@@ -485,7 +485,7 @@ async function renderCardCanvas(
     // Authorized Signature Block
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = 'italic 700 50px Georgia, serif';
+    ctx.font = 'italic 700 46px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText('MD Al Amin Sarkar', W / 2, 1246);
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 3;
@@ -494,10 +494,10 @@ async function renderCardCanvas(
     ctx.lineTo(W - 260, 1270);
     ctx.stroke();
     ctx.fillStyle = '#0F172A';
-    ctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '700 26px "Inter", sans-serif';
     ctx.fillText('Authorized Signature', W / 2, 1314);
     ctx.fillStyle = '#64748B';
-    ctx.font = '500 23px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '500 23px "Inter", sans-serif';
     ctx.fillText('Founder & Lead Trainer · 15+ Yrs Experience', W / 2, 1352);
 
     // Barcode Footer Strip
@@ -509,13 +509,13 @@ async function renderCardCanvas(
       ctx.fillRect(barStartX + (b.x / 180) * barBoxW, 1446, (b.w / 180) * barBoxW, 110);
     }
     ctx.fillStyle = '#475569';
-    ctx.font = '700 28px "JetBrains Mono", monospace';
+    ctx.font = '700 28px "Inter", sans-serif';
     ctx.fillText(data.customerId, W / 2, 1602);
 
     ctx.fillStyle = '#0B1F4D';
     ctx.fillRect(0, H - 62, W, 62);
     ctx.fillStyle = '#E2E8F0';
-    ctx.font = '600 22px "JetBrains Mono", monospace';
+    ctx.font = '600 22px "Inter", sans-serif';
     ctx.fillText('alaminsarkar.bsc@gmail.com', W / 2, H - 22);
   }
 
@@ -771,7 +771,7 @@ export const StudentIdCardFace: React.FC<{
 
         {/* Signature */}
         <div className="text-center pt-1">
-          <p className="font-serif italic font-bold text-[#0B1F4D] text-[14px] leading-none">
+          <p className="font-sans italic font-bold text-[#0B1F4D] text-[14px] leading-none">
             MD Al Amin Sarkar
           </p>
           <div className="w-36 border-t border-slate-400 mx-auto my-1" />

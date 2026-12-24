@@ -220,8 +220,9 @@ export async function generateSharePostPng(
   if (!ctx) return null;
 
   const fontStack =
-    '"Noto Sans Bengali", "Hind Siliguri", "Inter", system-ui, -apple-system, sans-serif';
-  const monoStack = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+    '"Inter", "Noto Sans Bengali", system-ui, -apple-system, sans-serif';
+  const monoStack =
+    '"Inter", "Noto Sans Bengali", system-ui, -apple-system, sans-serif';
 
   // Background gradient
   const bg = ctx.createLinearGradient(0, 0, 0, size);

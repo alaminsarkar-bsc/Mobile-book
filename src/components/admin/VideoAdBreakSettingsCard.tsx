@@ -57,7 +57,7 @@ export const VideoAdBreakSettingsCard: React.FC<VideoAdBreakSettingsCardProps> =
 
     const trimmedUrl = adUrl.trim();
     const trimmedCtaUrl = ctaUrl.trim();
-    const parsedSkip = Number(skipSeconds);
+    const parsedSkip = skipSeconds.trim() === '' ? 0 : Number(skipSeconds);
 
     if (enabled && !trimmedUrl) {
       setErrorMsg('অ্যাড চালু করতে একটি বৈধ HTTPS ভিডিও লিংক (MP4 / YouTube / Google Drive) দিন।');
@@ -246,12 +246,15 @@ export const VideoAdBreakSettingsCard: React.FC<VideoAdBreakSettingsCardProps> =
               Skip সময় (সেকেন্ড)
             </label>
             <input
-              type="number"
-              min={0}
-              max={60}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={skipSeconds}
-              onChange={(e) => setSkipSeconds(e.target.value)}
-              className="w-full px-3 py-2 text-xs sm:text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              onChange={(e) =>
+                setSkipSeconds(e.target.value.replace(/[^0-9]/g, ''))
+              }
+              className="w-full px-3 py-2 text-xs sm:text-sm font-mono border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 tabular-nums"
             />
           </div>
         </div>

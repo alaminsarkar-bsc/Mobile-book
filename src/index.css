@@ -2,9 +2,9 @@
 @source "./data/iphoneBookPages.json";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Inter", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
+  --font-mono: "Inter", "Noto Sans Bengali", "Noto Sans Devanagari", "Noto Naskh Arabic", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -18,7 +18,7 @@
     overscroll-behavior-y: contain;
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
-    font-feature-settings: "kern" 1, "liga" 1;
+    font-feature-settings: "kern" 1, "liga" 1, "zero" 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     user-select: none;
@@ -38,6 +38,8 @@
     -moz-user-select: text;
     -ms-user-select: text;
     -webkit-touch-callout: default;
+    font-family: var(--font-sans);
+    font-feature-settings: "kern" 1, "liga" 1, "zero" 0;
   }
 
   img,
@@ -62,8 +64,10 @@
   }
 }
 
+.font-mono,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 0;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -216,7 +220,7 @@
 }
 
 .iphone-manual-surface .font-editorial {
-  font-family: "Noto Serif Bengali", Georgia, ui-serif, serif;
+  font-family: "Inter", "Noto Serif Bengali", sans-serif;
 }
 
 .iphone-manual-surface .font-code {

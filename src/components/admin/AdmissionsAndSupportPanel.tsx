@@ -1016,25 +1016,33 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                           <label className="block text-[11px] font-semibold text-slate-700">
                             Total Course Fee (৳)
                             <input
-                              type="number"
-                              min={SCHEMA_LIMITS.trainingFeeBdt.min}
-                              max={SCHEMA_LIMITS.trainingFeeBdt.max}
-                              step={100}
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              placeholder="0"
                               value={feeTotalDraft}
-                              onChange={(e) => setFeeTotalDraft(e.target.value)}
-                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              onChange={(e) =>
+                                setFeeTotalDraft(
+                                  e.target.value.replace(/[^0-9]/g, '')
+                                )
+                              }
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600 tabular-nums"
                             />
                           </label>
                           <label className="block text-[11px] font-semibold text-slate-700">
                             Discount (৳)
                             <input
-                              type="number"
-                              min={0}
-                              max={draftTotalNum}
-                              step={100}
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              placeholder="0"
                               value={feeDiscountDraft}
-                              onChange={(e) => setFeeDiscountDraft(e.target.value)}
-                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                              onChange={(e) =>
+                                setFeeDiscountDraft(
+                                  e.target.value.replace(/[^0-9]/g, '')
+                                )
+                              }
+                              className="mt-1 w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600 tabular-nums"
                             />
                           </label>
                           <label className="block text-[11px] font-semibold text-slate-700 sm:col-span-2">
@@ -1226,13 +1234,17 @@ export const TrainingAdmissionsView: React.FC<TrainingAdmissionsViewProps> = ({
                             <label className="block text-[11px] font-semibold text-slate-700">
                               Amount (৳)
                               <input
-                                type="number"
-                                min={1}
-                                max={SCHEMA_LIMITS.trainingInstallmentAmountBdt.max}
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                placeholder="0"
                                 value={instAmountDraft}
-                                onChange={(e) => setInstAmountDraft(e.target.value)}
-                                placeholder="e.g. 8000"
-                                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600"
+                                onChange={(e) =>
+                                  setInstAmountDraft(
+                                    e.target.value.replace(/[^0-9]/g, '')
+                                  )
+                                }
+                                className="mt-1 w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-600 tabular-nums"
                               />
                             </label>
                             <label className="block text-[11px] font-semibold text-slate-700">
@@ -1972,12 +1984,16 @@ export const WalletsView: React.FC<WalletsViewProps> = ({
                     </td>
                     <td className="py-3 px-4">
                       <input
-                        type="number"
-                        min={0}
-                        max={500000}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="0"
                         value={draft}
                         onChange={(e) =>
-                          onChangeWalletDraftAmount(w.uid, e.target.value)
+                          onChangeWalletDraftAmount(
+                            w.uid,
+                            e.target.value.replace(/[^0-9]/g, '')
+                          )
                         }
                         className="w-32 px-2.5 py-1.5 font-mono text-xs border border-slate-300 rounded tabular-nums"
                       />
@@ -2749,12 +2765,14 @@ export const TokensView: React.FC<TokensViewProps> = ({
               Max Views *
             </label>
             <input
-              type="number"
-              required
-              min={1}
-              max={100000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={mintMaxViews}
-              onChange={(e) => onChangeMintMaxViews(e.target.value)}
+              onChange={(e) =>
+                onChangeMintMaxViews(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>

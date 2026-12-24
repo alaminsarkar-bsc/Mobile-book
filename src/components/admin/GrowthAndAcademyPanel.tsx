@@ -103,9 +103,9 @@ export const CouponsManagerView: React.FC<CouponsManagerViewProps> = ({
       await saveCouponAdmin({
         rawCode,
         discountType,
-        discountValue: Number(discountValue),
-        minOrderBdt: Number(minOrderBdt),
-        maxUses: Number(maxUses),
+        discountValue: discountValue.trim() === '' ? 0 : Number(discountValue),
+        minOrderBdt: minOrderBdt.trim() === '' ? 0 : Number(minOrderBdt),
+        maxUses: maxUses.trim() === '' ? 0 : Number(maxUses),
         appliesTo,
         description,
         isActive,
@@ -225,12 +225,14 @@ export const CouponsManagerView: React.FC<CouponsManagerViewProps> = ({
               Discount Value ({discountType === 'percent' ? '%' : '৳'}) *
             </label>
             <input
-              type="number"
-              required
-              min={1}
-              max={discountType === 'percent' ? 90 : 50000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={discountValue}
-              onChange={(e) => setDiscountValue(e.target.value)}
+              onChange={(e) =>
+                setDiscountValue(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -258,11 +260,14 @@ export const CouponsManagerView: React.FC<CouponsManagerViewProps> = ({
               Min Order Amount (৳)
             </label>
             <input
-              type="number"
-              min={0}
-              max={100000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={minOrderBdt}
-              onChange={(e) => setMinOrderBdt(e.target.value)}
+              onChange={(e) =>
+                setMinOrderBdt(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -272,12 +277,14 @@ export const CouponsManagerView: React.FC<CouponsManagerViewProps> = ({
               Max Total Uses *
             </label>
             <input
-              type="number"
-              required
-              min={1}
-              max={100000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={maxUses}
-              onChange={(e) => setMaxUses(e.target.value)}
+              onChange={(e) =>
+                setMaxUses(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>

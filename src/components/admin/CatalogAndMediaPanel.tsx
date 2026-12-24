@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -566,12 +566,15 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
                       : 'বিক্রয়মূল্য / Selling Price (৳) *'}
                   </label>
                   <input
-                    type="number"
-                    required
-                    min={SCHEMA_LIMITS.priceBdt.min}
-                    max={SCHEMA_LIMITS.priceBdt.max}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
                     value={active.priceInput}
-                    onChange={(e) => active.onChangePrice(e.target.value)}
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                      active.onChangePrice(digitsOnly);
+                    }}
                     className={`w-full px-3.5 py-2.5 text-sm font-mono border rounded-md tabular-nums ${
                       active.isFree
                         ? 'bg-slate-50 text-slate-500 border-slate-200'
@@ -579,7 +582,14 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
                     }`}
                   />
                   <span className="block text-[11px] text-slate-500 mt-1 tabular-nums">
-                    বর্তমান লাইভ: {active.liveSettings.isFree ? 'FREE (৳0)' : `৳${active.liveSettings.priceBdt.toLocaleString()}`}
+                    {active.priceInput.trim() === '' ||
+                    active.priceInput.trim() === '0'
+                      ? '0 বা ফাঁকা রেখে Save করলে বইটি FREE হিসেবে সেভ হবে।'
+                      : `বর্তমান লাইভ: ${
+                          active.liveSettings.isFree
+                            ? 'FREE (৳0)'
+                            : `৳${active.liveSettings.priceBdt.toLocaleString()}`
+                        }`}
                   </span>
                 </div>
 
@@ -588,13 +598,15 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
                     রেগুলার মূল্য / Regular Price (৳)
                   </label>
                   <input
-                    type="number"
-                    min={SCHEMA_LIMITS.regularPriceBdt.min}
-                    max={SCHEMA_LIMITS.regularPriceBdt.max}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
                     value={active.regularPriceInput}
-                    onChange={(e) =>
-                      active.onChangeRegularPrice(e.target.value)
-                    }
+                    onChange={(e) => {
+                      const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                      active.onChangeRegularPrice(digitsOnly);
+                    }}
                     className={`w-full px-3.5 py-2.5 text-sm font-mono border rounded-md tabular-nums ${
                       active.isFree
                         ? 'bg-slate-50 text-slate-500 border-slate-200'
@@ -606,7 +618,7 @@ export const BooksSettingsView: React.FC<BooksSettingsViewProps> = ({
                       ? `স্টোরফ্রন্টে ছাড় দেখাবে: ${discountPct}%`
                       : active.isFree
                       ? 'ফ্রি মোডে 100% Free দেখাবে'
-                      : 'কাটা মূল্য দেখাতে বিক্রয়মূল্যের চেয়ে বেশি দিন'}
+                      : 'কাটা মূল্য দেখাতে বিক্রয়মূল্যের চেয়ে বেশি দিন (0 বা ফাঁকা রাখা যাবে)'}
                   </span>
                 </div>
               </div>
@@ -705,6 +717,20 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
   settingsSavedMsg,
   onSave,
 }) => {
+  const [referralBonusInput, setReferralBonusInput] = useState(
+    String(formSettings.referralBonusBdt ?? 50)
+  );
+
+  useEffect(() => {
+    const incoming = formSettings.referralBonusBdt ?? 50;
+    const currentParsed =
+      referralBonusInput.trim() === '' ? 0 : Number(referralBonusInput);
+    if (currentParsed !== incoming) {
+      setReferralBonusInput(String(incoming));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formSettings.referralBonusBdt]);
+
   return (
     <div className="space-y-6 max-w-4xl">
       <AdminSubjectHeader
@@ -1068,16 +1094,23 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
                 Friend Referral Bonus per Order (৳ BDT)
               </label>
               <input
-                type="number"
-                min={SCHEMA_LIMITS.referralBonusBdt.min}
-                max={SCHEMA_LIMITS.referralBonusBdt.max}
-                value={formSettings.referralBonusBdt ?? 50}
-                onChange={(e) =>
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="0"
+                value={referralBonusInput}
+                onChange={(e) => {
+                  const digitsOnly = e.target.value.replace(/[^0-9]/g, '');
+                  setReferralBonusInput(digitsOnly);
+                  const nextVal = digitsOnly === '' ? 0 : Number(digitsOnly);
                   onChangeFormSettings({
                     ...formSettings,
-                    referralBonusBdt: Number(e.target.value),
-                  })
-                }
+                    referralBonusBdt: Math.min(
+                      SCHEMA_LIMITS.referralBonusBdt.max,
+                      Math.max(SCHEMA_LIMITS.referralBonusBdt.min, nextVal)
+                    ),
+                  });
+                }}
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
               />
             </div>
@@ -1467,12 +1500,14 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
               Selling Price (৳) *
             </label>
             <input
-              type="number"
-              required
-              min={SCHEMA_LIMITS.productPriceBdt.min}
-              max={SCHEMA_LIMITS.productPriceBdt.max}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={productPrice}
-              onChange={(e) => onChangeProductPrice(e.target.value)}
+              onChange={(e) =>
+                onChangeProductPrice(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -1482,11 +1517,14 @@ export const ShopProductsView: React.FC<ShopProductsViewProps> = ({
               Regular Price (৳ · optional)
             </label>
             <input
-              type="number"
-              min={SCHEMA_LIMITS.productRegularPriceBdt.min}
-              max={SCHEMA_LIMITS.productRegularPriceBdt.max}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={productRegularPrice}
-              onChange={(e) => onChangeProductRegularPrice(e.target.value)}
+              onChange={(e) =>
+                onChangeProductRegularPrice(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -2103,12 +2141,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
               Selling Price (৳) *
             </label>
             <input
-              type="number"
-              required
-              min={0}
-              max={50000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={coursePrice}
-              onChange={(e) => onChangeCoursePrice(e.target.value)}
+              onChange={(e) =>
+                onChangeCoursePrice(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
             {(Number(coursePrice) || 0) === 0 && (
@@ -2123,12 +2163,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
               Regular Price (৳) *
             </label>
             <input
-              type="number"
-              required
-              min={0}
-              max={100000}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={courseRegularPrice}
-              onChange={(e) => onChangeCourseRegularPrice(e.target.value)}
+              onChange={(e) =>
+                onChangeCourseRegularPrice(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -2351,13 +2393,15 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                   Lesson #
                 </label>
                 <input
-                  type="number"
-                  required
-                  min={1}
-                  max={200}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="0"
                   value={lessonOrder}
-                  onChange={(e) => onChangeLessonOrder(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md"
+                  onChange={(e) =>
+                    onChangeLessonOrder(e.target.value.replace(/[^0-9]/g, ''))
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md tabular-nums"
                 />
               </div>
               <div className="sm:col-span-4">
@@ -2560,12 +2604,14 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                     Pass Score (%) *
                   </label>
                   <input
-                    type="number"
-                    required
-                    min={SCHEMA_LIMITS.quizPassPercent.min}
-                    max={SCHEMA_LIMITS.quizPassPercent.max}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
                     value={quizPassPercent}
-                    onChange={(e) => setQuizPassPercent(e.target.value)}
+                    onChange={(e) =>
+                      setQuizPassPercent(e.target.value.replace(/[^0-9]/g, ''))
+                    }
                     className="w-24 px-3 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-md tabular-nums"
                   />
                 </div>
@@ -2908,12 +2954,14 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
                 Price (৳) *
               </label>
               <input
-                type="number"
-                required
-                min={50}
-                max={50000}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="0"
                 value={servicePrice}
-                onChange={(e) => onChangeServicePrice(e.target.value)}
+                onChange={(e) =>
+                  onChangeServicePrice(e.target.value.replace(/[^0-9]/g, ''))
+                }
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
               />
             </div>

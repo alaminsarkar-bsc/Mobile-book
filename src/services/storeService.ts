@@ -10,11 +10,13 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
   writeBatch,
+  type Transaction,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
@@ -1124,40 +1126,61 @@ export async function approveWalletDepositOrder(params: {
   ).slice(0, SCHEMA_LIMITS.adminNote.max);
 
   try {
-    const walletSnap = await getDoc(walletRef);
-    const batch = writeBatch(db);
-    const added = Math.max(0, Math.round(Number(order.amountBdt) || 0));
+    await runTransaction(db, async (tx) => {
+      const [orderSnap, walletSnap] = await Promise.all([
+        tx.get(orderRef),
+        tx.get(walletRef),
+      ]);
+      if (!orderSnap.exists()) {
+        throw new Error('This deposit order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      if (freshOrder.status !== 'pending') {
+        throw new Error(
+          `This deposit has already been processed (status: ${String(freshOrder.status)}).`
+        );
+      }
 
-    if (!walletSnap.exists()) {
-      batch.set(walletRef, {
-        uid: order.buyerUid,
-        email: order.buyerEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
-        displayName: order.buyerName.slice(0, SCHEMA_LIMITS.buyerName.max),
-        balanceBdt: added,
-        totalSpentBdt: 0,
-        demoClaimed: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const current = mapWalletDoc(walletSnap.id, walletSnap.data());
-      const nextBalance = Math.min(
-        SCHEMA_LIMITS.walletBalanceBdt.max,
-        Math.round(current.balanceBdt + added)
+      const added = Math.max(
+        0,
+        Math.round(Number(freshOrder.amountBdt ?? order.amountBdt) || 0)
       );
-      batch.update(walletRef, {
-        balanceBdt: nextBalance,
+
+      if (!walletSnap.exists()) {
+        tx.set(walletRef, {
+          uid: order.buyerUid,
+          email: String(freshOrder.buyerEmail ?? order.buyerEmail).slice(
+            0,
+            SCHEMA_LIMITS.buyerEmail.max
+          ),
+          displayName: String(freshOrder.buyerName ?? order.buyerName).slice(
+            0,
+            SCHEMA_LIMITS.buyerName.max
+          ),
+          balanceBdt: added,
+          totalSpentBdt: 0,
+          demoClaimed: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+        const nextBalance = Math.min(
+          SCHEMA_LIMITS.walletBalanceBdt.max,
+          Math.round(current.balanceBdt + added)
+        );
+        tx.update(walletRef, {
+          balanceBdt: nextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.update(orderRef, {
+        status: 'approved',
+        adminNote,
         updatedAt: serverTimestamp(),
       });
-    }
-
-    batch.update(orderRef, {
-      status: 'approved',
-      adminNote,
-      updatedAt: serverTimestamp(),
     });
-
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1306,26 +1329,22 @@ export async function payOrderWithWallet(
       input.orderCategory === 'book' &&
       (itemId === BOOK_ITEM_ID || itemId === SOFTWARE_BOOK_ITEM_ID)
     ) {
-      try {
-        const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
-        comboFreeBook = Boolean(mainSnap.data()?.comboFreeBookEnabled ?? false);
-      } catch {
-        comboFreeBook = false;
-      }
+      const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
+      comboFreeBook = mainSnap.exists()
+        ? Boolean(mainSnap.data()?.comboFreeBookEnabled ?? false)
+        : false;
     } else if (input.orderCategory === 'bundle') {
-      try {
-        const bundleSnap = await getDoc(doc(db, 'comboBundles', itemId));
-        if (bundleSnap.exists()) {
-          const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
-          bundleBookIds = resolveBundleBookIds(b);
-          bundleBookTarget = deriveLegacyBookTarget(bundleBookIds);
-          bundleCourseIds = b.includedCourseIds;
-        }
-      } catch {
-        bundleBookTarget = '';
-        bundleBookIds = [];
-        bundleCourseIds = [];
+      const bundleSnap = await getDoc(doc(db, 'comboBundles', itemId));
+      if (!bundleSnap.exists()) {
+        throw new Error('This combo bundle is no longer available.');
       }
+      const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
+      if (!b.isPublished) {
+        throw new Error('This combo bundle is currently paused by Admin.');
+      }
+      bundleBookIds = resolveBundleBookIds(b);
+      bundleBookTarget = deriveLegacyBookTarget(bundleBookIds);
+      bundleCourseIds = b.includedCourseIds;
     }
 
     const nextBalance = Math.round(wallet.balanceBdt - amountBdt);
@@ -1683,64 +1702,100 @@ export function subscribeToAdminOrders(
   );
 }
 
-async function applyReferralCreditToBatch(
-  batch: ReturnType<typeof writeBatch>,
-  order: OrderRecord
-): Promise<boolean> {
-  const refUid = (order.referredByUid ?? '').trim();
+interface PreparedReferralCredit {
+  refUid: string;
+  bonusBdt: number;
+  walletExists: boolean;
+  currentBalance: number;
+  currentCount: number;
+  currentBonusTotal: number;
+}
+
+async function readReferralCreditInTx(
+  tx: Transaction,
+  freshOrderData: Record<string, unknown>
+): Promise<PreparedReferralCredit | null> {
+  const refUid = String(freshOrderData.referredByUid ?? '').trim();
+  const buyerUid = String(freshOrderData.buyerUid ?? '').trim();
+  const orderCategory = String(freshOrderData.orderCategory ?? '');
+  const alreadyCredited = Boolean(freshOrderData.referralCredited);
+
   if (
     !refUid ||
-    order.referralCredited ||
-    refUid === order.buyerUid ||
-    order.orderCategory === 'wallet' ||
+    alreadyCredited ||
+    refUid === buyerUid ||
+    orderCategory === 'wallet' ||
     !SCHEMA_LIMITS.idPattern.test(refUid)
   ) {
-    return false;
+    return null;
   }
+
+  const [mainSnap, refWalletSnap] = await Promise.all([
+    tx.get(doc(db, 'storeSettings', 'main')),
+    tx.get(doc(db, 'wallets', refUid)),
+  ]);
 
   let bonusBdt = 50;
-  try {
-    const mainSnap = await getDoc(doc(db, 'storeSettings', 'main'));
-    if (mainSnap.exists()) {
-      const configured = Number(mainSnap.data()?.referralBonusBdt ?? 50);
-      if (Number.isFinite(configured)) {
-        bonusBdt = Math.max(
-          SCHEMA_LIMITS.referralBonusBdt.min,
-          Math.min(SCHEMA_LIMITS.referralBonusBdt.max, Math.round(configured))
-        );
-      }
+  if (mainSnap.exists()) {
+    const configured = Number(mainSnap.data()?.referralBonusBdt ?? 50);
+    if (Number.isFinite(configured)) {
+      bonusBdt = Math.max(
+        SCHEMA_LIMITS.referralBonusBdt.min,
+        Math.min(SCHEMA_LIMITS.referralBonusBdt.max, Math.round(configured))
+      );
     }
-  } catch {
-    bonusBdt = 50;
   }
+  if (bonusBdt <= 0) return null;
 
-  if (bonusBdt <= 0) return false;
-
-  const refWalletRef = doc(db, 'wallets', refUid);
-  const refWalletSnap = await getDoc(refWalletRef);
   if (!refWalletSnap.exists()) {
-    batch.set(refWalletRef, {
-      uid: refUid,
+    return {
+      refUid,
+      bonusBdt,
+      walletExists: false,
+      currentBalance: 0,
+      currentCount: 0,
+      currentBonusTotal: 0,
+    };
+  }
+  const current = mapWalletDoc(refWalletSnap.id, refWalletSnap.data());
+  return {
+    refUid,
+    bonusBdt,
+    walletExists: true,
+    currentBalance: current.balanceBdt,
+    currentCount: current.referralCount ?? 0,
+    currentBonusTotal: current.referralBonusBdt ?? 0,
+  };
+}
+
+function writeReferralCreditInTx(
+  tx: Transaction,
+  credit: PreparedReferralCredit | null
+): boolean {
+  if (!credit || credit.bonusBdt <= 0) return false;
+  const refWalletRef = doc(db, 'wallets', credit.refUid);
+  if (!credit.walletExists) {
+    tx.set(refWalletRef, {
+      uid: credit.refUid,
       email: 'partner@alaminacademy.local',
       displayName: 'Academy Referrer',
-      balanceBdt: bonusBdt,
+      balanceBdt: credit.bonusBdt,
       totalSpentBdt: 0,
       demoClaimed: false,
       referralCount: 1,
-      referralBonusBdt: bonusBdt,
+      referralBonusBdt: credit.bonusBdt,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
   } else {
-    const current = mapWalletDoc(refWalletSnap.id, refWalletSnap.data());
     const nextBalance = Math.min(
       SCHEMA_LIMITS.walletBalanceBdt.max,
-      Math.round(current.balanceBdt + bonusBdt)
+      Math.round(credit.currentBalance + credit.bonusBdt)
     );
-    batch.update(refWalletRef, {
+    tx.update(refWalletRef, {
       balanceBdt: nextBalance,
-      referralCount: Math.round((current.referralCount ?? 0) + 1),
-      referralBonusBdt: Math.round((current.referralBonusBdt ?? 0) + bonusBdt),
+      referralCount: Math.round(credit.currentCount + 1),
+      referralBonusBdt: Math.round(credit.currentBonusTotal + credit.bonusBdt),
       updatedAt: serverTimestamp(),
     });
   }
@@ -1751,16 +1806,20 @@ export async function creditOrderReferralBonusAdmin(
   order: OrderRecord
 ): Promise<boolean> {
   const path = `orders/${order.id}`;
+  const orderRef = doc(db, 'orders', order.id);
   try {
-    const batch = writeBatch(db);
-    const credited = await applyReferralCreditToBatch(batch, order);
-    if (!credited) return false;
-    batch.update(doc(db, 'orders', order.id), {
-      referralCredited: true,
-      updatedAt: serverTimestamp(),
+    return await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) return false;
+      const credit = await readReferralCreditInTx(tx, orderSnap.data());
+      if (!credit) return false;
+      writeReferralCreditInTx(tx, credit);
+      tx.update(orderRef, {
+        referralCredited: true,
+        updatedAt: serverTimestamp(),
+      });
+      return true;
     });
-    await batch.commit();
-    return true;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -1779,168 +1838,181 @@ export async function approveOrderAndIssueToken(params: {
     return '';
   }
 
-  let bundleBookTarget: ComboBookTarget = '';
-  let bundleBookIds: string[] = [];
-  let bundleCourseIds: string[] = [];
-  if (order.orderCategory === 'bundle' && order.itemId) {
-    try {
-      const bundleSnap = await getDoc(doc(db, 'comboBundles', order.itemId));
-      if (bundleSnap.exists()) {
+  const maxViews = Math.max(
+    SCHEMA_LIMITS.maxViews.min,
+    Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews ?? 100))
+  );
+  const orderRef = doc(db, 'orders', order.id);
+
+  let issuedTokenCode = '';
+  try {
+    issuedTokenCode = await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('This order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      const freshStatus = String(freshOrder.status ?? 'pending');
+      if (freshStatus === 'approved' || freshStatus === 'completed') {
+        throw new Error(
+          `This order is already ${freshStatus}. Token and referral bonus were not duplicated.`
+        );
+      }
+
+      const freshCategory = String(freshOrder.orderCategory ?? order.orderCategory);
+      const freshItemId = String(freshOrder.itemId ?? order.itemId ?? '');
+      const freshBuyerUid = String(freshOrder.buyerUid ?? order.buyerUid);
+      const freshBuyerName = String(freshOrder.buyerName ?? order.buyerName);
+
+      let bundleBookTarget: ComboBookTarget = '';
+      let bundleBookIds: string[] = [];
+      let bundleCourseIds: string[] = [];
+      if (freshCategory === 'bundle' && freshItemId) {
+        const bundleSnap = await tx.get(doc(db, 'comboBundles', freshItemId));
+        if (!bundleSnap.exists()) {
+          throw new Error('Associated combo bundle was not found.');
+        }
         const b = mapComboBundleDoc(bundleSnap.id, bundleSnap.data());
         bundleBookIds = resolveBundleBookIds(b);
         bundleBookTarget = deriveLegacyBookTarget(bundleBookIds);
         bundleCourseIds = b.includedCourseIds;
       }
-    } catch {
-      bundleBookTarget = '';
-      bundleBookIds = [];
-      bundleCourseIds = [];
-    }
-  }
 
-  const maxViews = Math.max(
-    SCHEMA_LIMITS.maxViews.min,
-    Math.min(SCHEMA_LIMITS.maxViews.max, Math.floor(params.maxViews ?? 100))
-  );
-  const accessScope: AccessScope =
-    order.orderCategory === 'bundle'
-      ? 'bundle'
-      : order.orderCategory === 'course'
-      ? 'course'
-      : 'book';
-  const unlockBothBooks =
-    order.orderCategory === 'book' &&
-    Boolean(params.includeOtherBookFree) &&
-    (order.itemId === BOOK_ITEM_ID || order.itemId === SOFTWARE_BOOK_ITEM_ID);
-  const allowedBookIds: string[] =
-    order.orderCategory === 'bundle'
-      ? bundleBookIds
-      : order.orderCategory === 'course'
-      ? []
-      : unlockBothBooks
-      ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
-      : sanitizeBookIdList([order.itemId || BOOK_ITEM_ID]);
-  const courseId =
-    order.orderCategory === 'bundle'
-      ? bundleBookTarget ||
-        (bundleBookIds.length > 0
-          ? `bundle-${bundleBookIds.length}-books`
-          : 'bundle-courses-only')
-      : order.orderCategory === 'course'
-      ? order.itemId.slice(0, SCHEMA_LIMITS.itemId.max)
-      : unlockBothBooks
-      ? BOTH_BOOKS_ITEM_ID
-      : order.itemId === BOOK_ITEM_ID
-      ? ''
-      : (order.itemId || '').slice(0, SCHEMA_LIMITS.itemId.max);
+      const refCredit = await readReferralCreditInTx(tx, freshOrder);
 
-  const defaultNote =
-    order.orderCategory === 'bundle'
-      ? 'Payment verified & Combo Bundle unlocked.'
-      : order.orderCategory === 'course'
-      ? 'Payment verified & course access unlocked.'
-      : unlockBothBooks
-      ? 'Payment verified & Both Books (1+1 Free Offer) unlocked.'
-      : 'Payment verified & access token issued.';
-  const adminNote = (params.adminNote?.trim() || defaultNote).slice(
-    0,
-    SCHEMA_LIMITS.adminNote.max
-  );
+      const accessScope: AccessScope =
+        freshCategory === 'bundle'
+          ? 'bundle'
+          : freshCategory === 'course'
+          ? 'course'
+          : 'book';
+      const unlockBothBooks =
+        freshCategory === 'book' &&
+        Boolean(params.includeOtherBookFree) &&
+        (freshItemId === BOOK_ITEM_ID || freshItemId === SOFTWARE_BOOK_ITEM_ID);
+      const allowedBookIds: string[] =
+        freshCategory === 'bundle'
+          ? bundleBookIds
+          : freshCategory === 'course'
+          ? []
+          : unlockBothBooks
+          ? [BOOK_ITEM_ID, SOFTWARE_BOOK_ITEM_ID]
+          : sanitizeBookIdList([freshItemId || BOOK_ITEM_ID]);
+      const courseId =
+        freshCategory === 'bundle'
+          ? bundleBookTarget ||
+            (bundleBookIds.length > 0
+              ? `bundle-${bundleBookIds.length}-books`
+              : 'bundle-courses-only')
+          : freshCategory === 'course'
+          ? freshItemId.slice(0, SCHEMA_LIMITS.itemId.max)
+          : unlockBothBooks
+          ? BOTH_BOOKS_ITEM_ID
+          : freshItemId === BOOK_ITEM_ID
+          ? ''
+          : freshItemId.slice(0, SCHEMA_LIMITS.itemId.max);
 
-  const tokenCode =
-    order.accessTokenCode && isValidTokenFormat(order.accessTokenCode)
-      ? order.accessTokenCode
-      : generateAccessTokenCode();
+      const defaultNote =
+        freshCategory === 'bundle'
+          ? 'Payment verified & Combo Bundle unlocked.'
+          : freshCategory === 'course'
+          ? 'Payment verified & course access unlocked.'
+          : unlockBothBooks
+          ? 'Payment verified & Both Books (1+1 Free Offer) unlocked.'
+          : 'Payment verified & access token issued.';
+      const adminNote = (params.adminNote?.trim() || defaultNote).slice(
+        0,
+        SCHEMA_LIMITS.adminNote.max
+      );
 
-  // Zero PII inside accessTokens
-  const firstWord = order.buyerName.trim().split(/\s+/)[0] || 'Student';
-  const label = `${firstWord} · Order #${order.id.slice(0, 6).toUpperCase()}`.slice(
-    0,
-    SCHEMA_LIMITS.tokenLabel.max
-  );
+      const existingToken = String(freshOrder.accessTokenCode ?? '').trim();
+      const tokenCode =
+        existingToken && isValidTokenFormat(existingToken)
+          ? existingToken
+          : generateAccessTokenCode();
 
-  try {
-    const batch = writeBatch(db);
-    const tokenRef = doc(db, 'accessTokens', tokenCode);
-    const orderRef = doc(db, 'orders', order.id);
+      const firstWord = freshBuyerName.trim().split(/\s+/)[0] || 'Student';
+      const label = `${firstWord} · Order #${order.id.slice(0, 6).toUpperCase()}`.slice(
+        0,
+        SCHEMA_LIMITS.tokenLabel.max
+      );
+      const allowedCourseIds: string[] =
+        accessScope === 'bundle'
+          ? bundleCourseIds
+              .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
+              .slice(0, SCHEMA_LIMITS.tokenAllowedCoursesMax)
+          : accessScope === 'course' && courseId
+          ? [courseId]
+          : [];
 
-    const allowedCourseIds: string[] =
-      accessScope === 'bundle'
-        ? bundleCourseIds
-            .filter((cid) => SCHEMA_LIMITS.idPattern.test(cid))
-            .slice(0, SCHEMA_LIMITS.tokenAllowedCoursesMax)
-        : accessScope === 'course' && courseId
-        ? [courseId]
-        : [];
-
-    batch.set(tokenRef, {
-      tokenCode,
-      label,
-      orderId: order.id,
-      buyerUid: order.buyerUid,
-      accessScope,
-      courseId,
-      allowedBookIds,
-      allowedCourseIds,
-      status: 'active',
-      viewCount: 0,
-      maxViews,
-      mobileDeviceId: '',
-      mobileDeviceName: '',
-      desktopDeviceId: '',
-      desktopDeviceName: '',
-      createdByUid: adminUid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    const creditedReferral = await applyReferralCreditToBatch(batch, order);
-
-    batch.update(orderRef, {
-      status: 'approved',
-      accessTokenCode: tokenCode,
-      ...(creditedReferral ? { referralCredited: true } : {}),
-      adminNote,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (
-      accessScope === 'course' &&
-      courseId &&
-      SCHEMA_LIMITS.idPattern.test(order.buyerUid) &&
-      SCHEMA_LIMITS.idPattern.test(courseId)
-    ) {
-      const enrollmentId = `${order.buyerUid}_${courseId}`;
-      batch.set(doc(db, 'enrollments', enrollmentId), {
-        buyerUid: order.buyerUid,
-        courseId,
+      tx.set(doc(db, 'accessTokens', tokenCode), {
         tokenCode,
+        label,
+        orderId: order.id,
+        buyerUid: freshBuyerUid,
+        accessScope,
+        courseId,
+        allowedBookIds,
+        allowedCourseIds,
+        status: 'active',
+        viewCount: 0,
+        maxViews,
+        mobileDeviceId: '',
+        mobileDeviceName: '',
+        desktopDeviceId: '',
+        desktopDeviceName: '',
+        createdByUid: adminUid,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
-    } else if (
-      accessScope === 'bundle' &&
-      bundleCourseIds.length > 0 &&
-      SCHEMA_LIMITS.idPattern.test(order.buyerUid)
-    ) {
-      for (const cid of bundleCourseIds) {
-        if (SCHEMA_LIMITS.idPattern.test(cid)) {
-          batch.set(doc(db, 'enrollments', `${order.buyerUid}_${cid}`), {
-            buyerUid: order.buyerUid,
-            courseId: cid,
-            tokenCode,
-            createdAt: serverTimestamp(),
-          });
+
+      const creditedReferral = writeReferralCreditInTx(tx, refCredit);
+
+      tx.update(orderRef, {
+        status: 'approved',
+        accessTokenCode: tokenCode,
+        ...(creditedReferral ? { referralCredited: true } : {}),
+        adminNote,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (
+        accessScope === 'course' &&
+        courseId &&
+        SCHEMA_LIMITS.idPattern.test(freshBuyerUid) &&
+        SCHEMA_LIMITS.idPattern.test(courseId)
+      ) {
+        tx.set(doc(db, 'enrollments', `${freshBuyerUid}_${courseId}`), {
+          buyerUid: freshBuyerUid,
+          courseId,
+          tokenCode,
+          createdAt: serverTimestamp(),
+        });
+      } else if (
+        accessScope === 'bundle' &&
+        bundleCourseIds.length > 0 &&
+        SCHEMA_LIMITS.idPattern.test(freshBuyerUid)
+      ) {
+        for (const cid of bundleCourseIds) {
+          if (SCHEMA_LIMITS.idPattern.test(cid)) {
+            tx.set(doc(db, 'enrollments', `${freshBuyerUid}_${cid}`), {
+              buyerUid: freshBuyerUid,
+              courseId: cid,
+              tokenCode,
+              createdAt: serverTimestamp(),
+            });
+          }
         }
       }
-    }
 
-    await batch.commit();
-    return tokenCode;
+      return tokenCode;
+    });
+    return issuedTokenCode;
   } catch (error) {
     handleFirestoreError(
       error,
       OperationType.WRITE,
-      `orders/${order.id} & accessTokens/${tokenCode}`
+      `orders/${order.id}`
     );
   }
 }
@@ -1955,6 +2027,7 @@ export async function updateRemoteOrderStatus(params: {
   order?: OrderRecord;
 }): Promise<void> {
   const path = `orders/${params.orderId}`;
+  const orderRef = doc(db, 'orders', params.orderId);
   const defaultMsg =
     params.status === 'in_progress'
       ? 'Payment verified. Remote session started — please stay ready on AnyDesk / WhatsApp.'
@@ -1969,21 +2042,24 @@ export async function updateRemoteOrderStatus(params: {
   );
 
   try {
-    const batch = writeBatch(db);
-    let creditedReferral = false;
-    if (
-      params.order &&
-      (params.status === 'in_progress' || params.status === 'completed')
-    ) {
-      creditedReferral = await applyReferralCreditToBatch(batch, params.order);
-    }
-    batch.update(doc(db, 'orders', params.orderId), {
-      status: params.status,
-      ...(creditedReferral ? { referralCredited: true } : {}),
-      adminNote: cleanNote,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('This remote order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      const refCredit =
+        params.status === 'in_progress' || params.status === 'completed'
+          ? await readReferralCreditInTx(tx, freshOrder)
+          : null;
+      const creditedReferral = writeReferralCreditInTx(tx, refCredit);
+      tx.update(orderRef, {
+        status: params.status,
+        ...(creditedReferral ? { referralCredited: true } : {}),
+        adminNote: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
     });
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1999,6 +2075,7 @@ export async function updateProductOrderStatusAdmin(params: {
   order?: OrderRecord;
 }): Promise<void> {
   const path = `orders/${params.orderId}`;
+  const orderRef = doc(db, 'orders', params.orderId);
   const defaultMsg =
     params.status === 'approved'
       ? 'Payment verified. Preparing software license activation / hardware dispatch.'
@@ -2015,23 +2092,26 @@ export async function updateProductOrderStatusAdmin(params: {
   );
 
   try {
-    const batch = writeBatch(db);
-    let creditedReferral = false;
-    if (
-      params.order &&
-      (params.status === 'approved' ||
+    await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('This product order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      const refCredit =
+        params.status === 'approved' ||
         params.status === 'in_progress' ||
-        params.status === 'completed')
-    ) {
-      creditedReferral = await applyReferralCreditToBatch(batch, params.order);
-    }
-    batch.update(doc(db, 'orders', params.orderId), {
-      status: params.status,
-      ...(creditedReferral ? { referralCredited: true } : {}),
-      adminNote: cleanNote,
-      updatedAt: serverTimestamp(),
+        params.status === 'completed'
+          ? await readReferralCreditInTx(tx, freshOrder)
+          : null;
+      const creditedReferral = writeReferralCreditInTx(tx, refCredit);
+      tx.update(orderRef, {
+        status: params.status,
+        ...(creditedReferral ? { referralCredited: true } : {}),
+        adminNote: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
     });
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -3571,34 +3651,62 @@ export async function deliverProductOrderWithLicenseAdmin(params: {
     : `orders/${order.id}`;
 
   try {
-    const batch = writeBatch(db);
-    const creditedReferral = await applyReferralCreditToBatch(batch, order);
-    batch.update(doc(db, 'orders', order.id), {
-      deliveredLicense: cleanLicense,
-      ...(cleanVersion ? { softwareVersion: cleanVersion } : {}),
-      ...(cleanDownloadUrl ? { deliveredDownloadUrl: cleanDownloadUrl } : {}),
-      ...(cleanDownloadNote ? { downloadNote: cleanDownloadNote } : {}),
-      status: nextStatus,
-      ...(creditedReferral ? { referralCredited: true } : {}),
-      adminNote: cleanNote,
-      updatedAt: serverTimestamp(),
-    });
+    const orderRef = doc(db, 'orders', order.id);
+    const licRef = params.vaultLicenseId
+      ? doc(db, 'productLicenses', params.vaultLicenseId)
+      : null;
 
-    if (params.vaultLicenseId) {
-      batch.update(doc(db, 'productLicenses', params.vaultLicenseId), {
-        status: 'assigned',
-        assignedOrderId: order.id,
-        assignedBuyerUid: order.buyerUid,
-        assignedBuyerEmail: order.buyerEmail.slice(
-          0,
-          SCHEMA_LIMITS.buyerEmail.max
-        ),
-        assignedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('This product order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      if (String(freshOrder.deliveredLicense ?? '').trim()) {
+        throw new Error(
+          'A license key has already been delivered for this order.'
+        );
+      }
+
+      if (licRef) {
+        const licSnap = await tx.get(licRef);
+        if (!licSnap.exists()) {
+          throw new Error('Selected vault license key no longer exists.');
+        }
+        if (String(licSnap.data().status ?? '') !== 'available') {
+          throw new Error(
+            'This license key was already assigned to another order.'
+          );
+        }
+      }
+
+      const refCredit = await readReferralCreditInTx(tx, freshOrder);
+      const creditedReferral = writeReferralCreditInTx(tx, refCredit);
+
+      tx.update(orderRef, {
+        deliveredLicense: cleanLicense,
+        ...(cleanVersion ? { softwareVersion: cleanVersion } : {}),
+        ...(cleanDownloadUrl ? { deliveredDownloadUrl: cleanDownloadUrl } : {}),
+        ...(cleanDownloadNote ? { downloadNote: cleanDownloadNote } : {}),
+        status: nextStatus,
+        ...(creditedReferral ? { referralCredited: true } : {}),
+        adminNote: cleanNote,
         updatedAt: serverTimestamp(),
       });
-    }
 
-    await batch.commit();
+      if (licRef) {
+        tx.update(licRef, {
+          status: 'assigned',
+          assignedOrderId: order.id,
+          assignedBuyerUid: String(freshOrder.buyerUid ?? order.buyerUid),
+          assignedBuyerEmail: String(
+            freshOrder.buyerEmail ?? order.buyerEmail
+          ).slice(0, SCHEMA_LIMITS.buyerEmail.max),
+          assignedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -3628,37 +3736,44 @@ export async function updateOrderSoftwareDownloadAdmin(params: {
     );
   }
 
-  const nextStatus: OrderStatus =
-    order.status === 'pending'
-      ? order.deliveredLicense?.trim()
-        ? 'completed'
-        : 'approved'
-      : order.status;
-
   const fallbackAdminNote = cleanUrl
     ? `Specific version (${cleanVersion || 'Standard Build'}) own-server download link shared in My Orders.`
     : order.adminNote || 'Specific software version details updated by Admin.';
 
   const path = `orders/${order.id}`;
+  const orderRef = doc(db, 'orders', order.id);
   try {
-    const batch = writeBatch(db);
-    const creditedReferral =
-      nextStatus === 'completed' || nextStatus === 'approved'
-        ? await applyReferralCreditToBatch(batch, order)
-        : false;
-    batch.update(doc(db, 'orders', order.id), {
-      softwareVersion: cleanVersion,
-      deliveredDownloadUrl: cleanUrl,
-      downloadNote: cleanNote,
-      status: nextStatus,
-      ...(creditedReferral ? { referralCredited: true } : {}),
-      adminNote: (params.adminNote?.trim() || fallbackAdminNote).slice(
-        0,
-        SCHEMA_LIMITS.adminNote.max
-      ),
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const orderSnap = await tx.get(orderRef);
+      if (!orderSnap.exists()) {
+        throw new Error('This product order no longer exists.');
+      }
+      const freshOrder = orderSnap.data();
+      const freshStatus = String(freshOrder.status ?? order.status) as OrderStatus;
+      const computedNextStatus: OrderStatus =
+        freshStatus === 'pending'
+          ? String(freshOrder.deliveredLicense ?? '').trim()
+            ? 'completed'
+            : 'approved'
+          : freshStatus;
+      const refCredit =
+        computedNextStatus === 'completed' || computedNextStatus === 'approved'
+          ? await readReferralCreditInTx(tx, freshOrder)
+          : null;
+      const creditedReferral = writeReferralCreditInTx(tx, refCredit);
+      tx.update(orderRef, {
+        softwareVersion: cleanVersion,
+        deliveredDownloadUrl: cleanUrl,
+        downloadNote: cleanNote,
+        status: computedNextStatus,
+        ...(creditedReferral ? { referralCredited: true } : {}),
+        adminNote: (params.adminNote?.trim() || fallbackAdminNote).slice(
+          0,
+          SCHEMA_LIMITS.adminNote.max
+        ),
+        updatedAt: serverTimestamp(),
+      });
     });
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -3952,48 +4067,62 @@ export async function resolveRefundRequestAdmin(params: {
   ).slice(0, SCHEMA_LIMITS.adminNote.max);
 
   try {
-    if (params.nextStatus === 'approved' && params.creditWallet) {
-      const walletRef = doc(db, 'wallets', request.buyerUid);
-      const walletSnap = await getDoc(walletRef);
-      const batch = writeBatch(db);
-      const added = Math.max(0, Math.round(Number(request.amountBdt) || 0));
-
-      if (!walletSnap.exists()) {
-        batch.set(walletRef, {
-          uid: request.buyerUid,
-          email: request.buyerEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
-          displayName: request.buyerName.slice(0, SCHEMA_LIMITS.buyerName.max),
-          balanceBdt: added,
-          totalSpentBdt: 0,
-          demoClaimed: false,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        const current = mapWalletDoc(walletSnap.id, walletSnap.data());
-        const nextBalance = Math.min(
-          SCHEMA_LIMITS.walletBalanceBdt.max,
-          Math.round(current.balanceBdt + added)
+    await runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) {
+        throw new Error('This refund request no longer exists.');
+      }
+      const freshReq = reqSnap.data();
+      if (String(freshReq.status ?? 'pending') !== 'pending') {
+        throw new Error(
+          `This refund request has already been ${String(freshReq.status)}.`
         );
-        batch.update(walletRef, {
-          balanceBdt: nextBalance,
-          updatedAt: serverTimestamp(),
-        });
       }
 
-      batch.update(reqRef, {
-        status: 'approved',
+      if (params.nextStatus === 'approved' && params.creditWallet) {
+        const buyerUid = String(freshReq.buyerUid ?? request.buyerUid);
+        const walletRef = doc(db, 'wallets', buyerUid);
+        const walletSnap = await tx.get(walletRef);
+        const added = Math.max(
+          0,
+          Math.round(Number(freshReq.amountBdt ?? request.amountBdt) || 0)
+        );
+
+        if (!walletSnap.exists()) {
+          tx.set(walletRef, {
+            uid: buyerUid,
+            email: String(freshReq.buyerEmail ?? request.buyerEmail).slice(
+              0,
+              SCHEMA_LIMITS.buyerEmail.max
+            ),
+            displayName: String(freshReq.buyerName ?? request.buyerName).slice(
+              0,
+              SCHEMA_LIMITS.buyerName.max
+            ),
+            balanceBdt: added,
+            totalSpentBdt: 0,
+            demoClaimed: false,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+          const nextBalance = Math.min(
+            SCHEMA_LIMITS.walletBalanceBdt.max,
+            Math.round(current.balanceBdt + added)
+          );
+          tx.update(walletRef, {
+            balanceBdt: nextBalance,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      tx.update(reqRef, {
+        status: params.nextStatus,
         adminNote: cleanNote,
         updatedAt: serverTimestamp(),
       });
-      await batch.commit();
-      return;
-    }
-
-    await updateDoc(reqRef, {
-      status: params.nextStatus,
-      adminNote: cleanNote,
-      updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(
@@ -4419,41 +4548,60 @@ export async function rejectAndRefundTrainingAppAdmin(params: {
   ).slice(0, SCHEMA_LIMITS.adminNote.max);
 
   try {
-    const walletSnap = await getDoc(walletRef);
-    const batch = writeBatch(db);
+    await runTransaction(db, async (tx) => {
+      const [appSnap, walletSnap] = await Promise.all([
+        tx.get(appRef),
+        tx.get(walletRef),
+      ]);
+      if (!appSnap.exists()) {
+        throw new Error('This training application no longer exists.');
+      }
+      const freshApp = appSnap.data();
+      if (freshApp.paymentStatus === 'refunded') {
+        throw new Error('Booking fee has already been refunded to Wallet.');
+      }
 
-    if (!walletSnap.exists()) {
-      batch.set(walletRef, {
-        uid: app.applicantUid,
-        email: app.applicantEmail.slice(0, SCHEMA_LIMITS.buyerEmail.max),
-        displayName: app.applicantName.slice(0, SCHEMA_LIMITS.buyerName.max),
-        balanceBdt: refundAmount,
-        totalSpentBdt: 0,
-        demoClaimed: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const current = mapWalletDoc(walletSnap.id, walletSnap.data());
-      const nextBalance = Math.min(
-        SCHEMA_LIMITS.walletBalanceBdt.max,
-        Math.round(current.balanceBdt + refundAmount)
+      const safeRefundAmount = Math.max(
+        0,
+        Math.round(Number(freshApp.bookingFeeBdt ?? refundAmount) || 0)
       );
-      batch.update(walletRef, {
-        balanceBdt: nextBalance,
+
+      if (!walletSnap.exists()) {
+        tx.set(walletRef, {
+          uid: app.applicantUid,
+          email: String(freshApp.applicantEmail ?? app.applicantEmail).slice(
+            0,
+            SCHEMA_LIMITS.buyerEmail.max
+          ),
+          displayName: String(
+            freshApp.applicantName ?? app.applicantName
+          ).slice(0, SCHEMA_LIMITS.buyerName.max),
+          balanceBdt: safeRefundAmount,
+          totalSpentBdt: 0,
+          demoClaimed: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const current = mapWalletDoc(walletSnap.id, walletSnap.data());
+        const nextBalance = Math.min(
+          SCHEMA_LIMITS.walletBalanceBdt.max,
+          Math.round(current.balanceBdt + safeRefundAmount)
+        );
+        tx.update(walletRef, {
+          balanceBdt: nextBalance,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.update(appRef, {
+        status: 'rejected',
+        paymentStatus: 'refunded',
+        seatConfirmationId: '',
+        adminNote: cleanNote,
         updatedAt: serverTimestamp(),
       });
-    }
-
-    batch.update(appRef, {
-      status: 'rejected',
-      paymentStatus: 'refunded',
-      seatConfirmationId: '',
-      adminNote: cleanNote,
-      updatedAt: serverTimestamp(),
     });
-
-    await batch.commit();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -4560,10 +4708,26 @@ export async function addTrainingInstallmentAdmin(params: {
     paidDate,
   };
 
+  const appRef = doc(db, 'trainingApplications', params.applicationId);
   try {
-    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
-      installments: [...existing, newEntry],
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const appSnap = await tx.get(appRef);
+      if (!appSnap.exists()) {
+        throw new Error('This training application no longer exists.');
+      }
+      const rawExisting = appSnap.data().installments;
+      const freshExisting = Array.isArray(rawExisting)
+        ? (rawExisting as TrainingInstallmentRecord[])
+        : [];
+      if (freshExisting.length >= SCHEMA_LIMITS.trainingMaxInstallments) {
+        throw new Error(
+          `Maximum ${SCHEMA_LIMITS.trainingMaxInstallments} installment entries allowed per application.`
+        );
+      }
+      tx.update(appRef, {
+        installments: [...freshExisting, newEntry],
+        updatedAt: serverTimestamp(),
+      });
     });
     return newEntry;
   } catch (error) {
@@ -4577,13 +4741,24 @@ export async function removeTrainingInstallmentAdmin(params: {
   installmentId: string;
 }): Promise<void> {
   const path = `trainingApplications/${params.applicationId}`;
-  const nextList = (params.existingInstallments ?? []).filter(
-    (entry) => entry.id !== params.installmentId
-  );
+  const appRef = doc(db, 'trainingApplications', params.applicationId);
   try {
-    await updateDoc(doc(db, 'trainingApplications', params.applicationId), {
-      installments: nextList,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const appSnap = await tx.get(appRef);
+      if (!appSnap.exists()) {
+        throw new Error('This training application no longer exists.');
+      }
+      const rawExisting = appSnap.data().installments;
+      const freshExisting = Array.isArray(rawExisting)
+        ? (rawExisting as TrainingInstallmentRecord[])
+        : [];
+      const nextList = freshExisting.filter(
+        (entry) => entry.id !== params.installmentId
+      );
+      tx.update(appRef, {
+        installments: nextList,
+        updatedAt: serverTimestamp(),
+      });
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);

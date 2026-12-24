@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
@@ -87,6 +87,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
   const [depositModalOpen, setDepositModalOpen] = useState(false);
   const [copiedReferral, setCopiedReferral] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [friendRefInput, setFriendRefInput] = useState('');
@@ -255,15 +256,23 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!user || !user.emailVerified) {
       await onSignIn();
       return;
     }
     setErrorMsg('');
     setSuccessMsg('');
+    submittingRef.current = true;
     setSubmitting(true);
+    const amount = depositAmount.trim() === '' ? 0 : Number(depositAmount);
+    if (!Number.isFinite(amount) || amount < 50 || amount > 100000) {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setErrorMsg('ডিপোজিট পরিমাণ অবশ্যই ৳50 থেকে ৳100,000 এর মধ্যে হতে হবে।');
+      return;
+    }
     try {
-      const amount = Number(depositAmount) || 500;
       const modeForOrder: MfsChannelMode =
         paymentMethod === 'bank'
           ? 'payment'
@@ -298,6 +307,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
         err instanceof Error ? err.message : 'Could not submit deposit request.'
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -654,11 +664,14 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <input
-                type="number"
-                min={50}
-                max={100000}
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                placeholder="0"
                 value={depositAmount}
-                onChange={(e) => setDepositAmount(e.target.value)}
+                onChange={(e) =>
+                  setDepositAmount(e.target.value.replace(/[^0-9]/g, ''))
+                }
                 aria-label="Deposit amount in BDT"
                 className="sm:w-44 px-3.5 py-2.5 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
               />
@@ -672,7 +685,7 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
               >
                 <CreditCard className="w-4 h-4" />
                 <span>
-                  Open Payment Popup (৳{(Number(depositAmount) || 500).toLocaleString()})
+                  Open Payment Popup (৳{(Number(depositAmount) || 0).toLocaleString()})
                 </span>
               </button>
             </div>
@@ -996,12 +1009,14 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
                     ))}
                   </div>
                   <input
-                    type="number"
-                    required
-                    min={50}
-                    max={100000}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    placeholder="0"
                     value={depositAmount}
-                    onChange={(e) => setDepositAmount(e.target.value)}
+                    onChange={(e) =>
+                      setDepositAmount(e.target.value.replace(/[^0-9]/g, ''))
+                    }
                     className="w-full px-3 py-2 text-sm font-mono font-bold border border-slate-300 rounded-md tabular-nums"
                   />
                 </div>

@@ -84,7 +84,7 @@ export const PrintableCertificateModal: React.FC<
               <p className="text-xs uppercase tracking-widest text-slate-500">
                 This is proudly presented to
               </p>
-              <p className="text-2xl sm:text-4xl font-extrabold text-slate-900 font-serif border-b-2 border-amber-400 inline-block px-6 pb-1">
+              <p className="text-2xl sm:text-4xl font-extrabold text-slate-900 font-sans border-b-2 border-amber-400 inline-block px-6 pb-1">
                 {certificate.studentName}
               </p>
             </div>
@@ -129,7 +129,7 @@ export const PrintableCertificateModal: React.FC<
                 </p>
               </div>
               <div className="sm:text-right">
-                <p className="font-bold text-slate-900 font-serif text-sm">
+                <p className="font-bold text-slate-900 font-sans text-sm">
                   {certificate.issuedByName}
                 </p>
                 <p className="text-slate-500">Founder &amp; Lead Instructor</p>

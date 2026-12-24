@@ -132,8 +132,9 @@ export const ComboBundlesManagerView: React.FC<{
         includedBookIds,
         includedCourseIds,
         includedBonusNote,
-        priceBdt: Number(priceBdt),
-        regularPriceBdt: Number(regularPriceBdt),
+        priceBdt: priceBdt.trim() === '' ? 0 : Number(priceBdt),
+        regularPriceBdt:
+          regularPriceBdt.trim() === '' ? 0 : Number(regularPriceBdt),
         isPublished,
       });
       resetForm();
@@ -314,12 +315,14 @@ export const ComboBundlesManagerView: React.FC<{
               Combo Price (৳ BDT) *
             </label>
             <input
-              type="number"
-              required
-              min={SCHEMA_LIMITS.bundlePriceBdt.min}
-              max={SCHEMA_LIMITS.bundlePriceBdt.max}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={priceBdt}
-              onChange={(e) => setPriceBdt(e.target.value)}
+              onChange={(e) =>
+                setPriceBdt(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>
@@ -329,11 +332,14 @@ export const ComboBundlesManagerView: React.FC<{
               Regular Total Price (৳ · optional)
             </label>
             <input
-              type="number"
-              min={SCHEMA_LIMITS.bundleRegularPriceBdt.min}
-              max={SCHEMA_LIMITS.bundleRegularPriceBdt.max}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
               value={regularPriceBdt}
-              onChange={(e) => setRegularPriceBdt(e.target.value)}
+              onChange={(e) =>
+                setRegularPriceBdt(e.target.value.replace(/[^0-9]/g, ''))
+              }
               className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
             />
           </div>

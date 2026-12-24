@@ -1861,7 +1861,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         title: serviceTitle,
         description: serviceDesc,
         supportedModels: serviceModels,
-        priceBdt: Number(servicePrice),
+        priceBdt: servicePrice.trim() === '' ? 0 : Number(servicePrice),
         estimatedTime: serviceTime,
         isAvailable: serviceAvailable,
         imageUrl: serviceImageUrl,
@@ -1980,8 +1980,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         subtitle: productSubtitle,
         brand: productBrand,
         deliveryType: productDeliveryType,
-        priceBdt: Number(productPrice),
-        regularPriceBdt: Number(productRegularPrice),
+        priceBdt: productPrice.trim() === '' ? 0 : Number(productPrice),
+        regularPriceBdt:
+          productRegularPrice.trim() === '' ? 0 : Number(productRegularPrice),
         stockStatus: productStockStatus,
         softwareVersion: productSoftwareVersion,
         imageUrl: productImageUrl,
@@ -2370,15 +2371,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setActionError('');
     setSettingsSavedMsg('');
 
-    const parsedPrice = Number(priceBdtInput.trim());
+    const trimmedPrice = priceBdtInput.trim();
+    const rawPrice = trimmedPrice === '' ? 0 : Number(trimmedPrice);
     if (
-      priceBdtInput.trim() === '' ||
-      !Number.isFinite(parsedPrice) ||
-      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
-      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+      !Number.isFinite(rawPrice) ||
+      rawPrice < 0 ||
+      rawPrice > SCHEMA_LIMITS.priceBdt.max
     ) {
       setActionError(
-        `Please enter a valid Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+        `Please enter a valid Book Selling Price between ৳0 and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
       );
       return;
     }
@@ -2396,9 +2397,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
+    const isZeroFree = rawPrice === 0;
+    const savedPriceBdt = isZeroFree
+      ? Math.max(SCHEMA_LIMITS.priceBdt.min, settings.priceBdt || 499)
+      : Math.round(rawPrice);
+
     const payload: Omit<StoreSettings, 'updatedAt'> = {
       ...formSettings,
-      priceBdt: Math.round(parsedPrice),
+      isFree: isZeroFree ? true : Boolean(formSettings.isFree),
+      priceBdt: savedPriceBdt,
       regularPriceBdt: Math.round(parsedRegular),
     };
 
@@ -2406,11 +2413,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const saved = await saveStoreSettings(payload);
       onSettingsSaved(saved);
-      setPriceBdtInput(String(saved.priceBdt));
+      setPriceBdtInput(isZeroFree ? '0' : String(saved.priceBdt));
       setRegularPriceBdtInput(String(saved.regularPriceBdt));
       setSettingsSavedMsg(
         saved.isFree
-          ? 'Book 01 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          ? 'Book 01 saved as FREE (৳0 — সবাই বিনামূল্যে পড়তে পারবে)!'
           : `Settings saved successfully! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setSettingsSavedMsg(''), 4000);
@@ -2428,15 +2435,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setActionError('');
     setSwSettingsSavedMsg('');
 
-    const parsedPrice = Number(swPriceInput.trim());
+    const trimmedPrice = swPriceInput.trim();
+    const rawPrice = trimmedPrice === '' ? 0 : Number(trimmedPrice);
     if (
-      swPriceInput.trim() === '' ||
-      !Number.isFinite(parsedPrice) ||
-      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
-      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+      !Number.isFinite(rawPrice) ||
+      rawPrice < 0 ||
+      rawPrice > SCHEMA_LIMITS.priceBdt.max
     ) {
       setActionError(
-        `Please enter a valid Software Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+        `Please enter a valid Software Book Selling Price between ৳0 and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
       );
       return;
     }
@@ -2454,10 +2461,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
+    const isZeroFree = rawPrice === 0;
+    const savedPriceBdt = isZeroFree
+      ? Math.max(SCHEMA_LIMITS.priceBdt.min, softwareSettings.priceBdt || 499)
+      : Math.round(rawPrice);
+
     const payload: Omit<StoreSettings, 'updatedAt'> = {
       bookTitle: swFormSettings.bookTitle,
       bookSubtitle: swFormSettings.bookSubtitle,
-      priceBdt: Math.round(parsedPrice),
+      priceBdt: savedPriceBdt,
       regularPriceBdt: Math.round(parsedRegular),
       bkashNumber: formSettings.bkashNumber,
       bkashMode: formSettings.bkashMode ?? 'send_money',
@@ -2469,7 +2481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       whatsappNumber: formSettings.whatsappNumber,
       paymentInstructions: formSettings.paymentInstructions,
       isAvailable: swFormSettings.isAvailable,
-      isFree: Boolean(swFormSettings.isFree),
+      isFree: isZeroFree ? true : Boolean(swFormSettings.isFree),
       coverImageUrl: swFormSettings.coverImageUrl,
     };
 
@@ -2477,11 +2489,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const saved = await saveStoreSettings(payload, 'software_book');
       onSoftwareSettingsSaved(saved);
-      setSwPriceInput(String(saved.priceBdt));
+      setSwPriceInput(isZeroFree ? '0' : String(saved.priceBdt));
       setSwRegularPriceInput(String(saved.regularPriceBdt));
       setSwSettingsSavedMsg(
         saved.isFree
-          ? 'Book 02 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          ? 'Book 02 saved as FREE (৳0 — সবাই বিনামূল্যে পড়তে পারবে)!'
           : `Software Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setSwSettingsSavedMsg(''), 4000);
@@ -2501,15 +2513,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setActionError('');
     setIpSettingsSavedMsg('');
 
-    const parsedPrice = Number(ipPriceInput);
-    const parsedRegular = Number(ipRegularPriceInput);
+    const trimmedPrice = ipPriceInput.trim();
+    const rawPrice = trimmedPrice === '' ? 0 : Number(trimmedPrice);
+    const trimmedReg = ipRegularPriceInput.trim();
+    const parsedRegular = trimmedReg === '' ? 0 : Number(trimmedReg);
     if (
-      !Number.isFinite(parsedPrice) ||
-      parsedPrice < SCHEMA_LIMITS.priceBdt.min ||
-      parsedPrice > SCHEMA_LIMITS.priceBdt.max
+      !Number.isFinite(rawPrice) ||
+      rawPrice < 0 ||
+      rawPrice > SCHEMA_LIMITS.priceBdt.max
     ) {
       setActionError(
-        `Please enter a valid iPhone Book Selling Price between ৳${SCHEMA_LIMITS.priceBdt.min} and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
+        `Please enter a valid iPhone Book Selling Price between ৳0 and ৳${SCHEMA_LIMITS.priceBdt.max.toLocaleString()}.`
       );
       return;
     }
@@ -2524,10 +2538,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
 
+    const isZeroFree = rawPrice === 0;
+    const savedPriceBdt = isZeroFree
+      ? Math.max(SCHEMA_LIMITS.priceBdt.min, iphoneSettings.priceBdt || 499)
+      : Math.round(rawPrice);
+
     const payload: Omit<StoreSettings, 'updatedAt'> = {
       bookTitle: ipFormSettings.bookTitle,
       bookSubtitle: ipFormSettings.bookSubtitle,
-      priceBdt: Math.round(parsedPrice),
+      priceBdt: savedPriceBdt,
       regularPriceBdt: Math.round(parsedRegular),
       bkashNumber: formSettings.bkashNumber,
       bkashMode: formSettings.bkashMode ?? 'send_money',
@@ -2539,7 +2558,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       whatsappNumber: formSettings.whatsappNumber,
       paymentInstructions: formSettings.paymentInstructions,
       isAvailable: ipFormSettings.isAvailable,
-      isFree: Boolean(ipFormSettings.isFree),
+      isFree: isZeroFree ? true : Boolean(ipFormSettings.isFree),
       coverImageUrl: ipFormSettings.coverImageUrl,
     };
 
@@ -2547,11 +2566,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     try {
       const saved = await saveStoreSettings(payload, 'iphone_book');
       onIphoneSettingsSaved(saved);
-      setIpPriceInput(String(saved.priceBdt));
+      setIpPriceInput(isZeroFree ? '0' : String(saved.priceBdt));
       setIpRegularPriceInput(String(saved.regularPriceBdt));
       setIpSettingsSavedMsg(
         saved.isFree
-          ? 'Book 03 saved as FREE (সবাই বিনামূল্যে পড়তে পারবে)!'
+          ? 'Book 03 saved as FREE (৳0 — সবাই বিনামূল্যে পড়তে পারবে)!'
           : `iPhone Book settings saved! Live price: ৳${saved.priceBdt.toLocaleString()}.`
       );
       setTimeout(() => setIpSettingsSavedMsg(''), 4000);

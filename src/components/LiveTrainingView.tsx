@@ -193,6 +193,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
 
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [formError, setFormError] = useState('');
   const [submittedInfo, setSubmittedInfo] = useState<{
     id: string;
@@ -279,15 +280,15 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     ctx.fillRect(16, 16, canvas.width - 32, 134);
 
     ctx.fillStyle = '#93C5FD';
-    ctx.font = 'bold 16px monospace';
+    ctx.font = 'bold 16px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText('AL AMIN HARDWARE ACADEMY · OFFICIAL SEAT ADMIT PASS', 48, 56);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 30px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 30px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText('1-Month Live Practical Shop Training (Max 6 Seats)', 48, 98);
 
     ctx.fillStyle = '#CBD5E1';
-    ctx.font = '16px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = '16px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText(
       'Instructor: MD Al Amin Sarkar · Senior Trainer (15+ Years Experience)',
       48,
@@ -302,15 +303,15 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     ctx.strokeRect(48, 174, canvas.width - 96, 92);
 
     ctx.fillStyle = '#065F46';
-    ctx.font = 'bold 14px "JetBrains Mono", monospace';
+    ctx.font = 'bold 14px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText('VERIFIED SEAT CONFIRMATION ID', 72, 204);
 
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = 'bold 34px "JetBrains Mono", monospace';
+    ctx.font = 'bold 34px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText(app.seatConfirmationId, 72, 246);
 
     ctx.fillStyle = '#047857';
-    ctx.font = 'bold 18px "JetBrains Mono", monospace';
+    ctx.font = 'bold 18px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(
       app.status === 'completed' ? 'STATUS: COMPLETED' : 'STATUS: SEAT CONFIRMED',
@@ -347,15 +348,15 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
       if (idx > 0 && idx % 2 === 0) y += 74;
 
       ctx.fillStyle = '#64748B';
-      ctx.font = 'bold 13px "JetBrains Mono", monospace';
+      ctx.font = 'bold 13px "Inter", "Noto Sans Bengali", sans-serif';
       ctx.fillText(label, colX, y);
 
       ctx.fillStyle = '#0F172A';
       let fontSize = 20;
-      ctx.font = `bold ${fontSize}px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif`;
+      ctx.font = `bold ${fontSize}px "Inter", "Noto Sans Bengali", sans-serif`;
       while (fontSize > 15 && ctx.measureText(value).width > maxWidth) {
         fontSize -= 1;
-        ctx.font = `bold ${fontSize}px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif`;
+        ctx.font = `bold ${fontSize}px "Inter", "Noto Sans Bengali", sans-serif`;
       }
       let displayVal = value;
       while (
@@ -375,14 +376,14 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
     ctx.strokeRect(48, 520, canvas.width - 96, 86);
 
     ctx.fillStyle = '#0B1F4D';
-    ctx.font = 'bold 14px "Plus Jakarta Sans", "Noto Sans Bengali", sans-serif';
+    ctx.font = 'bold 14px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText(
       'Arrival Rule: Bring this Admit Pass (Seat ID) + NID/Photo ID. Includes 308-Page PDF Book & Lifetime Support.',
       68,
       554
     );
     ctx.fillStyle = '#475569';
-    ctx.font = '14px monospace';
+    ctx.font = '14px "Inter", "Noto Sans Bengali", sans-serif';
     ctx.fillText(
       `Call & WhatsApp: ${formatSupportContact(settings.whatsappNumber).displayNumber} · Single-Student Non-Transferable Pass`,
       68,
@@ -415,12 +416,14 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!user || !user.emailVerified) {
       onSignIn();
       return;
     }
     setFormError('');
     setSubmittedInfo(null);
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (paymentMethod === 'wallet') {
@@ -462,6 +465,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
           : 'Could not submit training application. Please try again.'
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

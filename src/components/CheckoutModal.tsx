@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { User } from 'firebase/auth';
 import {
@@ -114,6 +114,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [productDeliveryInfo, setProductDeliveryInfo] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const prevOpenItemKeyRef = useRef<string>('');
   const [signingIn, setSigningIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
@@ -138,19 +140,24 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   }, [user?.uid, isOpen]);
 
   useEffect(() => {
+    const itemKey = `${item.category}:${item.itemId}:${item.priceBdt}:${item.quantity ?? 1}`;
     if (isOpen) {
-      const nextQty = isProduct
-        ? Math.max(
-            1,
-            Math.min(SCHEMA_LIMITS.orderQuantity.max, item.quantity ?? 1)
-          )
-        : 1;
-      setQuantity(nextQty);
-      const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
-      setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
-      setErrorMsg('');
-      setReferralError('');
+      if (prevOpenItemKeyRef.current !== itemKey) {
+        prevOpenItemKeyRef.current = itemKey;
+        const nextQty = isProduct
+          ? Math.max(
+              1,
+              Math.min(SCHEMA_LIMITS.orderQuantity.max, item.quantity ?? 1)
+            )
+          : 1;
+        setQuantity(nextQty);
+        const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
+        setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
+        setErrorMsg('');
+        setReferralError('');
+      }
     } else {
+      prevOpenItemKeyRef.current = '';
       setCreatedOrderId(null);
       setIssuedTokenCode('');
       setPaidViaWallet(false);
@@ -257,6 +264,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || createdOrderId) return;
     if (!isVerifiedBuyer || !user) {
       setErrorMsg('অনুগ্রহ করে আগে ভেরিফাইড Gmail দিয়ে সাইন ইন করুন।');
       return;
@@ -272,6 +280,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       appliedCoupon && discountBdt > 0 ? appliedCoupon.code : undefined;
 
     setErrorMsg('');
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (isWalletMethod) {
@@ -329,6 +338,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         err instanceof Error ? err.message : 'Could not submit order.'
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

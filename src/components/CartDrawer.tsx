@@ -86,6 +86,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [couponInput, setCouponInput] = useState('');
@@ -246,7 +247,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (items.length === 0) return;
+    if (submittingRef.current || items.length === 0) return;
 
     if (!user || !user.emailVerified) {
       await onSignIn();
@@ -265,7 +266,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       return;
     }
 
+    const snapshotItems = [...items];
+    const targetCoupon = appliedCoupon;
+    const targetDiscountItemId = discountedItem?.productId ?? null;
+    const targetDiscountBdt = discountBdt;
+    let completedCount = 0;
+
     setErrorMsg('');
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       if (isWalletPayment) {
@@ -275,11 +283,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           );
         }
         // 1 atomic batch per cart item to satisfy firestore.rules wallet-order price invariants
-        for (let idx = 0; idx < items.length; idx++) {
-          const item = items[idx];
+        for (let idx = 0; idx < snapshotItems.length; idx++) {
+          const item = snapshotItems[idx];
           const rawTotal = item.priceBdt * item.quantity;
-          const applyCouponHere =
-            Boolean(appliedCoupon && discountedItem?.productId === item.productId && discountBdt > 0);
+          const applyCouponHere = Boolean(
+            targetCoupon &&
+              targetDiscountItemId === item.productId &&
+              targetDiscountBdt > 0
+          );
           await payOrderWithWallet({
             buyerUid: user.uid,
             buyerName,
@@ -291,22 +302,33 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             quantity: item.quantity,
             ...(item.softwareVersion ? { softwareVersion: item.softwareVersion } : {}),
             deviceInfo: cleanDelivery,
-            amountBdt: applyCouponHere ? Math.max(1, rawTotal - discountBdt) : rawTotal,
-            ...(applyCouponHere && appliedCoupon
-              ? { couponCode: appliedCoupon.code, discountBdt }
+            amountBdt: applyCouponHere
+              ? Math.max(1, rawTotal - targetDiscountBdt)
+              : rawTotal,
+            ...(applyCouponHere && targetCoupon
+              ? { couponCode: targetCoupon.code, discountBdt: targetDiscountBdt }
               : {}),
             ...(idx === 0 && referredByUid ? { referredByUid } : {}),
           });
+          completedCount += 1;
+          onRemoveItem(item.productId);
+          if (applyCouponHere) {
+            setAppliedCoupon(null);
+            setCouponInput('');
+          }
         }
         setSuccessMsg(
-          `${items.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও সার্ভার ডাউনলোড লিংক My Orders-এ দেখা যাবে।`
+          `${snapshotItems.length}টি আইটেম Wallet ব্যালেন্স দিয়ে অর্ডার সম্পন্ন হয়েছে! লাইসেন্স অ্যাক্টিভেশন ও সার্ভার ডাউনলোড লিংক My Orders-এ দেখা যাবে।`
         );
       } else {
-        for (let idx = 0; idx < items.length; idx++) {
-          const item = items[idx];
+        for (let idx = 0; idx < snapshotItems.length; idx++) {
+          const item = snapshotItems[idx];
           const rawTotal = item.priceBdt * item.quantity;
-          const applyCouponHere =
-            Boolean(appliedCoupon && discountedItem?.productId === item.productId && discountBdt > 0);
+          const applyCouponHere = Boolean(
+            targetCoupon &&
+              targetDiscountItemId === item.productId &&
+              targetDiscountBdt > 0
+          );
           await createOrder({
             buyerUid: user.uid,
             buyerName,
@@ -325,15 +347,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 : getPaymentMethodMode(settings, paymentMethod),
             senderNumber,
             transactionId,
-            amountBdt: applyCouponHere ? Math.max(1, rawTotal - discountBdt) : rawTotal,
-            ...(applyCouponHere && appliedCoupon
-              ? { couponCode: appliedCoupon.code, discountBdt }
+            amountBdt: applyCouponHere
+              ? Math.max(1, rawTotal - targetDiscountBdt)
+              : rawTotal,
+            ...(applyCouponHere && targetCoupon
+              ? { couponCode: targetCoupon.code, discountBdt: targetDiscountBdt }
               : {}),
             ...(idx === 0 && referredByUid ? { referredByUid } : {}),
           });
+          completedCount += 1;
+          onRemoveItem(item.productId);
+          if (applyCouponHere) {
+            setAppliedCoupon(null);
+            setCouponInput('');
+          }
         }
         setSuccessMsg(
-          `আপনার ${items.length}টি আইটেমের অর্ডার (TrxID: ${transactionId.toUpperCase()}) জমা হয়েছে। অ্যাডমিন যাচাই করে শীঘ্রই লাইসেন্স অ্যাক্টিভেট / কুরিয়ার পাঠিয়ে দেবেন।`
+          `আপনার ${snapshotItems.length}টি আইটেমের অর্ডার (TrxID: ${transactionId.toUpperCase()}) জমা হয়েছে। অ্যাডমিন যাচাই করে শীঘ্রই লাইসেন্স অ্যাক্টিভেট / কুরিয়ার পাঠিয়ে দেবেন।`
         );
       }
       onClearCart();
@@ -342,10 +372,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       setTransactionId('');
       setSenderNumber('');
     } catch (err) {
+      const baseErr =
+        err instanceof Error ? err.message : 'Could not complete cart checkout.';
       setErrorMsg(
-        err instanceof Error ? err.message : 'Could not complete cart checkout.'
+        completedCount > 0
+          ? `${completedCount}টি আইটেম ইতিমধ্যেই সফলভাবে অর্ডার হয়েছে ও কার্ট থেকে সরানো হয়েছে। বাকি আইটেমে সমস্যা হয়েছে: ${baseErr}`
+          : baseErr
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
