@@ -31,6 +31,7 @@ import {
   DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
   DEFAULT_SITE_INSPIRATION,
+  DEFAULT_SITE_REMINDERS,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatCustomerId,
@@ -38,6 +39,7 @@ import {
   INSPIRATION_LIMITS,
   IPHONE_BOOK_ITEM_ID,
   normalizeMfsMode,
+  REMINDER_LIMITS,
   SCHEMA_LIMITS,
   SITE_CONTENT_LIMITS,
   SOFTWARE_BOOK_ITEM_ID,
@@ -55,7 +57,11 @@ import {
   type BookId,
   type CertificateProgramType,
   type InspirationItem,
+  type ReminderAudience,
+  type ReminderSlot,
+  type ReminderTargetView,
   type SiteInspirationConfig,
+  type SiteRemindersConfig,
   type CertificateRecord,
   type CertificateStatus,
   type ChatSenderRole,
@@ -6190,6 +6196,144 @@ export async function saveSiteInspiration(
     return clean;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'siteContent/inspiration');
+  }
+}
+
+const VALID_REMINDER_AUDIENCES: ReminderAudience[] = ['all', 'buyers', 'visitors'];
+const VALID_REMINDER_TARGETS: ReminderTargetView[] = [
+  'storefront',
+  'reader',
+  'courses',
+  'account',
+  'shop',
+  'training',
+];
+const REMINDER_TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const REMINDER_ID_RE = /^[a-zA-Z0-9_-]{1,32}$/;
+
+export function normalizeSiteReminders(
+  raw?: Record<string, unknown> | null
+): Omit<SiteRemindersConfig, 'updatedAt'> {
+  if (!raw) {
+    return {
+      ...DEFAULT_SITE_REMINDERS,
+      slots: DEFAULT_SITE_REMINDERS.slots.map((slot) => ({ ...slot })),
+    };
+  }
+  const rawSlots = Array.isArray(raw.slots) ? raw.slots : null;
+  const slots: ReminderSlot[] = rawSlots
+    ? rawSlots
+        .slice(0, REMINDER_LIMITS.maxSlots)
+        .map((entry, idx) => {
+          const rec = (entry ?? {}) as Record<string, unknown>;
+          const rawId = String(rec.id ?? `slot-${idx + 1}`).trim();
+          const id = REMINDER_ID_RE.test(rawId) ? rawId : `slot-${idx + 1}`;
+          const rawTime = String(rec.time ?? '09:30').trim();
+          const time = REMINDER_TIME_RE.test(rawTime) ? rawTime : '09:30';
+          const rawAud = String(rec.audience ?? 'all') as ReminderAudience;
+          const audience = VALID_REMINDER_AUDIENCES.includes(rawAud) ? rawAud : 'all';
+          const rawTarget = String(rec.targetView ?? 'storefront') as ReminderTargetView;
+          const targetView = VALID_REMINDER_TARGETS.includes(rawTarget)
+            ? rawTarget
+            : 'storefront';
+          return {
+            id,
+            enabled: Boolean(rec.enabled ?? true),
+            time,
+            audience,
+            targetView,
+            title: String(rec.title ?? '').trim().slice(0, REMINDER_LIMITS.title),
+            body: String(rec.body ?? '').trim().slice(0, REMINDER_LIMITS.body),
+          };
+        })
+        .filter((slot) => slot.title.length > 0 && slot.body.length > 0)
+    : DEFAULT_SITE_REMINDERS.slots.map((slot) => ({ ...slot }));
+
+  const rawCatchUp = Math.round(
+    Number(raw.catchUpMinutes ?? DEFAULT_SITE_REMINDERS.catchUpMinutes)
+  );
+  const catchUpMinutes =
+    Number.isFinite(rawCatchUp) && rawCatchUp >= 0 && rawCatchUp <= REMINDER_LIMITS.catchUpMax
+      ? rawCatchUp
+      : DEFAULT_SITE_REMINDERS.catchUpMinutes;
+
+  return {
+    enabled: Boolean(raw.enabled ?? DEFAULT_SITE_REMINDERS.enabled),
+    catchUpMinutes,
+    slots,
+  };
+}
+
+export function subscribeToSiteReminders(
+  onData: (config: Omit<SiteRemindersConfig, 'updatedAt'>, loaded: boolean) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'siteContent', 'reminders'),
+    (snap) => {
+      if (snap.exists()) {
+        onData(normalizeSiteReminders(snap.data() as Record<string, unknown>), true);
+      } else {
+        onData(normalizeSiteReminders(null), true);
+      }
+    },
+    (error) => {
+      console.warn('siteContent/reminders read fallback:', error);
+      onData(normalizeSiteReminders(null), true);
+    }
+  );
+}
+
+export async function saveSiteReminders(
+  input: Omit<SiteRemindersConfig, 'updatedAt'>
+): Promise<Omit<SiteRemindersConfig, 'updatedAt'>> {
+  const seenIds = new Set<string>();
+  const cleanSlots: ReminderSlot[] = (input.slots ?? [])
+    .slice(0, REMINDER_LIMITS.maxSlots)
+    .map((slot, idx) => {
+      let id = (slot.id ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      if (!id || !REMINDER_ID_RE.test(id) || seenIds.has(id)) {
+        id = `slot-${idx + 1}-${Date.now().toString(36).slice(-4)}`;
+      }
+      seenIds.add(id);
+      const rawTime = (slot.time ?? '09:30').trim();
+      const time = REMINDER_TIME_RE.test(rawTime) ? rawTime : '09:30';
+      const audience = VALID_REMINDER_AUDIENCES.includes(slot.audience)
+        ? slot.audience
+        : 'all';
+      const targetView = VALID_REMINDER_TARGETS.includes(slot.targetView)
+        ? slot.targetView
+        : 'storefront';
+      return {
+        id,
+        enabled: Boolean(slot.enabled),
+        time,
+        audience,
+        targetView,
+        title: (slot.title ?? '').trim().slice(0, REMINDER_LIMITS.title),
+        body: (slot.body ?? '').trim().slice(0, REMINDER_LIMITS.body),
+      };
+    })
+    .filter((slot) => slot.title.length > 0 && slot.body.length > 0);
+
+  const rawCatchUp = Math.round(Number(input.catchUpMinutes ?? 0));
+  const catchUpMinutes = Number.isFinite(rawCatchUp)
+    ? Math.max(0, Math.min(REMINDER_LIMITS.catchUpMax, rawCatchUp))
+    : DEFAULT_SITE_REMINDERS.catchUpMinutes;
+
+  const clean: Omit<SiteRemindersConfig, 'updatedAt'> = {
+    enabled: Boolean(input.enabled),
+    catchUpMinutes,
+    slots: cleanSlots,
+  };
+
+  try {
+    await setDoc(doc(db, 'siteContent', 'reminders'), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'siteContent/reminders');
   }
 }
 

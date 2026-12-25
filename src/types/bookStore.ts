@@ -333,6 +333,73 @@ export const DEFAULT_SITE_INSPIRATION: Omit<SiteInspirationConfig, 'updatedAt'> 
   closeLabel: 'পড়েছি, বন্ধ করুন',
 };
 
+export type ReminderAudience = 'all' | 'buyers' | 'visitors';
+export type ReminderTargetView =
+  | 'storefront'
+  | 'reader'
+  | 'courses'
+  | 'account'
+  | 'shop'
+  | 'training';
+
+export interface ReminderSlot {
+  id: string;
+  enabled: boolean;
+  time: string; // HH:MM (24h local time)
+  audience: ReminderAudience;
+  targetView: ReminderTargetView;
+  title: string;
+  body: string;
+}
+
+export interface SiteRemindersConfig {
+  enabled: boolean;
+  catchUpMinutes: number;
+  slots: ReminderSlot[];
+  updatedAt?: Timestamp;
+}
+
+export const REMINDER_LIMITS = {
+  maxSlots: 6,
+  title: 120,
+  body: 320,
+  catchUpMax: 720,
+} as const;
+
+export const DEFAULT_SITE_REMINDERS: Omit<SiteRemindersConfig, 'updatedAt'> = {
+  enabled: false,
+  catchUpMinutes: 240,
+  slots: [
+    {
+      id: 'morning-read',
+      enabled: true,
+      time: '09:30',
+      audience: 'all',
+      targetView: 'reader',
+      title: 'সকালের শুরুতে একটু শিখে নিন, {name}!',
+      body: 'আজকের মাত্র ১০ মিনিট পড়া আপনাকে আরও দক্ষ টেকনিশিয়ান করে তুলবে। আপনার {book} খুলে একটি টপিক দেখে নিন।',
+    },
+    {
+      id: 'afternoon-practice',
+      enabled: true,
+      time: '14:30',
+      audience: 'buyers',
+      targetView: 'reader',
+      title: '{name}, আপনার {book} অপেক্ষা করছে!',
+      body: 'দুপুরের অবসরে একটি নতুন স্কিম্যাটিক বা রিপেয়ার টিপস পড়ে নিন — নিয়মিত প্র্যাকটিসেই সাফল্য আসে।',
+    },
+    {
+      id: 'evening-visit',
+      enabled: true,
+      time: '20:30',
+      audience: 'all',
+      targetView: 'storefront',
+      title: 'শুভ সন্ধ্যা {name}! আজকের রিভিশন হয়েছে কি?',
+      body: 'নতুন টিপস, আপডেট বা আপনার কেনা বই পড়তে একবার Al Amin Hardware Academy-তে ঘুরে আসুন।',
+    },
+  ],
+};
+
 export interface WalletRecord {
   uid: string;
   email: string;

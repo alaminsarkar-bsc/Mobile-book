@@ -243,6 +243,30 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    // Validation blueprint: SiteContentReminders (siteContent/reminders)
+    function isValidReminderSlot(slot) {
+      return slot is map &&
+        slot.keys().hasAll(['id', 'enabled', 'time', 'audience', 'targetView', 'title', 'body']) &&
+        slot.keys().hasOnly(['id', 'enabled', 'time', 'audience', 'targetView', 'title', 'body']) &&
+        slot.id is string && slot.id.size() >= 1 && slot.id.size() <= 32 && slot.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        slot.enabled is bool &&
+        slot.time is string && slot.time.size() == 5 && slot.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        slot.audience in ['all', 'buyers', 'visitors'] &&
+        slot.targetView in ['storefront', 'reader', 'courses', 'account', 'shop', 'training'] &&
+        slot.title is string && slot.title.size() >= 1 && slot.title.size() <= 120 &&
+        slot.body is string && slot.body.size() >= 1 && slot.body.size() <= 320;
+    }
+
+    function isValidSiteReminders(data) {
+      return data.keys().hasAll(['enabled', 'catchUpMinutes', 'slots', 'updatedAt']) &&
+        data.keys().hasOnly(['enabled', 'catchUpMinutes', 'slots', 'updatedAt']) &&
+        data.enabled is bool &&
+        data.catchUpMinutes is int && data.catchUpMinutes >= 0 && data.catchUpMinutes <= 720 &&
+        data.slots is list && data.slots.size() <= 6 &&
+        (data.slots.size() == 0 || isValidReminderSlot(data.slots[0])) &&
+        data.updatedAt is timestamp;
+    }
+
     // Validation blueprint: Wallet
     function isValidWallet(data) {
       return data.keys().hasAll([
@@ -1063,6 +1087,15 @@ service cloud.firestore {
       allow create, update: if isAdmin() &&
         incoming().updatedAt == request.time &&
         isValidSiteInspiration(incoming());
+      allow delete: if false;
+    }
+
+    match /siteContent/reminders {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().updatedAt == request.time &&
+        isValidSiteReminders(incoming());
       allow delete: if false;
     }
 

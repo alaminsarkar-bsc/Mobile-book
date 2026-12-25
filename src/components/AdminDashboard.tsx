@@ -125,6 +125,7 @@ import {
   type RemoteServiceRecord,
   type SiteContent,
   type SiteInspirationConfig,
+  type SiteRemindersConfig,
   type StoreProductRecord,
   type StoreSettings,
   type SupportMessageRecord,
@@ -210,6 +211,7 @@ interface AdminDashboardProps {
   iphoneSettings: StoreSettings;
   siteContent?: SiteContent;
   inspirationConfig?: Omit<SiteInspirationConfig, 'updatedAt'>;
+  remindersConfig?: Omit<SiteRemindersConfig, 'updatedAt'>;
   initialTab?: AdminTab;
   onTabChange?: (tab: AdminTab) => void;
   liveOrders?: OrderRecord[];
@@ -222,6 +224,7 @@ interface AdminDashboardProps {
   onIphoneSettingsSaved: (next: StoreSettings) => void;
   onSiteContentSaved?: (next: SiteContent) => void;
   onInspirationSaved?: (next: Omit<SiteInspirationConfig, 'updatedAt'>) => void;
+  onRemindersSaved?: (next: Omit<SiteRemindersConfig, 'updatedAt'>) => void;
   onNoticesChanged?: () => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
@@ -248,6 +251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   iphoneSettings,
   siteContent,
   inspirationConfig,
+  remindersConfig,
   initialTab = 'overview',
   onTabChange,
   liveOrders,
@@ -260,6 +264,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onIphoneSettingsSaved,
   onSiteContentSaved,
   onInspirationSaved,
+  onRemindersSaved,
   onNoticesChanged,
   onPreviewReaderWithToken,
 }) => {
@@ -3371,6 +3376,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <NoticesManagerView
               onError={setActionError}
               onNoticesChanged={onNoticesChanged}
+              remindersConfig={remindersConfig}
+              onRemindersSaved={onRemindersSaved}
             />
           )}
 

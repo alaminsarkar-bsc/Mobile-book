@@ -39,6 +39,7 @@ import { InspirationModal } from './components/InspirationModal';
 import { LegalComplianceNotice } from './components/LegalComplianceNotice';
 import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
+import { ReminderToast, type ActiveReminderToast } from './components/ReminderToast';
 import {
   formatOfferCountdown,
   isNoticeExpired,
@@ -83,8 +84,21 @@ import {
   subscribeToMyWallet,
   subscribeToSiteContent,
   subscribeToSiteInspiration,
+  subscribeToSiteReminders,
   subscribeToStoreSettings,
 } from './services/storeService';
+import {
+  findDueReminderSlot,
+  fireNativeNotification,
+  getLocalDateKey,
+  getNotificationPermissionSafe,
+  getUserRemindersEnabled,
+  markReminderFiredToday,
+  renderReminderTemplate,
+  requestNotificationPermissionSafe,
+  resolvePurchasedBook,
+  setUserRemindersEnabled,
+} from './utils/reminderEngine';
 import {
   detectDeviceName,
   detectDeviceType,
@@ -95,6 +109,7 @@ import {
   DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
   DEFAULT_SITE_INSPIRATION,
+  DEFAULT_SITE_REMINDERS,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatSupportContact,
@@ -108,8 +123,10 @@ import {
   type NoticeRecord,
   type OrderRecord,
   type RefundRequestRecord,
+  type ReminderTargetView,
   type SiteContent,
   type SiteInspirationConfig,
+  type SiteRemindersConfig,
   type StoreProductRecord,
   type StoreSettings,
   type SupportThreadRecord,
@@ -215,6 +232,18 @@ function AppShell() {
   const [inspirationModalOpen, setInspirationModalOpen] = useState(false);
   const skipGuestInspirationAfterLogoutRef = useRef(false);
   const dismissInspirationRef = useRef<() => void>(() => {});
+  const [remindersConfig, setRemindersConfig] = useState<
+    Omit<SiteRemindersConfig, 'updatedAt'>
+  >(DEFAULT_SITE_REMINDERS);
+  const [remindersLoaded, setRemindersLoaded] = useState(false);
+  const [userRemindersOn, setUserRemindersOn] = useState<boolean>(() =>
+    getUserRemindersEnabled()
+  );
+  const [notifPerm, setNotifPerm] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermissionSafe());
+  const [activeReminderToast, setActiveReminderToast] =
+    useState<ActiveReminderToast | null>(null);
   const [selectedBookId, setSelectedBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
   const [myRefundRequests, setMyRefundRequests] = useState<
@@ -922,12 +951,17 @@ function AppShell() {
       setInspirationConfig(cfg);
       if (loaded) setInspirationLoaded(true);
     });
+    const unsubReminders = subscribeToSiteReminders((cfg, loaded) => {
+      setRemindersConfig(cfg);
+      if (loaded) setRemindersLoaded(true);
+    });
     return () => {
       unsubMain();
       unsubSoftware();
       unsubIphone();
       unsubSiteContent();
       unsubInspiration();
+      unsubReminders();
     };
   }, []);
 
@@ -995,6 +1029,141 @@ function AppShell() {
     user,
     getInspirationDismissKey,
   ]);
+
+  // Duolingo-style automated daily reminder scheduler (native notification + in-app toast)
+  useEffect(() => {
+    if (!authReady || !remindersLoaded || !remindersConfig.enabled || !userRemindersOn) {
+      return;
+    }
+    if (activeView === 'admin' || activeView === 'reader') return;
+
+    const purchasedBook = resolvePurchasedBook(
+      myOrders,
+      settings,
+      softwareSettings,
+      iphoneSettings
+    );
+    const displayName =
+      user?.displayName?.split(' ')[0] ||
+      user?.email?.split('@')[0] ||
+      'বন্ধু';
+    const bookLabel = purchasedBook?.title || 'মোবাইল রিপেয়ার গাইড';
+
+    const checkAndFire = () => {
+      if (inspirationModalOpen || authModalOpen) return;
+      const due = findDueReminderSlot({
+        slots: remindersConfig.slots,
+        catchUpMinutes: remindersConfig.catchUpMinutes,
+        hasPurchasedBook: Boolean(purchasedBook),
+      });
+      if (!due) return;
+
+      const dateKey = getLocalDateKey();
+      markReminderFiredToday(dateKey, due.id);
+
+      const title = renderReminderTemplate(due.title, displayName, bookLabel);
+      const body = renderReminderTemplate(due.body, displayName, bookLabel);
+      const targetView: ReminderTargetView =
+        due.targetView === 'reader' && !purchasedBook
+          ? 'storefront'
+          : due.targetView;
+
+      setActiveReminderToast({
+        id: `${dateKey}-${due.id}`,
+        title,
+        body,
+        targetView,
+        ctaLabel:
+          targetView === 'reader'
+            ? 'বই পড়তে যান'
+            : targetView === 'courses'
+            ? 'কোর্স দেখুন'
+            : targetView === 'account'
+            ? 'ড্যাশবোর্ডে যান'
+            : targetView === 'shop'
+            ? 'শপ দেখুন'
+            : targetView === 'training'
+            ? 'ট্রেনিং দেখুন'
+            : 'ভিজিট করুন',
+      });
+
+      void fireNativeNotification({
+        title,
+        body,
+        tag: `alamin-reminder-${due.id}`,
+        url: targetView === 'storefront' ? './' : `./?view=${targetView}`,
+      });
+    };
+
+    const initialTimer = window.setTimeout(checkAndFire, 4000);
+    const interval = window.setInterval(checkAndFire, 30000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNotifPerm(getNotificationPermissionSafe());
+        checkAndFire();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    authReady,
+    remindersLoaded,
+    remindersConfig,
+    userRemindersOn,
+    activeView,
+    myOrders,
+    settings,
+    softwareSettings,
+    iphoneSettings,
+    user,
+    inspirationModalOpen,
+    authModalOpen,
+  ]);
+
+  const handleToggleUserReminders = async () => {
+    const next = !userRemindersOn;
+    setUserRemindersOn(next);
+    setUserRemindersEnabled(next);
+    if (next && getNotificationPermissionSafe() === 'default') {
+      const result = await requestNotificationPermissionSafe();
+      setNotifPerm(result);
+    }
+  };
+
+  const handleEnableBrowserNotif = async () => {
+    const result = await requestNotificationPermissionSafe();
+    setNotifPerm(result);
+    if (!userRemindersOn) {
+      setUserRemindersOn(true);
+      setUserRemindersEnabled(true);
+    }
+  };
+
+  const handleReminderAction = (targetView: ReminderTargetView) => {
+    setActiveReminderToast(null);
+    if (targetView === 'reader') {
+      const purchasedBook = resolvePurchasedBook(
+        myOrders,
+        settings,
+        softwareSettings,
+        iphoneSettings
+      );
+      if (purchasedBook?.tokenCode) {
+        handleOpenTokenReader(purchasedBook.tokenCode, purchasedBook.bookId);
+        return;
+      }
+      setActiveView('storefront');
+      return;
+    }
+    if (targetView === 'account') {
+      setAccountTab('overview');
+    }
+    setActiveView(targetView);
+  };
 
   const refreshPublishedNotices = () => {
     void fetchPublishedNotices()
@@ -2202,7 +2371,51 @@ function AppShell() {
         )}
 
         {activeView === 'account' && (
-          <AccountPanel
+          <>
+            {remindersConfig.enabled && (
+              <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 pt-4">
+                <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <BellRing className="w-4 h-4 text-emerald-800 shrink-0" />
+                    <p className="text-xs sm:text-[13px] font-medium text-emerald-950">
+                      দৈনিক বই পড়ার রিমাইন্ডার:{' '}
+                      <strong>{userRemindersOn ? 'চালু আছে' : 'বন্ধ আছে'}</strong>
+                      {notifPerm === 'default' && userRemindersOn && (
+                        <span className="text-emerald-800">
+                          {' '}
+                          — ফোনের নোটিফিকেশন পেতে Allow করুন।
+                        </span>
+                      )}
+                      {notifPerm === 'denied' && (
+                        <span className="text-amber-900">
+                          {' '}
+                          — ব্রাউজারে নোটিফিকেশন ব্লক করা আছে (শুধু অ্যাপের ভেতর দেখাবে)।
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {notifPerm === 'default' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleEnableBrowserNotif()}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Allow নোটিফিকেশন
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleUserReminders()}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold cursor-pointer"
+                    >
+                      {userRemindersOn ? 'বন্ধ করুন' : 'চালু করুন'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <AccountPanel
             user={user}
             activeTab={accountTab}
             onChangeTab={setAccountTab}
@@ -2234,6 +2447,7 @@ function AppShell() {
               setActiveView(mode);
             }}
           />
+          </>
         )}
 
         {(activeView === 'terms' || activeView === 'refund') && (
@@ -2281,6 +2495,7 @@ function AppShell() {
             iphoneSettings={iphoneSettings}
             siteContent={siteContent}
             inspirationConfig={inspirationConfig}
+            remindersConfig={remindersConfig}
             initialTab={adminTab}
             onTabChange={setAdminTab}
             liveOrders={adminOrders}
@@ -2293,6 +2508,7 @@ function AppShell() {
             onIphoneSettingsSaved={setIphoneSettings}
             onSiteContentSaved={setSiteContent}
             onInspirationSaved={setInspirationConfig}
+            onRemindersSaved={setRemindersConfig}
             onNoticesChanged={refreshPublishedNotices}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
@@ -2564,6 +2780,12 @@ function AppShell() {
         config={inspirationConfig}
         onClose={handleDismissInspiration}
         onSkip={handleDismissInspiration}
+      />
+
+      <ReminderToast
+        reminder={activeReminderToast}
+        onAction={handleReminderAction}
+        onDismiss={() => setActiveReminderToast(null)}
       />
 
       {exitToastVisible && (

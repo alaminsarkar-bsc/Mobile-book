@@ -39,9 +39,11 @@ import {
   type NoticeTargetView,
   type ReviewRecord,
   type ReviewTargetType,
+  type SiteRemindersConfig,
 } from '../../types/bookStore';
 import { formatOfferCountdown, isNoticeExpired } from '../NoticeBoardModal';
 import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
+import { RemindersManagerView } from './RemindersManagerView';
 
 // ==================== 1. COMBO BUNDLES MANAGER ====================
 
@@ -517,7 +519,10 @@ function toDateTimeLocalString(ms: number): string {
 export const NoticesManagerView: React.FC<{
   onError: (msg: string) => void;
   onNoticesChanged?: () => void;
-}> = ({ onError, onNoticesChanged }) => {
+  remindersConfig?: Omit<SiteRemindersConfig, 'updatedAt'>;
+  onRemindersSaved?: (next: Omit<SiteRemindersConfig, 'updatedAt'>) => void;
+}> = ({ onError, onNoticesChanged, remindersConfig, onRemindersSaved }) => {
+  const [subTab, setSubTab] = useState<'notices' | 'reminders'>('notices');
   const [notices, setNotices] = useState<NoticeRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -619,10 +624,43 @@ export const NoticesManagerView: React.FC<{
     <div className="space-y-5">
       <AdminSubjectHeader
         subjectGroup="Growth, Tools & Certificates"
-        title="Smart Notice Board & Live Offer Countdown"
-        description="একাডেমির ব্যাচ আপডেট, ফ্ল্যাশ অফার কাউন্টডাউন টাইমার এবং পিন করা ঘোষণা প্রকাশ করুন। টপ রিবন ও নোটিশ বোর্ড পপআপে সরাসরি লাইভ শো করবে।"
+        title="Notice Board, Offers & Daily Reminders"
+        description="ব্যাচ আপডেট, ফ্ল্যাশ অফার কাউন্টডাউন টাইমার এবং Duolingo-স্টাইল অটোমেটেড দৈনিক রিমাইন্ডার নোটিফিকেশন নিয়ন্ত্রণ করুন।"
       />
 
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('notices')}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            subTab === 'notices'
+              ? 'bg-[#0B1F4D] text-white'
+              : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          Notice Board &amp; Offers
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('reminders')}
+          className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            subTab === 'reminders'
+              ? 'bg-[#0B1F4D] text-white'
+              : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          Daily Reminders (Auto)
+        </button>
+      </div>
+
+      {subTab === 'reminders' ? (
+        <RemindersManagerView
+          config={remindersConfig}
+          onSaved={onRemindersSaved}
+          onError={onError}
+        />
+      ) : (
+        <>
       <form
         onSubmit={handleSave}
         className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-4"
@@ -851,6 +889,8 @@ export const NoticesManagerView: React.FC<{
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );

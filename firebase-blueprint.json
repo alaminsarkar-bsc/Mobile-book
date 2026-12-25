@@ -196,6 +196,33 @@
         "updatedAt"
       ]
     },
+    "SiteContentReminders": {
+      "title": "SiteContentReminders",
+      "description": "Admin-controlled Duolingo-style automated daily reminder schedule and templates at siteContent/reminders.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "catchUpMinutes": { "type": "number" },
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "minLength": 1, "maxLength": 32 },
+              "enabled": { "type": "boolean" },
+              "time": { "type": "string", "minLength": 5, "maxLength": 5 },
+              "audience": { "type": "string", "enum": ["all", "buyers", "visitors"] },
+              "targetView": { "type": "string", "enum": ["storefront", "reader", "courses", "account", "shop", "training"] },
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "body": { "type": "string", "minLength": 1, "maxLength": 320 }
+            },
+            "required": ["id", "enabled", "time", "audience", "targetView", "title", "body"]
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "catchUpMinutes", "slots", "updatedAt"]
+    },
     "Wallet": {
       "title": "Wallet",
       "description": "Customer digital wallet holding admin-approved deposits for purchasing books, courses, and remote services.",
@@ -991,7 +1018,7 @@
     },
     "/siteContent/{sectionId}": {
       "schema": { "$ref": "#/entities/SiteContentCore" },
-      "description": "Publicly readable front-end CMS content ('core' for brand/hero/founder/legal/footer, 'showcase' for shop & training sections, 'inspiration' for welcome Hadith modal)."
+      "description": "Publicly readable front-end CMS content ('core' for brand/hero/founder/legal/footer, 'showcase' for shop & training sections, 'inspiration' for welcome Hadith modal, 'reminders' for daily automated reminder schedule)."
     },
     "/wallets/{uid}": {
       "schema": { "$ref": "#/entities/Wallet" },
