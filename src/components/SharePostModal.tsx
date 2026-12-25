@@ -20,6 +20,7 @@ export interface SharePostPayload {
   subtitle?: string;
   description?: string;
   priceBdt: number;
+  priceLabel?: string;
   regularPriceBdt?: number;
   badgeText?: string;
   metaLine?: string;
@@ -51,8 +52,10 @@ export function buildDefaultCaption(
   shareUrl: string
 ): string {
   const contact = formatSupportContact(payload.whatsappNumber);
-  const priceLine =
-    payload.priceBdt <= 0
+  const customLabel = (payload.priceLabel || '').trim();
+  const priceLine = customLabel
+    ? `সার্ভিস চার্জ: ${customLabel} (সাপোর্ট টিমে যোগাযোগ করে চার্জ জেনে নিন)`
+    : payload.priceBdt <= 0
       ? 'মূল্য: FREE (সম্পূর্ণ ফ্রি)'
       : payload.regularPriceBdt && payload.regularPriceBdt > payload.priceBdt
         ? `অফার মূল্য: ৳${payload.priceBdt.toLocaleString()} (আগের মূল্য: ৳${payload.regularPriceBdt.toLocaleString()})`
@@ -467,12 +470,26 @@ export async function generateSharePostPng(
   ctx.fillRect(cardX + 48, footerLineY, bodyW, 2);
 
   // Price Block
-  const isFree = payload.priceBdt <= 0;
+  const customPriceText = (payload.priceLabel || '').trim();
+  const isFree = !customPriceText && payload.priceBdt <= 0;
   ctx.fillStyle = '#64748B';
   ctx.font = `600 17px ${monoStack}`;
-  ctx.fillText(isFree ? 'ACCESS TYPE' : 'PRICE / CHARGE', bodyX, footerLineY + 42);
+  ctx.fillText(
+    customPriceText ? 'SERVICE CHARGE' : isFree ? 'ACCESS TYPE' : 'PRICE / CHARGE',
+    bodyX,
+    footerLineY + 42
+  );
 
-  if (isFree) {
+  if (customPriceText) {
+    ctx.fillStyle = '#0B1F4D';
+    ctx.font = `700 28px ${fontStack}`;
+    const maxLabelWidth = 540;
+    const clippedLabel =
+      ctx.measureText(customPriceText).width > maxLabelWidth
+        ? `${customPriceText.slice(0, 28)}...`
+        : customPriceText;
+    ctx.fillText(clippedLabel, bodyX, footerLineY + 86);
+  } else if (isFree) {
     drawRoundedRect(ctx, bodyX, footerLineY + 54, 152, 46, 8);
     ctx.fillStyle = '#D1FAE5';
     ctx.fill();
@@ -621,7 +638,8 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
   if (!payload || typeof document === 'undefined') return null;
 
   const contact = formatSupportContact(payload.whatsappNumber);
-  const isFree = payload.priceBdt <= 0;
+  const customPriceLabel = (payload.priceLabel || '').trim();
+  const isFree = !customPriceLabel && payload.priceBdt <= 0;
   const facebookHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
     shareUrl
   )}&quote=${encodeURIComponent(caption)}`;
@@ -902,10 +920,14 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                     <div className="pt-2.5 mt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                       <div>
                         <span className="block text-[9px] font-mono uppercase text-slate-500">
-                          {isFree ? 'Access' : 'Price'}
+                          {customPriceLabel ? 'Charge / Contact' : isFree ? 'Access' : 'Price'}
                         </span>
                         <div className="flex items-baseline gap-1.5">
-                          {isFree ? (
+                          {customPriceLabel ? (
+                            <span className="text-xs font-bold text-[#0B1F4D]">
+                              {customPriceLabel}
+                            </span>
+                          ) : isFree ? (
                             <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold font-mono uppercase">
                               FREE
                             </span>
@@ -914,7 +936,8 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
                               ৳{payload.priceBdt.toLocaleString()}
                             </span>
                           )}
-                          {!isFree &&
+                          {!customPriceLabel &&
+                            !isFree &&
                             payload.regularPriceBdt &&
                             payload.regularPriceBdt > payload.priceBdt && (
                               <span className="text-[10px] font-mono text-slate-400 line-through tabular-nums">

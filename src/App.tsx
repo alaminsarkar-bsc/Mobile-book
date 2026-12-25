@@ -33,6 +33,7 @@ import { CertificatePortalView } from './components/CertificatePortalView';
 import { ChapterSyllabus } from './components/ChapterSyllabus';
 import { CheckoutModal } from './components/CheckoutModal';
 import { ComboBundlesSection } from './components/ComboBundlesSection';
+import { ContactChannelModal } from './components/ContactChannelModal';
 import { EcommerceShopView, toCartItem } from './components/EcommerceShopView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { InspirationModal } from './components/InspirationModal';
@@ -230,6 +231,7 @@ function AppShell() {
   >(DEFAULT_SITE_INSPIRATION);
   const [inspirationLoaded, setInspirationLoaded] = useState(false);
   const [inspirationModalOpen, setInspirationModalOpen] = useState(false);
+  const [contactModalOpen, setContactModalOpen] = useState(false);
   const skipGuestInspirationAfterLogoutRef = useRef(false);
   const dismissInspirationRef = useRef<() => void>(() => {});
   const [remindersConfig, setRemindersConfig] = useState<
@@ -336,6 +338,7 @@ function AppShell() {
     checkout: false,
     notice: false,
     inspiration: false,
+    contact: false,
     cart: false,
     chat: false,
     drawer: false,
@@ -487,6 +490,7 @@ function AppShell() {
         : null;
 
     const urlTab = params.get('tab')?.trim().toLowerCase();
+    const urlChat = params.get('chat')?.trim();
     const isValidAccountTab = (t: string | undefined): t is AccountTab =>
       t === 'overview' ||
       t === 'wallet' ||
@@ -494,7 +498,13 @@ function AppShell() {
       t === 'certificates' ||
       t === 'profile';
 
-    if (urlToken) {
+    if (urlChat === '1') {
+      setIsChatOpen(true);
+    }
+
+    if (urlView === 'contact') {
+      setContactModalOpen(true);
+    } else if (urlToken) {
       if (resolvedBookId) {
         setSelectedBookId(resolvedBookId);
         setReaderBookId(resolvedBookId);
@@ -580,6 +590,7 @@ function AppShell() {
       checkout: Boolean(checkoutItem),
       notice: noticeBoardOpen,
       inspiration: inspirationModalOpen,
+      contact: contactModalOpen,
       cart: cartOpen,
       chat: isChatOpen,
       drawer: mobileDrawerOpen,
@@ -589,6 +600,7 @@ function AppShell() {
     checkoutItem,
     noticeBoardOpen,
     inspirationModalOpen,
+    contactModalOpen,
     cartOpen,
     isChatOpen,
     mobileDrawerOpen,
@@ -747,6 +759,7 @@ function AppShell() {
       (checkoutItem ? 1 : 0) +
       (noticeBoardOpen ? 1 : 0) +
       (inspirationModalOpen ? 1 : 0) +
+      (contactModalOpen ? 1 : 0) +
       (cartOpen ? 1 : 0) +
       (isChatOpen ? 1 : 0) +
       (mobileDrawerOpen ? 1 : 0);
@@ -785,6 +798,7 @@ function AppShell() {
     checkoutItem,
     noticeBoardOpen,
     inspirationModalOpen,
+    contactModalOpen,
     cartOpen,
     isChatOpen,
     mobileDrawerOpen,
@@ -809,6 +823,10 @@ function AppShell() {
       }
       if (ov.inspiration) {
         dismissInspirationRef.current();
+        return true;
+      }
+      if (ov.contact) {
+        setContactModalOpen(false);
         return true;
       }
       if (ov.cart) {
@@ -2588,6 +2606,7 @@ function AppShell() {
             settings={settings}
             isAdmin={isAdmin}
             onOrderService={(item) => setCheckoutItem(item)}
+            onOpenChat={() => setIsChatOpen(true)}
             onOpenAdminServices={() => {
               setAdminTab('remote');
               setActiveView('admin');
@@ -3079,6 +3098,16 @@ function AppShell() {
         config={inspirationConfig}
         onClose={handleDismissInspiration}
         onSkip={handleDismissInspiration}
+      />
+
+      <ContactChannelModal
+        isOpen={contactModalOpen}
+        whatsappNumber={settings.whatsappNumber}
+        onClose={() => setContactModalOpen(false)}
+        onOpenLiveChat={() => {
+          setContactModalOpen(false);
+          setIsChatOpen(true);
+        }}
       />
 
       <ReminderToast

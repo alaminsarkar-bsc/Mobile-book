@@ -359,11 +359,9 @@ service cloud.firestore {
           )
         : (data.orderCategory == 'course'
             ? get(/databases/$(database)/documents/courses/$(data.itemId)).data.priceBdt
-            : (data.orderCategory == 'remote'
-                ? get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.priceBdt
-                : (data.orderCategory == 'bundle'
-                    ? get(/databases/$(database)/documents/comboBundles/$(data.itemId)).data.priceBdt
-                    : get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1))));
+            : (data.orderCategory == 'bundle'
+                ? get(/databases/$(database)/documents/comboBundles/$(data.itemId)).data.priceBdt
+                : get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.priceBdt * (('quantity' in data) ? data.quantity : 1)));
     }
 
     function isValidCatalogItemRef(data) {
@@ -376,13 +374,30 @@ service cloud.firestore {
         (data.orderCategory == 'bundle' &&
           exists(/databases/$(database)/documents/comboBundles/$(data.itemId)) &&
           get(/databases/$(database)/documents/comboBundles/$(data.itemId)).data.isPublished == true) ||
-        (data.orderCategory == 'remote' &&
-          exists(/databases/$(database)/documents/remoteServices/$(data.itemId)) &&
-          get(/databases/$(database)/documents/remoteServices/$(data.itemId)).data.isAvailable == true) ||
         (data.orderCategory == 'product' &&
           exists(/databases/$(database)/documents/storeProducts/$(data.itemId)) &&
           get(/databases/$(database)/documents/storeProducts/$(data.itemId)).data.isPublished == true &&
           (!('quantity' in data) || (data.quantity is int && data.quantity >= 1 && data.quantity <= 50)));
+    }
+
+    function isCustomRemoteOrder(data) {
+      return data.orderCategory == 'remote' &&
+        'itemId' in data &&
+        data.itemId == 'custom-remote-service' &&
+        'itemTitle' in data &&
+        data.itemTitle is string &&
+        data.itemTitle.size() >= 2 &&
+        data.itemTitle.size() <= 160 &&
+        (!('quantity' in data) || data.quantity == 1) &&
+        data.amountBdt is number &&
+        data.amountBdt >= 1 &&
+        data.amountBdt <= 50000 &&
+        (!('couponCode' in data) || data.couponCode == '') &&
+        (!('discountBdt' in data) || data.discountBdt == 0) &&
+        'deviceInfo' in data &&
+        data.deviceInfo is string &&
+        data.deviceInfo.size() >= 6 &&
+        data.deviceInfo.size() <= 600;
     }
 
     function computeExpectedCouponDiscount(basePrice, coupon) {
@@ -575,21 +590,21 @@ service cloud.firestore {
       data.createdAt is timestamp;
     }
 
-    // Validation blueprint: RemoteService
+    // Validation blueprint: RemoteService (zero numeric priceBdt; negotiable text label only)
     function isValidRemoteService(data) {
       return data.keys().hasAll([
         'platform', 'title', 'description', 'supportedModels',
-        'priceBdt', 'estimatedTime', 'isAvailable', 'createdAt', 'updatedAt'
+        'priceLabel', 'estimatedTime', 'isAvailable', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'platform', 'title', 'description', 'supportedModels',
-        'priceBdt', 'estimatedTime', 'isAvailable', 'imageUrl', 'createdAt', 'updatedAt'
+        'priceLabel', 'estimatedTime', 'isAvailable', 'imageUrl', 'createdAt', 'updatedAt'
       ]) &&
       data.platform in ['android', 'iphone'] &&
       data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
       data.description is string && data.description.size() >= 3 && data.description.size() <= 360 &&
       data.supportedModels is string && data.supportedModels.size() >= 2 && data.supportedModels.size() <= 180 &&
-      data.priceBdt is number && data.priceBdt >= 50 && data.priceBdt <= 50000 &&
+      data.priceLabel is string && data.priceLabel.size() >= 1 && data.priceLabel.size() <= 120 &&
       data.estimatedTime is string && data.estimatedTime.size() >= 2 && data.estimatedTime.size() <= 60 &&
       data.isAvailable is bool &&
       (!('imageUrl' in data) || (
@@ -1167,16 +1182,29 @@ service cloud.firestore {
                 (!('discountBdt' in incoming()) || incoming().discountBdt == 0)
               ) ||
               (
-                incoming().orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] &&
+                incoming().orderCategory == 'remote' &&
+                isCustomRemoteOrder(incoming())
+              ) ||
+              (
+                incoming().orderCategory in ['book', 'course', 'bundle', 'product'] &&
                 matchesCatalogPriceWithOptionalCoupon(incoming())
               )
             )
           ) ||
-          // Instant Wallet Balance payment flow (verifies exact wallet deduction + catalog price + optional coupon)
+          // Instant Wallet Balance payment flow (verifies exact wallet deduction, empty adminNote, and catalog price or custom remote request)
           (
             incoming().paymentMethod == 'wallet' &&
-            incoming().orderCategory in ['book', 'course', 'bundle', 'remote', 'product'] &&
-            matchesCatalogPriceWithOptionalCoupon(incoming()) &&
+            incoming().adminNote == '' &&
+            (
+              (
+                incoming().orderCategory == 'remote' &&
+                isCustomRemoteOrder(incoming())
+              ) ||
+              (
+                incoming().orderCategory in ['book', 'course', 'bundle', 'product'] &&
+                matchesCatalogPriceWithOptionalCoupon(incoming())
+              )
+            ) &&
             exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
               getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().amountBdt &&

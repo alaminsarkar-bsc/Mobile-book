@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Check,
+  Copy,
   Loader2,
   LogIn,
   MessageCircle,
   MessageSquare,
   Phone,
   Send,
+  Share2,
   ShieldCheck,
   Sparkles,
   X,
@@ -24,6 +27,7 @@ import {
   type SupportMessageRecord,
   type SupportThreadRecord,
 } from '../types/bookStore';
+import { buildPublicShareUrl } from './SharePostModal';
 
 interface SupportChatWidgetProps {
   user: User | null;
@@ -271,7 +275,7 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
           className="fixed bottom-[74px] right-3 left-3 sm:left-auto sm:w-96 md:bottom-5 md:right-5 z-50 bg-white border border-slate-300 rounded-xl md:rounded-lg shadow-2xl flex flex-col max-h-[75vh] overflow-hidden"
         >
           {/* Header */}
-          <div className="bg-[#0B1F4D] text-white px-4 py-3 flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-[#0B1F4D] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0 relative">
             <div className="flex items-center gap-2.5 min-w-0">
               {user && !isAdmin && (
                 <StudentAvatarBadge
@@ -288,14 +292,17 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
                 </h2>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onToggleOpen(false)}
-              aria-label="Close Live Chat"
-              className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <ChatShareLinkButton />
+              <button
+                type="button"
+                onClick={() => onToggleOpen(false)}
+                aria-label="Close Live Chat"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {!isVerifiedStudent ? (
@@ -552,5 +559,108 @@ export const SupportChatWidget: React.FC<SupportChatWidgetProps> = ({
         </aside>
       )}
     </>
+  );
+};
+
+const ChatShareLinkButton: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'contact' | 'chat' | null>(null);
+
+  const contactUrl = buildPublicShareUrl('?view=contact');
+  const directChatUrl = buildPublicShareUrl('?chat=1');
+
+  const handleCopy = async (key: 'contact' | 'chat', url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Share Live Chat Link"
+        title="Share Chat / Contact Link"
+        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded text-blue-100 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+      >
+        <Share2 className="w-4 h-4" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-10 z-50 w-72 bg-white text-slate-900 border border-slate-200 rounded-lg shadow-xl p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-900">
+              শেয়ারযোগ্য চ্যাট লিংক
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="Close share menu"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleCopy('contact', contactUrl)}
+            className="w-full text-left p-2 rounded-md border border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold text-slate-900">
+                চয়েস লিংক (Chat + WhatsApp + Call)
+              </span>
+              <span className="block text-[10px] font-mono text-slate-500 truncate">
+                {contactUrl}
+              </span>
+            </div>
+            {copiedKey === 'contact' ? (
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopy('chat', directChatUrl)}
+            className="w-full text-left p-2 rounded-md border border-slate-200 hover:bg-slate-50 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold text-slate-900">
+                সরাসরি চ্যাট লিংক (Chat Auto-Open)
+              </span>
+              <span className="block text-[10px] font-mono text-slate-500 truncate">
+                {directChatUrl}
+              </span>
+            </div>
+            {copiedKey === 'chat' ? (
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            )}
+          </button>
+
+          {copiedKey && (
+            <p className="text-[11px] font-semibold text-emerald-700 text-center">
+              লিংক কপি হয়েছে! Facebook বা WhatsApp-এ শেয়ার করুন।
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 };

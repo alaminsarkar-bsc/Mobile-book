@@ -36,6 +36,7 @@ import {
   type ProductLicenseRecord,
   type ProductServerLinkRecord,
   type ProductStockStatus,
+  DEFAULT_REMOTE_PRICE_LABEL,
   type RemotePlatform,
   type RemoteServiceRecord,
   type StoreProductRecord,
@@ -2795,6 +2796,8 @@ interface RemoteServicesViewProps {
   onResetServiceForm: () => void;
   onEditRemoteService: (svc: RemoteServiceRecord) => void;
   onDeleteRemoteService: (id: string) => void;
+  cleaningLegacyRemote?: boolean;
+  onCleanupLegacyRemotePrices?: () => void;
 }
 
 export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
@@ -2825,8 +2828,14 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
   onResetServiceForm,
   onEditRemoteService,
   onDeleteRemoteService,
+  cleaningLegacyRemote,
+  onCleanupLegacyRemotePrices,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const legacyCount = useMemo(
+    () => remoteServices.filter((svc) => svc.hasLegacyPriceBdt).length,
+    [remoteServices]
+  );
 
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -2836,7 +2845,8 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
         svc.title.toLowerCase().includes(q) ||
         svc.platform.toLowerCase().includes(q) ||
         svc.supportedModels.toLowerCase().includes(q) ||
-        svc.description.toLowerCase().includes(q)
+        svc.description.toLowerCase().includes(q) ||
+        (svc.priceLabel || '').toLowerCase().includes(q)
     );
   }, [remoteServices, searchQuery]);
 
@@ -2864,6 +2874,34 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
           ) : undefined
         }
       />
+
+      {legacyCount > 0 && onCleanupLegacyRemotePrices && (
+        <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-amber-950">
+            <strong className="block">
+              ডাটাবেস ক্লিনআপ প্রয়োজন: {legacyCount}টি পুরোনো রিমোট সার্ভিস পোস্টে
+              অপ্রয়োজনীয় পুরোনো numeric Price ফিল্ড রয়ে গেছে
+            </strong>
+            <span className="text-amber-800">
+              নিচের বাটনে ক্লিক করলে ওই সব পোস্ট থেকে পুরোনো integer সংখ্যা স্থায়ীভাবে
+              মুছে ফেলা হবে (অন্যান্য তথ্য অক্ষত থাকবে)।
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={cleaningLegacyRemote}
+            onClick={onCleanupLegacyRemotePrices}
+            className="min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-amber-300 text-white text-xs font-bold rounded-md cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            {cleaningLegacyRemote ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="w-3.5 h-3.5" />
+            )}
+            <span>পুরোনো Price ডাটা মুছুন ({legacyCount})</span>
+          </button>
+        </div>
+      )}
 
       <form
         onSubmit={onSaveRemoteService}
@@ -2948,22 +2986,23 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Price (৳) *
+                সার্ভিস চার্জ / যোগাযোগের তথ্য (টেক্সট) *
               </label>
               <input
                 type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                placeholder="0"
+                maxLength={120}
+                placeholder={`যেমন: ${DEFAULT_REMOTE_PRICE_LABEL} (কল / WhatsApp-এ জানুন)`}
                 value={servicePrice}
-                onChange={(e) =>
-                  onChangeServicePrice(e.target.value.replace(/[^0-9]/g, ''))
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-md tabular-nums"
+                onChange={(e) => onChangeServicePrice(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
               />
+              <p className="text-[11px] text-slate-500 mt-1">
+                নির্দিষ্ট টাকা বসানোর বদলে এখানে যেকোনো তথ্য লিখুন—যেমন: আলোচনা সাপেক্ষে,
+                মডেল অনুযায়ী চার্জ, অথবা কল করে জানুন।
+              </p>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -3111,11 +3150,21 @@ export const RemoteServicesView: React.FC<RemoteServicesViewProps> = ({
               </div>
             </div>
 
-            <div className="px-5 pb-5 flex items-center justify-between pt-3 border-t border-slate-100">
-              <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
-                ৳{svc.priceBdt}
-              </span>
-              <div className="flex items-center gap-2">
+            <div className="px-5 pb-5 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+              <div className="min-w-0">
+                <span className="block text-[10px] font-mono uppercase text-slate-500">
+                  Charge / Contact Note
+                  {svc.hasLegacyPriceBdt && (
+                    <span className="ml-1.5 text-amber-700 font-bold">
+                      · পুরোনো Price আছে
+                    </span>
+                  )}
+                </span>
+                <span className="text-sm font-bold text-[#0B1F4D]">
+                  {svc.priceLabel?.trim() || DEFAULT_REMOTE_PRICE_LABEL}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onEditRemoteService(svc)}

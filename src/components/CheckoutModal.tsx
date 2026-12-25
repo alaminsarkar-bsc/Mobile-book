@@ -77,6 +77,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   onOpenPolicy,
 }) => {
   const isRemote = item.category === 'remote';
+  const isCustomRemote = isRemote && item.itemId === 'custom-remote-service';
   const isCourse = item.category === 'course';
   const isProduct = item.category === 'product';
   const isBundle = item.category === 'bundle';
@@ -94,7 +95,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [checkingCoupon, setCheckingCoupon] = useState(false);
 
   const discountBdt =
-    appliedCoupon && baseAmount >= appliedCoupon.minOrderBdt
+    !isCustomRemote && appliedCoupon && baseAmount >= appliedCoupon.minOrderBdt
       ? computeCouponDiscount(baseAmount, appliedCoupon)
       : 0;
   const totalAmount = Math.max(1, baseAmount - discountBdt);
@@ -153,6 +154,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setQuantity(nextQty);
         const nextTotal = isProduct ? item.priceBdt * nextQty : item.priceBdt;
         setPaymentMethod(walletBalance >= nextTotal ? 'wallet' : 'bkash');
+        if (item.prefillDeviceModel) setDeviceModel(item.prefillDeviceModel);
+        if (item.prefillRemoteId) setRemoteId(item.prefillRemoteId);
+        if (item.prefillBuyerPhone) setBuyerPhone(item.prefillBuyerPhone);
         setErrorMsg('');
         setReferralError('');
       }
@@ -172,7 +176,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setReferralInput('');
       setReferralError('');
     }
-  }, [isOpen, walletBalance, item.priceBdt, item.quantity, item.itemId, item.category, isProduct]);
+  }, [
+    isOpen,
+    walletBalance,
+    item.priceBdt,
+    item.quantity,
+    item.itemId,
+    item.category,
+    item.prefillDeviceModel,
+    item.prefillRemoteId,
+    item.prefillBuyerPhone,
+    isProduct,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -271,13 +286,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
 
     const composedDeviceInfo = isRemote
-      ? `Model/Issue: ${deviceModel.trim()} | Remote ID: ${remoteId.trim() || 'WhatsApp'}`
+      ? `Model/Issue: ${deviceModel.trim()} | Remote ID: ${remoteId.trim() || 'WhatsApp'}`.slice(
+          0,
+          SCHEMA_LIMITS.deviceInfo.max
+        )
       : isProduct
       ? productDeliveryInfo.trim().slice(0, SCHEMA_LIMITS.deviceInfo.max)
       : '';
 
     const activeCouponCode =
-      appliedCoupon && discountBdt > 0 ? appliedCoupon.code : undefined;
+      !isCustomRemote && appliedCoupon && discountBdt > 0
+        ? appliedCoupon.code
+        : undefined;
 
     setErrorMsg('');
     submittingRef.current = true;
@@ -614,13 +634,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               )
             )}
 
-            {/* Promo / Coupon Code Box */}
-            <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-1.5 text-xs font-mono uppercase text-slate-700 font-semibold">
-                  <Tag className="w-3.5 h-3.5 text-[#0B1F4D]" />
-                  <span>Promo / Discount Coupon</span>
-                </label>
+            {/* Promo / Coupon Code Box (disabled for custom remote quotes) */}
+            {isCustomRemote ? (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3.5 py-2.5 text-xs text-emerald-950">
+                <strong className="block">কাস্টম রিমোট সার্ভিস আবেদন (প্রি-অ্যাগ্রিড চার্জ)</strong>
+                <span className="text-emerald-800">
+                  অর্ডারটি <strong>Pending</strong> অবস্থায় অ্যাডমিন ভেরিফাই করবেন। কোনো কারণে কাজ না হলে সম্পূর্ণ টাকা আপনার ওয়ালেটে রিফান্ড দেওয়া হবে।
+                </span>
+              </div>
+            ) : (
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-mono uppercase text-slate-700 font-semibold">
+                    <Tag className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                    <span>Promo / Discount Coupon</span>
+                  </label>
                 {discountBdt > 0 && (
                   <span className="text-xs font-mono font-bold text-emerald-700">
                     -৳{discountBdt.toLocaleString()} Applied!
@@ -674,6 +702,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <p className="text-[11px] text-rose-700 font-medium">{couponError}</p>
               )}
             </div>
+            )}
 
             {/* Step 2: Payment Channel Selector */}
             <div>
@@ -844,7 +873,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     type="text"
                     required
                     minLength={3}
-                    maxLength={180}
+                    maxLength={450}
                     value={deviceModel}
                     onChange={(e) => setDeviceModel(e.target.value)}
                     placeholder="e.g. Samsung A54 FRP / iPhone 11 Hello"

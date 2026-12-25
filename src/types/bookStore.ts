@@ -147,6 +147,9 @@ export interface CheckoutItem {
   subtitle?: string;
   quantity?: number;
   softwareVersion?: string;
+  prefillDeviceModel?: string;
+  prefillRemoteId?: string;
+  prefillBuyerPhone?: string;
 }
 
 export interface StoreProductRecord {
@@ -579,13 +582,18 @@ export interface EnrollmentRecord {
   createdAt?: Timestamp;
 }
 
+export const DEFAULT_REMOTE_PRICE_LABEL = 'আলোচনা সাপেক্ষে';
+export const DEFAULT_REMOTE_CONTACT_NOTE =
+  'সরাসরি সাপোর্ট টিমের সাথে যোগাযোগ করে আলোচনা সাপেক্ষে সার্ভিস চার্জ জেনে নিন।';
+
 export interface RemoteServiceRecord {
   id: string;
   platform: RemotePlatform;
   title: string;
   description: string;
   supportedModels: string;
-  priceBdt: number;
+  priceLabel: string;
+  hasLegacyPriceBdt?: boolean;
   estimatedTime: string;
   isAvailable: boolean;
   imageUrl?: string;
@@ -1955,7 +1963,7 @@ export const STARTER_REMOTE_SERVICES: Array<{
   title: string;
   description: string;
   supportedModels: string;
-  priceBdt: number;
+  priceLabel: string;
   estimatedTime: string;
 }> = [
   {
@@ -1965,7 +1973,7 @@ export const STARTER_REMOTE_SERVICES: Array<{
     description:
       'AnyDesk বা TeamViewer-এর মাধ্যমে অনলাইনে Android ফোনের FRP Lock, Mi Account, বা অফিসিয়াল ফার্মওয়্যার ফ্ল্যাশিং সাপোর্ট।',
     supportedModels: 'Samsung, Xiaomi, Redmi, Poco, Vivo, Oppo, Realme, Tecno',
-    priceBdt: 500,
+    priceLabel: DEFAULT_REMOTE_PRICE_LABEL,
     estimatedTime: '20–45 Minutes',
   },
   {
@@ -1975,7 +1983,7 @@ export const STARTER_REMOTE_SERVICES: Array<{
     description:
       'সফটওয়্যার আপডেটের পর হ্যাং অন লোগো, সফট-ব্রিক বা অথোরাইজড ফ্ল্যাশিং রিমোটলি সমাধান করা হয়।',
     supportedModels: 'MediaTek (MTK) & Qualcomm EDL Supported Android Devices',
-    priceBdt: 750,
+    priceLabel: DEFAULT_REMOTE_PRICE_LABEL,
     estimatedTime: '30–60 Minutes',
   },
   {
@@ -1985,7 +1993,7 @@ export const STARTER_REMOTE_SERVICES: Array<{
     description:
       'রিমোট USB কানেকশনের মাধ্যমে সাপোর্টেড iPhone/iPad ডিভাইসের Activation, Hello Screen বা Passcode রিকভারি সাপোর্ট।',
     supportedModels: 'iPhone 6s to iPhone X (Checkm8) & Supported iOS Models',
-    priceBdt: 1200,
+    priceLabel: DEFAULT_REMOTE_PRICE_LABEL,
     estimatedTime: '30–60 Minutes',
   },
   {
@@ -1995,7 +2003,7 @@ export const STARTER_REMOTE_SERVICES: Array<{
     description:
       'iPhone ও iPad-এর MDM রিমুভাল, iTunes এরর ফিক্স এবং ক্লিন iOS ফার্মওয়্যার রিস্টোর রিমোটলি করে দেওয়া হয়।',
     supportedModels: 'iPhone 8, X, XR, 11, 12, 13, 14, 15 Series & iPad',
-    priceBdt: 950,
+    priceLabel: DEFAULT_REMOTE_PRICE_LABEL,
     estimatedTime: '25–50 Minutes',
   },
 ];

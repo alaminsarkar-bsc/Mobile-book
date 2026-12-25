@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -96,6 +97,7 @@ import {
   type RefundTarget,
   type RemotePlatform,
   type RemoteServiceRecord,
+  DEFAULT_REMOTE_PRICE_LABEL,
   type ReviewRecord,
   type ReviewTargetType,
   type SiteContent,
@@ -720,7 +722,9 @@ function mapRemoteServiceDoc(
     title: String(data.title ?? ''),
     description: String(data.description ?? ''),
     supportedModels: String(data.supportedModels ?? ''),
-    priceBdt: Number(data.priceBdt ?? 500),
+    priceLabel:
+      String(data.priceLabel ?? '').trim() || DEFAULT_REMOTE_PRICE_LABEL,
+    hasLegacyPriceBdt: Object.prototype.hasOwnProperty.call(data, 'priceBdt'),
     estimatedTime: String(data.estimatedTime ?? '30 Minutes'),
     isAvailable: Boolean(data.isAvailable ?? true),
     imageUrl: sanitizeServiceImageUrl(String(data.imageUrl ?? '')),
@@ -3001,7 +3005,7 @@ export async function saveRemoteService(params: {
   title: string;
   description: string;
   supportedModels: string;
-  priceBdt: number;
+  priceLabel?: string;
   estimatedTime: string;
   isAvailable: boolean;
   imageUrl?: string;
@@ -3022,6 +3026,8 @@ export async function saveRemoteService(params: {
   const estimatedTime = params.estimatedTime
     .trim()
     .slice(0, SCHEMA_LIMITS.estimatedTime.max);
+  const priceLabel =
+    (params.priceLabel ?? '').trim().slice(0, 120) || DEFAULT_REMOTE_PRICE_LABEL;
   const rawImg = (params.imageUrl ?? '').trim();
   const imageUrl = sanitizeServiceImageUrl(rawImg);
   if (rawImg && !imageUrl) {
@@ -3029,10 +3035,6 @@ export async function saveRemoteService(params: {
       'Service image must be a valid https:// URL or uploaded JPG/PNG/WebP image under 150KB.'
     );
   }
-  const priceBdt = Math.max(
-    SCHEMA_LIMITS.priceBdt.min,
-    Math.min(SCHEMA_LIMITS.priceBdt.max, Math.round(Number(params.priceBdt) || 500))
-  );
 
   if (title.length < SCHEMA_LIMITS.serviceTitle.min) {
     throw new Error('Service title must be at least 3 characters.');
@@ -3052,7 +3054,8 @@ export async function saveRemoteService(params: {
         title,
         description,
         supportedModels,
-        priceBdt,
+        priceLabel,
+        priceBdt: deleteField(),
         estimatedTime,
         isAvailable: Boolean(params.isAvailable),
         imageUrl,
@@ -3064,7 +3067,7 @@ export async function saveRemoteService(params: {
         title,
         description,
         supportedModels,
-        priceBdt,
+        priceLabel,
         estimatedTime,
         isAvailable: Boolean(params.isAvailable),
         imageUrl,
@@ -3073,6 +3076,34 @@ export async function saveRemoteService(params: {
       });
     }
     return serviceId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function cleanupLegacyRemoteServicePricesAdmin(): Promise<number> {
+  const path = 'remoteServices (cleanup legacy priceBdt)';
+  try {
+    const snap = await getDocs(query(collection(db, 'remoteServices'), limit(100)));
+    const batch = writeBatch(db);
+    let cleaned = 0;
+    for (const d of snap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const hasLegacyPrice = Object.prototype.hasOwnProperty.call(data, 'priceBdt');
+      const existingLabel = String(data.priceLabel ?? '').trim();
+      if (hasLegacyPrice || !existingLabel) {
+        batch.update(d.ref, {
+          priceBdt: deleteField(),
+          priceLabel: existingLabel || DEFAULT_REMOTE_PRICE_LABEL,
+          updatedAt: serverTimestamp(),
+        });
+        cleaned += 1;
+      }
+    }
+    if (cleaned > 0) {
+      await batch.commit();
+    }
+    return cleaned;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -3124,7 +3155,7 @@ export async function seedStarterRemoteServicesAdmin(): Promise<void> {
         title: svc.title,
         description: svc.description,
         supportedModels: svc.supportedModels,
-        priceBdt: svc.priceBdt,
+        priceLabel: svc.priceLabel,
         estimatedTime: svc.estimatedTime,
         isAvailable: true,
         createdAt: serverTimestamp(),

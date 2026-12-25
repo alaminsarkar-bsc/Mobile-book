@@ -72,6 +72,7 @@ import {
   StudentIdCardModal,
   type StudentIdCardData,
 } from '../StudentIdCardModal';
+import { buildPublicShareUrl } from '../SharePostModal';
 
 export interface SearchSeed {
   text: string;
@@ -1397,6 +1398,32 @@ export const LiveSupportChatView: React.FC<LiveSupportChatViewProps> = ({
   searchSeed,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedLinkKey, setCopiedLinkKey] = useState<'contact' | 'chat' | null>(
+    null
+  );
+
+  const contactHubUrl = useMemo(() => buildPublicShareUrl('?view=contact'), []);
+  const directChatUrl = useMemo(() => buildPublicShareUrl('?chat=1'), []);
+
+  const handleCopyShareLink = async (
+    key: 'contact' | 'chat',
+    url: string
+  ) => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = url;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedLinkKey(key);
+    window.setTimeout(() => {
+      setCopiedLinkKey((prev) => (prev === key ? null : prev));
+    }, 2000);
+  };
 
   useEffect(() => {
     if (searchSeed && searchSeed.seq > 0) {
@@ -1424,6 +1451,87 @@ export const LiveSupportChatView: React.FC<LiveSupportChatViewProps> = ({
         title="Student & Customer Live Support Chat"
         description="যেকোনো কাস্টমারের নাম, ইমেইল বা টপিক দিয়ে চ্যাট খুঁজুন এবং তাৎক্ষণিক উত্তর বা অটো-গ্রিটিং পাঠান।"
       />
+
+      {/* Shareable Direct Chat & Contact Links */}
+      <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-4 space-y-3">
+        <div className="flex items-start gap-2.5">
+          <Link2 className="w-4 h-4 text-[#0B1F4D] shrink-0 mt-0.5" />
+          <div>
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+              Facebook / WhatsApp-এ শেয়ার করার ডিরেক্ট চ্যাট ও কন্টাক্ট লিংক
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              যে কেউ লিংকে ক্লিক করে সরাসরি ওয়েবসাইট লাইভ চ্যাট, WhatsApp অথবা
+              ফোন কল বেছে যোগাযোগ করতে পারবেন।
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-slate-900">
+                চয়েস লিংক (Live Chat + WhatsApp + Call)
+              </p>
+              <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
+                {contactHubUrl}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink('contact', contactHubUrl)}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md shrink-0 cursor-pointer transition-colors ${
+                copiedLinkKey === 'contact'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#0B1F4D] hover:bg-[#132F73] text-white'
+              }`}
+            >
+              {copiedLinkKey === 'contact' ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>কপি হয়েছে!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>কপি</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold text-slate-900">
+                সরাসরি লাইভ চ্যাট লিংক (Chat Auto-Open)
+              </p>
+              <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
+                {directChatUrl}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyShareLink('chat', directChatUrl)}
+              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md shrink-0 cursor-pointer transition-colors ${
+                copiedLinkKey === 'chat'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[#0B1F4D] hover:bg-[#132F73] text-white'
+              }`}
+            >
+              {copiedLinkKey === 'chat' ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>কপি হয়েছে!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>কপি</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
 
       <AdminSearchBar
         value={searchQuery}

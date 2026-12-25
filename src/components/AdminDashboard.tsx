@@ -66,6 +66,7 @@ import {
   saveCourse,
   saveCourseLesson,
   saveProductServerLinkAdmin,
+  cleanupLegacyRemoteServicePricesAdmin,
   saveRemoteService,
   saveSiteContent,
   saveStoreProduct,
@@ -121,6 +122,7 @@ import {
   type ProductServerLinkRecord,
   type ProductStockStatus,
   type RefundRequestRecord,
+  DEFAULT_REMOTE_PRICE_LABEL,
   type RemotePlatform,
   type RemoteServiceRecord,
   type SiteContent,
@@ -424,10 +426,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [serviceTitle, setServiceTitle] = useState('');
   const [serviceDesc, setServiceDesc] = useState('');
   const [serviceModels, setServiceModels] = useState('');
-  const [servicePrice, setServicePrice] = useState('500');
+  const [servicePrice, setServicePrice] = useState(DEFAULT_REMOTE_PRICE_LABEL);
   const [serviceTime, setServiceTime] = useState('20–45 Minutes');
   const [serviceImageUrl, setServiceImageUrl] = useState('');
   const [uploadingServiceImage, setUploadingServiceImage] = useState(false);
+  const [cleaningLegacyRemote, setCleaningLegacyRemote] = useState(false);
   const [serviceAvailable, setServiceAvailable] = useState(true);
   const [savingService, setSavingService] = useState(false);
 
@@ -1838,7 +1841,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setServiceTitle('');
     setServiceDesc('');
     setServiceModels('');
-    setServicePrice('500');
+    setServicePrice(DEFAULT_REMOTE_PRICE_LABEL);
     setServiceTime('20–45 Minutes');
     setServiceImageUrl('');
     setServiceAvailable(true);
@@ -1874,7 +1877,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         title: serviceTitle,
         description: serviceDesc,
         supportedModels: serviceModels,
-        priceBdt: servicePrice.trim() === '' ? 0 : Number(servicePrice),
+        priceLabel: servicePrice.trim() || DEFAULT_REMOTE_PRICE_LABEL,
         estimatedTime: serviceTime,
         isAvailable: serviceAvailable,
         imageUrl: serviceImageUrl,
@@ -1896,7 +1899,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setServiceTitle(svc.title);
     setServiceDesc(svc.description);
     setServiceModels(svc.supportedModels);
-    setServicePrice(String(svc.priceBdt));
+    setServicePrice(svc.priceLabel?.trim() || DEFAULT_REMOTE_PRICE_LABEL);
     setServiceTime(svc.estimatedTime);
     setServiceImageUrl(svc.imageUrl ?? '');
     setServiceAvailable(svc.isAvailable);
@@ -1926,6 +1929,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       );
     } finally {
       setSeeding(false);
+    }
+  };
+
+  const handleCleanupLegacyRemotePrices = async () => {
+    setActionError('');
+    setCleaningLegacyRemote(true);
+    try {
+      await cleanupLegacyRemoteServicePricesAdmin();
+      setRemoteServices(await fetchAllRemoteServicesAdmin());
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to clean legacy remote service fields.'
+      );
+    } finally {
+      setCleaningLegacyRemote(false);
     }
   };
 
@@ -3335,6 +3355,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onResetServiceForm={resetServiceForm}
               onEditRemoteService={handleEditRemoteService}
               onDeleteRemoteService={handleDeleteRemoteService}
+              cleaningLegacyRemote={cleaningLegacyRemote}
+              onCleanupLegacyRemotePrices={() =>
+                void handleCleanupLegacyRemotePrices()
+              }
             />
           )}
 
