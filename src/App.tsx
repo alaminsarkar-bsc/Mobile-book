@@ -252,6 +252,52 @@ function AppShell() {
   const [authModalMode, setAuthModalMode] = useState<AuthModalTab>('google');
   const [pendingEmailLinkCompletion, setPendingEmailLinkCompletion] =
     useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [initialUrlParsed, setInitialUrlParsed] = useState(false);
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+
+  const historyInitializedRef = useRef(false);
+  const historyDepthRef = useRef(0);
+  const isPoppingPageRef = useRef(false);
+  const lastSyncedKeyRef = useRef('');
+  const scrollPositionsRef = useRef<Map<string, number>>(new Map());
+  const syncedOverlayCountRef = useRef(0);
+  const ignoringOverlayBackRef = useRef(false);
+  const exitArmedRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+  const isAdminRef = useRef(false);
+  const activeViewRef = useRef<AppView>('storefront');
+  const latestNavRef = useRef<{
+    view: AppView;
+    accountTab: AccountTab;
+    adminTab: AdminTab;
+    selectedCourseId: string;
+    readerBookId: BookId;
+    readerSampleMode: boolean;
+    readerToken: string;
+    readerInitialPage: number;
+    selectedRefundOrderId: string;
+    initialCertId: string;
+  }>({
+    view: 'storefront',
+    accountTab: 'overview',
+    adminTab: 'orders',
+    selectedCourseId: '',
+    readerBookId: BOOK_ITEM_ID,
+    readerSampleMode: false,
+    readerToken: '',
+    readerInitialPage: 1,
+    selectedRefundOrderId: '',
+    initialCertId: '',
+  });
+  const overlayStateRef = useRef({
+    auth: false,
+    checkout: false,
+    notice: false,
+    cart: false,
+    chat: false,
+    drawer: false,
+  });
 
   useEffect(() => {
     try {
@@ -377,6 +423,14 @@ function AppShell() {
         ? urlBook
         : null;
 
+    const urlTab = params.get('tab')?.trim().toLowerCase();
+    const isValidAccountTab = (t: string | undefined): t is AccountTab =>
+      t === 'overview' ||
+      t === 'wallet' ||
+      t === 'orders' ||
+      t === 'certificates' ||
+      t === 'profile';
+
     if (urlToken) {
       if (resolvedBookId) {
         setSelectedBookId(resolvedBookId);
@@ -419,14 +473,387 @@ function AppShell() {
       if (urlView === 'courses' && urlCourse) {
         setSelectedCourseId(urlCourse);
       }
+      if (urlView === 'account' && isValidAccountTab(urlTab)) {
+        setAccountTab(urlTab);
+      }
       setActiveView(urlView);
     }
+    setInitialUrlParsed(true);
   }, []);
 
-  // Scroll to top cleanly like a fresh Android screen whenever activeView changes
+  // Keep refs updated for popstate listener without re-binding
   useEffect(() => {
+    isAdminRef.current = isAdmin;
+    activeViewRef.current = activeView;
+    latestNavRef.current = {
+      view: activeView,
+      accountTab,
+      adminTab,
+      selectedCourseId,
+      readerBookId,
+      readerSampleMode,
+      readerToken,
+      readerInitialPage,
+      selectedRefundOrderId,
+      initialCertId,
+    };
+  }, [
+    isAdmin,
+    activeView,
+    accountTab,
+    adminTab,
+    selectedCourseId,
+    readerBookId,
+    readerSampleMode,
+    readerToken,
+    readerInitialPage,
+    selectedRefundOrderId,
+    initialCertId,
+  ]);
+
+  useEffect(() => {
+    overlayStateRef.current = {
+      auth: authModalOpen,
+      checkout: Boolean(checkoutItem),
+      notice: noticeBoardOpen,
+      cart: cartOpen,
+      chat: isChatOpen,
+      drawer: mobileDrawerOpen,
+    };
+  }, [
+    authModalOpen,
+    checkoutItem,
+    noticeBoardOpen,
+    cartOpen,
+    isChatOpen,
+    mobileDrawerOpen,
+  ]);
+
+  const isStandaloneApp = () =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone ===
+        true);
+
+  const getNavKey = (nav: typeof latestNavRef.current) => {
+    const viewPart = nav.view;
+    if (viewPart === 'account') return `account:${nav.accountTab}`;
+    if (viewPart === 'admin') return `admin:${nav.adminTab}`;
+    if (viewPart === 'courses') return `courses:${nav.selectedCourseId}`;
+    if (viewPart === 'reader') {
+      return `reader:${nav.readerBookId}:${nav.readerSampleMode ? '1' : '0'}:${nav.readerInitialPage}`;
+    }
+    if (viewPart === 'refund') return `refund:${nav.selectedRefundOrderId}`;
+    if (viewPart === 'certificates') return `certificates:${nav.initialCertId}`;
+    return viewPart;
+  };
+
+  const buildUrlForNav = (nav: typeof latestNavRef.current) => {
+    const base = window.location.pathname;
+    if (nav.view === 'storefront') return base;
+    const qs = new URLSearchParams();
+    qs.set('view', nav.view);
+    if (nav.view === 'account' && nav.accountTab !== 'overview') {
+      qs.set('tab', nav.accountTab);
+    } else if (nav.view === 'admin' && nav.adminTab !== 'overview') {
+      qs.set('tab', nav.adminTab);
+    } else if (nav.view === 'courses' && nav.selectedCourseId) {
+      qs.set('course', nav.selectedCourseId);
+    } else if (nav.view === 'reader') {
+      qs.set('book', nav.readerBookId);
+      if (nav.readerSampleMode) {
+        qs.set('read', '1');
+        if (nav.readerInitialPage > 1) {
+          qs.set('page', String(nav.readerInitialPage));
+        }
+      }
+    } else if (nav.view === 'refund' && nav.selectedRefundOrderId) {
+      qs.set('refundOrder', nav.selectedRefundOrderId);
+    } else if (nav.view === 'certificates' && nav.initialCertId) {
+      qs.set('cert', nav.initialCertId);
+    }
+    return `${base}?${qs.toString()}`;
+  };
+
+  // Native-style History API sync (pages + tabs + standalone double-back-to-exit)
+  useEffect(() => {
+    if (!initialUrlParsed) return;
+    const currentNav = latestNavRef.current;
+    const currentKey = getNavKey(currentNav);
+
+    if (!historyInitializedRef.current) {
+      historyInitializedRef.current = true;
+      lastSyncedKeyRef.current = currentKey;
+      historyDepthRef.current = 0;
+
+      const existingState = window.history.state as {
+        __appNav?: boolean;
+        depth?: number;
+      } | null;
+      if (existingState?.__appNav) {
+        historyDepthRef.current = existingState.depth ?? 0;
+        window.history.replaceState(
+          { __appNav: true, depth: historyDepthRef.current, nav: currentNav },
+          '',
+          buildUrlForNav(currentNav)
+        );
+      } else if (isStandaloneApp() && currentNav.view === 'storefront') {
+        window.history.replaceState(
+          { __appExitSentinel: true, nav: currentNav },
+          '',
+          buildUrlForNav(currentNav)
+        );
+        window.history.pushState(
+          { __appNav: true, depth: 0, nav: currentNav },
+          '',
+          buildUrlForNav(currentNav)
+        );
+      } else {
+        window.history.replaceState(
+          { __appNav: true, depth: 0, nav: currentNav },
+          '',
+          buildUrlForNav(currentNav)
+        );
+      }
+      return;
+    }
+
+    if (currentKey === lastSyncedKeyRef.current) return;
+
+    if (isPoppingPageRef.current) {
+      isPoppingPageRef.current = false;
+      lastSyncedKeyRef.current = currentKey;
+      const savedY = scrollPositionsRef.current.get(currentKey) ?? 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'instant' as ScrollBehavior });
+      });
+      return;
+    }
+
+    // Save previous screen scroll position before pushing forward
+    scrollPositionsRef.current.set(lastSyncedKeyRef.current, window.scrollY);
+    lastSyncedKeyRef.current = currentKey;
+
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    exitArmedRef.current = false;
+    setExitToastVisible(false);
+
+    historyDepthRef.current += 1;
+    if (syncedOverlayCountRef.current > 0) {
+      // Navigating straight from inside an open overlay/drawer replaces it cleanly
+      syncedOverlayCountRef.current = 0;
+      window.history.replaceState(
+        { __appNav: true, depth: historyDepthRef.current, nav: currentNav },
+        '',
+        buildUrlForNav(currentNav)
+      );
+    } else {
+      window.history.pushState(
+        { __appNav: true, depth: historyDepthRef.current, nav: currentNav },
+        '',
+        buildUrlForNav(currentNav)
+      );
+    }
+
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [activeView]);
+  }, [
+    initialUrlParsed,
+    activeView,
+    accountTab,
+    adminTab,
+    selectedCourseId,
+    readerBookId,
+    readerSampleMode,
+    readerToken,
+    readerInitialPage,
+    selectedRefundOrderId,
+    initialCertId,
+  ]);
+
+  // Push/pop lightweight history entries for modals, cart, chat, and mobile menu drawer
+  useEffect(() => {
+    if (!initialUrlParsed || !historyInitializedRef.current) return;
+    if (isPoppingPageRef.current) return;
+    const openCount =
+      (authModalOpen ? 1 : 0) +
+      (checkoutItem ? 1 : 0) +
+      (noticeBoardOpen ? 1 : 0) +
+      (cartOpen ? 1 : 0) +
+      (isChatOpen ? 1 : 0) +
+      (mobileDrawerOpen ? 1 : 0);
+
+    const prevCount = syncedOverlayCountRef.current;
+    if (openCount === prevCount) return;
+
+    if (openCount > prevCount) {
+      const toPush = openCount - prevCount;
+      for (let i = 0; i < toPush; i++) {
+        window.history.pushState(
+          {
+            __appOverlay: true,
+            overlayDepth: prevCount + i + 1,
+            depth: historyDepthRef.current,
+            nav: latestNavRef.current,
+          },
+          '',
+          window.location.href
+        );
+      }
+      syncedOverlayCountRef.current = openCount;
+    } else {
+      // Closed via X button / backdrop instead of hardware Back
+      const toPop = prevCount - openCount;
+      syncedOverlayCountRef.current = openCount;
+      const state = window.history.state as { __appOverlay?: boolean } | null;
+      if (state?.__appOverlay) {
+        ignoringOverlayBackRef.current = true;
+        window.history.go(-toPop);
+      }
+    }
+  }, [
+    initialUrlParsed,
+    authModalOpen,
+    checkoutItem,
+    noticeBoardOpen,
+    cartOpen,
+    isChatOpen,
+    mobileDrawerOpen,
+  ]);
+
+  // Hardware Back button & iOS swipe-back handler
+  useEffect(() => {
+    const closeTopOverlay = (): boolean => {
+      const ov = overlayStateRef.current;
+      if (ov.auth) {
+        setAuthModalOpen(false);
+        setPendingEmailLinkCompletion(false);
+        return true;
+      }
+      if (ov.checkout) {
+        setCheckoutItem(null);
+        return true;
+      }
+      if (ov.notice) {
+        setNoticeBoardOpen(false);
+        return true;
+      }
+      if (ov.cart) {
+        setCartOpen(false);
+        return true;
+      }
+      if (ov.chat) {
+        setIsChatOpen(false);
+        return true;
+      }
+      if (ov.drawer) {
+        setMobileDrawerOpen(false);
+        return true;
+      }
+      return false;
+    };
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (ignoringOverlayBackRef.current) {
+        ignoringOverlayBackRef.current = false;
+        return;
+      }
+
+      const st = event.state as {
+        __appExitSentinel?: boolean;
+        __appOverlay?: boolean;
+        __appNav?: boolean;
+        overlayDepth?: number;
+        depth?: number;
+        nav?: typeof latestNavRef.current;
+      } | null;
+
+      // Disarm exit toast if navigating away from sentinel
+      if (!st?.__appExitSentinel && exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+        exitArmedRef.current = false;
+        setExitToastVisible(false);
+      }
+
+      // Close top-most open overlay first before stepping back through pages
+      if (syncedOverlayCountRef.current > 0 && closeTopOverlay()) {
+        const nextOverlayDepth = st?.__appOverlay
+          ? st.overlayDepth ?? Math.max(0, syncedOverlayCountRef.current - 1)
+          : 0;
+        syncedOverlayCountRef.current = Math.max(0, nextOverlayDepth);
+        return;
+      }
+
+      // Standalone PWA root double-back-to-exit guard
+      if (st?.__appExitSentinel) {
+        if (exitArmedRef.current) {
+          return;
+        }
+        exitArmedRef.current = true;
+        setExitToastVisible(true);
+        if (exitTimerRef.current !== null) {
+          window.clearTimeout(exitTimerRef.current);
+        }
+        exitTimerRef.current = window.setTimeout(() => {
+          exitArmedRef.current = false;
+          setExitToastVisible(false);
+          exitTimerRef.current = null;
+          if (
+            isStandaloneApp() &&
+            (window.history.state as { __appExitSentinel?: boolean } | null)
+              ?.__appExitSentinel &&
+            activeViewRef.current === 'storefront'
+          ) {
+            window.history.pushState(
+              { __appNav: true, depth: 0, nav: latestNavRef.current },
+              '',
+              buildUrlForNav(latestNavRef.current)
+            );
+          }
+        }, 2200);
+        return;
+      }
+
+      if (st?.__appNav && st.nav) {
+        const target = st.nav;
+        if (target.view === 'admin' && !isAdminRef.current) {
+          setActiveView('storefront');
+          return;
+        }
+        historyDepthRef.current = st.depth ?? 0;
+        isPoppingPageRef.current = true;
+        setActiveView(target.view);
+        setAccountTab(target.accountTab);
+        setAdminTab(target.adminTab);
+        setSelectedCourseId(target.selectedCourseId);
+        setReaderBookId(target.readerBookId);
+        setReaderSampleMode(target.readerSampleMode);
+        setReaderToken(target.readerToken);
+        setReaderInitialPage(target.readerInitialPage);
+        setSelectedRefundOrderId(target.selectedRefundOrderId);
+        setInitialCertId(target.initialCertId);
+        return;
+      }
+
+      // Fallback if popped onto an untagged entry
+      if (activeViewRef.current !== 'storefront') {
+        isPoppingPageRef.current = true;
+        historyDepthRef.current = 0;
+        setActiveView('storefront');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
 
   // Complete incoming Gmail Email-Link sign-in if present in URL
   useEffect(() => {
@@ -766,6 +1193,19 @@ function AppShell() {
     setCheckoutItem(getBookCheckoutItem(bookId));
   };
 
+  const handleAppBack = () => {
+    if (
+      syncedOverlayCountRef.current > 0 ||
+      historyDepthRef.current > 0
+    ) {
+      window.history.back();
+      return;
+    }
+    if (activeView !== 'storefront') {
+      setActiveView('storefront');
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-hidden">
       <AppLoadingScreen isReady={authReady} />
@@ -785,6 +1225,9 @@ function AppShell() {
           setAccountTab(tab);
           setActiveView('account');
         }}
+        onBack={handleAppBack}
+        drawerOpen={mobileDrawerOpen}
+        onDrawerOpenChange={setMobileDrawerOpen}
         user={user}
         walletBalance={wallet ? wallet.balanceBdt : null}
         isAdmin={isAdmin}
@@ -1688,7 +2131,7 @@ function AppShell() {
             }}
             onSignIn={() => void handleSignIn('google')}
             onBuyBook={(bookId) => handleOpenBookCheckout(bookId)}
-            onBackToStore={() => setActiveView('storefront')}
+            onBackToStore={handleAppBack}
           />
         )}
 
@@ -1700,6 +2143,7 @@ function AppShell() {
             iphoneSettings={iphoneSettings}
             siteContent={siteContent}
             initialTab={adminTab}
+            onTabChange={setAdminTab}
             liveOrders={adminOrders}
             liveRefundRequests={adminRefundRequests}
             liveTrainingApps={adminTrainingApps}
@@ -1919,6 +2363,7 @@ function AppShell() {
             setActiveView('account');
           }}
           onOpenPolicy={(mode) => {
+            setCheckoutItem(null);
             setSelectedRefundOrderId('');
             setActiveView(mode);
           }}
@@ -1973,6 +2418,16 @@ function AppShell() {
           }
         }}
       />
+
+      {exitToastVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full bg-slate-900/95 text-white text-xs font-medium shadow-lg whitespace-nowrap pointer-events-none"
+        >
+          অ্যাপ থেকে বের হতে আবার Back চাপুন
+        </div>
+      )}
     </div>
   );
 }

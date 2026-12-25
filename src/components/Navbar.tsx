@@ -65,6 +65,9 @@ interface NavbarProps {
   supportPhone?: string;
   onOpenSample?: () => void;
   onOpenCart?: () => void;
+  onBack?: () => void;
+  drawerOpen?: boolean;
+  onDrawerOpenChange?: (open: boolean) => void;
   onSignOut: () => void;
 }
 
@@ -83,12 +86,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   supportPhone = '',
   onOpenSample,
   onOpenCart,
+  onBack,
+  drawerOpen: controlledDrawerOpen,
+  onDrawerOpenChange,
   onSignOut,
 }) => {
   const { language, setLanguage, currentOption, t } = useLanguage();
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [internalDrawerOpen, setInternalDrawerOpen] = useState(false);
+  const drawerOpen =
+    controlledDrawerOpen !== undefined ? controlledDrawerOpen : internalDrawerOpen;
+  const setDrawerOpen = (next: boolean) => {
+    if (onDrawerOpenChange) {
+      onDrawerOpenChange(next);
+    } else {
+      setInternalDrawerOpen(next);
+    }
+  };
   const menuRef = useRef<HTMLDivElement>(null);
   const langMenuRef = useRef<HTMLDivElement>(null);
 
@@ -169,7 +184,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isSubView && (
               <button
                 type="button"
-                onClick={() => onNavigate('storefront')}
+                onClick={() => (onBack ? onBack() : onNavigate('storefront'))}
                 aria-label={t.nav.backToHome}
                 className="w-8 h-9 rounded-lg bg-white/10 hover:bg-white/20 active:bg-white/25 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
@@ -180,7 +195,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() =>
-                isSubView ? onNavigate('storefront') : setDrawerOpen(true)
+                isSubView
+                  ? onBack
+                    ? onBack()
+                    : onNavigate('storefront')
+                  : setDrawerOpen(true)
               }
               className="flex items-center gap-2 min-w-0 flex-1 text-start cursor-pointer"
             >

@@ -209,6 +209,7 @@ interface AdminDashboardProps {
   iphoneSettings: StoreSettings;
   siteContent?: SiteContent;
   initialTab?: AdminTab;
+  onTabChange?: (tab: AdminTab) => void;
   liveOrders?: OrderRecord[];
   liveRefundRequests?: RefundRequestRecord[];
   liveTrainingApps?: TrainingApplicationRecord[];
@@ -244,6 +245,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   iphoneSettings,
   siteContent,
   initialTab = 'overview',
+  onTabChange,
   liveOrders,
   liveRefundRequests,
   liveTrainingApps,
@@ -1242,6 +1244,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const navigateWithOptionalSearch = (targetTab: string, query?: string) => {
     const nextTab = targetTab as AdminTab;
     setTab(nextTab);
+    onTabChange?.(nextTab);
     setMobileNavOpen(false);
     if (query !== undefined) {
       if (nextTab === 'orders') {
@@ -2998,6 +3001,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onOpenChatForUser={(uid) => {
                 setSelectedChatUid(uid);
                 setTab('chat');
+                onTabChange?.('chat');
                 setMobileNavOpen(false);
               }}
             />
@@ -3415,6 +3419,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onOpenChatForUser={(uid) => {
                 setSelectedChatUid(uid);
                 setTab('chat');
+                onTabChange?.('chat');
                 setMobileNavOpen(false);
               }}
             />
