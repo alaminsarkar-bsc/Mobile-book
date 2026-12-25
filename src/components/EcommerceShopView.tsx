@@ -37,6 +37,7 @@ import {
   RatingSummaryInline,
   ReviewsSection,
 } from './ReviewsSection';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface EcommerceShopViewProps {
@@ -50,6 +51,8 @@ interface EcommerceShopViewProps {
   onOpenAdminShop: () => void;
   onOpenTerms?: () => void;
   whatsappNumber?: string;
+  referrerUid?: string;
+  initialProductId?: string;
 }
 
 const DELIVERY_LABELS: Record<ProductDeliveryType, string> = {
@@ -69,6 +72,8 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
   onOpenAdminShop,
   onOpenTerms,
   whatsappNumber,
+  referrerUid,
+  initialProductId,
 }) => {
   const [products, setProducts] = useState<StoreProductRecord[]>([]);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
@@ -77,10 +82,11 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
   const [sharePayload, setSharePayload] = useState<SharePostPayload | null>(
     null
   );
-  const [highlightedProductId] = useState<string>(() => {
+  const [urlProductId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('product')?.trim() || '';
   });
+  const highlightedProductId = initialProductId || urlProductId;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategory>(
@@ -222,6 +228,14 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                 {cartCount}
               </span>
             </button>
+            <QuickShareLinkButton
+              variant="dark"
+              pathQuery="?view=shop"
+              title="প্রফেশনাল সফটওয়্যার অ্যাক্টিভেশন ও মাইক্রো-সোল্ডারিং টুলস শপ"
+              subtitle="UnlockTool, Borneo Schematics, Chimera ও রিপেয়ার টুলস"
+              badge="SHARE SHOP PAGE"
+              referrerUid={referrerUid}
+            />
             {isAdmin && (
               <button
                 type="button"
@@ -523,6 +537,7 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                             product.id
                           )}`,
                           whatsappNumber,
+                          referrerUid,
                         })
                       }
                       aria-label={`Share ${product.title}`}
@@ -622,6 +637,7 @@ export const EcommerceShopView: React.FC<EcommerceShopViewProps> = ({
                   user={user}
                   onSignIn={onSignIn || (async () => {})}
                   compact
+                  referrerUid={referrerUid}
                 />
               </div>
             </div>

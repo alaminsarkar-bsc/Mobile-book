@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { lookupCertificateById } from '../services/storeService';
 import type { CertificateRecord } from '../types/bookStore';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 
 interface PrintableCertificateModalProps {
   certificate: CertificateRecord | null;
@@ -145,11 +146,13 @@ export const PrintableCertificateModal: React.FC<
 interface CertificatePortalViewProps {
   initialCertId?: string;
   onBackToCatalog: () => void;
+  referrerUid?: string;
 }
 
 export const CertificatePortalView: React.FC<CertificatePortalViewProps> = ({
   initialCertId,
   onBackToCatalog,
+  referrerUid,
 }) => {
   const [certInput, setCertInput] = useState(initialCertId || '');
   const [loading, setLoading] = useState(false);
@@ -208,13 +211,23 @@ export const CertificatePortalView: React.FC<CertificatePortalViewProps> = ({
               ) দিয়ে সত্যতা যাচাই ও প্রিন্ট করুন।
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBackToCatalog}
-            className="self-start px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
-          >
-            Back to Home
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <QuickShareLinkButton
+              variant="light"
+              pathQuery="?view=certificates"
+              title="Verify Academy Certificate — Al Amin Hardware Academy"
+              subtitle="অফিশিয়াল সার্টিফিকেট যাচাই ও প্রিন্ট পোর্টাল"
+              badge="SHARE CERTIFICATE PORTAL"
+              referrerUid={referrerUid}
+            />
+            <button
+              type="button"
+              onClick={onBackToCatalog}
+              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+            >
+              Back to Home
+            </button>
+          </div>
         </div>
 
         <form
@@ -320,14 +333,27 @@ export const CertificatePortalView: React.FC<CertificatePortalViewProps> = ({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowPrintModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>View &amp; Print Official Certificate</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>View &amp; Print Official Certificate</span>
+              </button>
+              <QuickShareLinkButton
+                variant="compact"
+                pathQuery={`?cert=${encodeURIComponent(resultCert.certificateId)}`}
+                title={`${resultCert.studentName} — ${resultCert.programTitle}`}
+                subtitle={`Verified Certificate ID: ${resultCert.certificateId}`}
+                badge="SHARE CERTIFICATE"
+                shareMessage={`Al Amin Hardware Academy ভেরিফাইড সার্টিফিকেট (${resultCert.certificateId}) দেখুন:`}
+                referrerUid={referrerUid}
+                label="সার্টিফিকেট শেয়ার"
+                className="min-h-[42px]"
+              />
+            </div>
           </div>
         )}
       </div>

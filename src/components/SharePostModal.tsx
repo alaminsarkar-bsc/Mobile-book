@@ -27,6 +27,7 @@ export interface SharePostPayload {
   imageUrl?: string;
   pathQuery: string;
   whatsappNumber?: string;
+  referrerUid?: string;
 }
 
 const PUBLIC_SITE_ORIGIN = 'https://unlocka2z.pages.dev';
@@ -574,10 +575,19 @@ export const SharePostModal: React.FC<SharePostModalProps> = ({
   const [nativeShareBusy, setNativeShareBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  const shareUrl = useMemo(
-    () => (payload ? buildPublicShareUrl(payload.pathQuery) : ''),
-    [payload]
-  );
+  const shareUrl = useMemo(() => {
+    if (!payload) return '';
+    const refUid = (payload.referrerUid || '').trim();
+    if (!refUid) return buildPublicShareUrl(payload.pathQuery);
+    const normalized = payload.pathQuery.startsWith('?')
+      ? payload.pathQuery.slice(1)
+      : payload.pathQuery.replace(/^\/?\?/, '');
+    const params = new URLSearchParams(normalized);
+    if (!params.has('ref')) {
+      params.set('ref', refUid);
+    }
+    return buildPublicShareUrl(`?${params.toString()}`);
+  }, [payload]);
 
   // Pre-generate the 1080x1080 PNG right when modal opens so Share Image & Copy Image keep user gesture activation
   useEffect(() => {

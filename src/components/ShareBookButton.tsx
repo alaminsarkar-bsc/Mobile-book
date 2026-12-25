@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Copy,
@@ -14,6 +15,7 @@ import {
   SOFTWARE_BOOK_ITEM_ID,
   type BookId,
 } from '../types/bookStore';
+import { buildPublicShareUrl } from './SharePostModal';
 
 interface ShareBookButtonProps {
   bookId: BookId;
@@ -71,7 +73,9 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [shareExactPage, setShareExactPage] = useState(false);
+  const [shareTarget, setShareTarget] = useState<'book' | 'preview' | 'reviews'>(
+    includePageOption ? 'preview' : 'book'
+  );
 
   const canNativeShare =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -81,31 +85,36 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
       setCopied(false);
       return;
     }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open]);
 
   const shareUrl = useMemo(() => {
-    const origin =
-      typeof window !== 'undefined' && window.location.origin
-        ? window.location.origin
-        : 'https://unlocka2z.pages.dev';
     const params = new URLSearchParams();
     params.set('book', bookId);
-    if (includePageOption && shareExactPage && pageNumber && pageNumber >= 1) {
+    if (shareTarget === 'preview') {
       params.set('read', '1');
-      params.set('page', String(pageNumber));
+      if (includePageOption && pageNumber && pageNumber >= 1) {
+        params.set('page', String(pageNumber));
+      }
+    } else if (shareTarget === 'reviews') {
+      params.set('section', 'reviews');
     }
     if (referrerUid && referrerUid.trim()) {
       params.set('ref', referrerUid.trim());
     }
-    return `${origin}/?${params.toString()}`;
-  }, [bookId, includePageOption, shareExactPage, pageNumber, referrerUid]);
+    return buildPublicShareUrl(`?${params.toString()}`);
+  }, [bookId, shareTarget, includePageOption, pageNumber, referrerUid]);
 
   const shareMessage = useMemo(() => {
     const pricePart = isFree
@@ -113,12 +122,16 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
       : priceBdt && priceBdt > 0
       ? `মূল্য: ৳${priceBdt}`
       : '';
-    const pagePart =
-      includePageOption && shareExactPage && pageNumber && pageNumber >= 1
-        ? ` (পৃষ্ঠা ${pageNumber})`
+    const targetNote =
+      shareTarget === 'preview'
+        ? includePageOption && pageNumber && pageNumber >= 1
+          ? ` (ফ্রি প্রিভিউ · পৃষ্ঠা ${pageNumber})`
+          : ' (ফ্রি প্রিভিউ পড়ুন)'
+        : shareTarget === 'reviews'
+        ? ' (ক্রেতাদের রিভিউ দেখুন)'
         : '';
-    return `${bookTitle}${pagePart}${pricePart ? ` — ${pricePart}` : ''}\nAl Amin Hardware Academy (UnlockA2Z)\n${shareUrl}`;
-  }, [bookTitle, isFree, priceBdt, includePageOption, shareExactPage, pageNumber, shareUrl]);
+    return `${bookTitle}${targetNote}${pricePart ? ` — ${pricePart}` : ''}\nAl Amin Hardware Academy (UnlockA2Z)\n${shareUrl}`;
+  }, [bookTitle, isFree, priceBdt, shareTarget, includePageOption, pageNumber, shareUrl]);
 
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
   const facebookHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
@@ -181,9 +194,11 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
         </span>
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[80] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[80] bg-slate-950/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Share book"
@@ -229,20 +244,39 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
                 </p>
               </div>
 
-              {includePageOption && pageNumber && pageNumber >= 1 && (
-                <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={shareExactPage}
-                    onChange={(e) => setShareExactPage(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                  />
-                  <span>
-                    বর্তমান পৃষ্ঠার সরাসরি লিংক দিন (রিডারে পৃষ্ঠা{' '}
-                    <strong className="tabular-nums">{pageNumber}</strong> খুলবে)
-                  </span>
-                </label>
-              )}
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  কোন অংশটি শেয়ার করতে চান?
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'book' as const, label: 'বইয়ের পেজ' },
+                      {
+                        id: 'preview' as const,
+                        label:
+                          includePageOption && pageNumber
+                            ? `প্রিভিউ (পৃ. ${pageNumber})`
+                            : 'ফ্রি প্রিভিউ',
+                      },
+                      { id: 'reviews' as const, label: 'রিভিউ সেকশন' },
+                    ]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setShareTarget(opt.id)}
+                      className={`min-h-[38px] px-2 py-1.5 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                        shareTarget === opt.id
+                          ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
@@ -331,7 +365,8 @@ export const ShareBookButton: React.FC<ShareBookButtonProps> = ({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

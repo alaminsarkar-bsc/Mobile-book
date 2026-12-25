@@ -297,6 +297,12 @@ function AppShell() {
     useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [initialUrlParsed, setInitialUrlParsed] = useState(false);
+  const [initialSection, setInitialSection] = useState<
+    'reviews' | 'bundles' | 'syllabus' | ''
+  >('');
+  const [initialBundleId, setInitialBundleId] = useState('');
+  const [initialProductId, setInitialProductId] = useState('');
+  const [initialServiceId, setInitialServiceId] = useState('');
   const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const historyInitializedRef = useRef(false);
@@ -491,12 +497,33 @@ function AppShell() {
 
     const urlTab = params.get('tab')?.trim().toLowerCase();
     const urlChat = params.get('chat')?.trim();
+    const urlSection = params.get('section')?.trim().toLowerCase();
+    const urlBundle = params.get('bundle')?.trim();
+    const urlProduct = params.get('product')?.trim();
+    const urlService = params.get('service')?.trim();
     const isValidAccountTab = (t: string | undefined): t is AccountTab =>
       t === 'overview' ||
       t === 'wallet' ||
       t === 'orders' ||
       t === 'certificates' ||
       t === 'profile';
+
+    if (
+      urlSection === 'reviews' ||
+      urlSection === 'bundles' ||
+      urlSection === 'syllabus'
+    ) {
+      setInitialSection(urlSection);
+    }
+    if (urlBundle) {
+      setInitialBundleId(urlBundle);
+    }
+    if (urlProduct) {
+      setInitialProductId(urlProduct);
+    }
+    if (urlService) {
+      setInitialServiceId(urlService);
+    }
 
     if (urlChat === '1') {
       setIsChatOpen(true);
@@ -553,6 +580,50 @@ function AppShell() {
     }
     setInitialUrlParsed(true);
   }, []);
+
+  // Scroll smoothly to deep-linked storefront section (?section=reviews|bundles|syllabus or ?bundle=<id>)
+  const didScrollInitialSectionRef = useRef(false);
+  useEffect(() => {
+    if (didScrollInitialSectionRef.current) return;
+    if (!initialUrlParsed || activeView !== 'storefront') return;
+    if (!initialSection && !initialBundleId) return;
+
+    const targetId = initialBundleId
+      ? `combo-bundle-${initialBundleId}`
+      : initialSection === 'bundles'
+        ? 'combo-bundles'
+        : initialSection === 'reviews'
+          ? 'reviews'
+          : 'syllabus';
+
+    let attempts = 0;
+    const maxAttempts = 12;
+    let timerId: number | null = null;
+
+    const tryScroll = () => {
+      const el =
+        document.getElementById(targetId) ||
+        (initialBundleId ? document.getElementById('combo-bundles') : null);
+      if (el) {
+        didScrollInitialSectionRef.current = true;
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setInitialSection('');
+        return;
+      }
+      attempts += 1;
+      if (attempts < maxAttempts) {
+        timerId = window.setTimeout(tryScroll, 250);
+      } else {
+        didScrollInitialSectionRef.current = true;
+        setInitialSection('');
+      }
+    };
+
+    timerId = window.setTimeout(tryScroll, 180);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [initialUrlParsed, activeView, initialSection, initialBundleId]);
 
   // Keep refs updated for popstate listener without re-binding
   useEffect(() => {
@@ -2194,6 +2265,7 @@ function AppShell() {
                 [SOFTWARE_BOOK_ITEM_ID]: Boolean(softwareSettings.isFree),
                 [IPHONE_BOOK_ITEM_ID]: Boolean(iphoneSettings.isFree),
               }}
+              referrerUid={user?.uid}
             />
 
             <ComboBundlesSection
@@ -2205,6 +2277,9 @@ function AppShell() {
                 setAdminTab('bundles');
                 setActiveView('admin');
               }}
+              referrerUid={user?.uid}
+              whatsappNumber={settings.whatsappNumber}
+              highlightedBundleId={initialBundleId}
             />
 
             {/* Verified Student Reviews for the Active PDF Book Edition */}
@@ -2222,6 +2297,7 @@ function AppShell() {
                   }
                   user={user}
                   onSignIn={() => handleSignIn('google')}
+                  referrerUid={user?.uid}
                 />
               </div>
             </section>
@@ -2561,6 +2637,8 @@ function AppShell() {
               setActiveView('terms');
             }}
             whatsappNumber={settings.whatsappNumber}
+            referrerUid={user?.uid}
+            initialProductId={initialProductId}
           />
         )}
 
@@ -2582,6 +2660,7 @@ function AppShell() {
               setActiveView('admin');
             }}
             onOpenChat={() => setIsChatOpen(true)}
+            referrerUid={user?.uid}
           />
         )}
 
@@ -2598,6 +2677,7 @@ function AppShell() {
             onOpenCertificates={() => setActiveView('certificates')}
             initialCourseId={selectedCourseId}
             settings={settings}
+            referrerUid={user?.uid}
           />
         )}
 
@@ -2611,6 +2691,8 @@ function AppShell() {
               setAdminTab('remote');
               setActiveView('admin');
             }}
+            referrerUid={user?.uid}
+            initialServiceId={initialServiceId}
           />
         )}
 
@@ -2621,6 +2703,7 @@ function AppShell() {
               isSignedInVerified={Boolean(user && user.emailVerified)}
               onRequireAuth={() => void handleSignIn('google')}
               onBackToCatalog={() => setActiveView('storefront')}
+              referrerUid={user?.uid}
             />
           </div>
         )}
@@ -2630,6 +2713,7 @@ function AppShell() {
             <CertificatePortalView
               initialCertId={initialCertId}
               onBackToCatalog={() => setActiveView('storefront')}
+              referrerUid={user?.uid}
             />
           </div>
         )}

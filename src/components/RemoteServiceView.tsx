@@ -24,6 +24,7 @@ import {
 } from '../types/bookStore';
 import { CustomRemoteRequestModal } from './CustomRemoteRequestModal';
 import { LegalComplianceNotice } from './LegalComplianceNotice';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface RemoteServiceViewProps {
@@ -32,6 +33,8 @@ interface RemoteServiceViewProps {
   onOrderService: (item: CheckoutItem) => void;
   onOpenAdminServices: () => void;
   onOpenChat?: () => void;
+  referrerUid?: string;
+  initialServiceId?: string;
 }
 
 export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
@@ -40,6 +43,8 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   onOrderService,
   onOpenAdminServices,
   onOpenChat,
+  referrerUid,
+  initialServiceId,
 }) => {
   const [services, setServices] = useState<RemoteServiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,10 +61,11 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   const [sharePayload, setSharePayload] = useState<SharePostPayload | null>(
     null
   );
-  const [highlightedServiceId] = useState<string>(() => {
+  const [urlServiceId] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     return new URLSearchParams(window.location.search).get('service')?.trim() || '';
   });
+  const highlightedServiceId = initialServiceId || urlServiceId;
 
   useEffect(() => {
     if (!highlightedServiceId || loading) return;
@@ -140,6 +146,15 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
               </button>
             ))}
           </div>
+
+          <QuickShareLinkButton
+            variant="light"
+            pathQuery="?view=remote"
+            title="Android & iPhone Remote Servicing (AnyDesk / TeamViewer)"
+            subtitle="Al Amin Hardware Academy · অনলাইন রিমোট ডেস্ক"
+            badge="SHARE REMOTE SERVICES"
+            referrerUid={referrerUid}
+          />
 
           {isAdmin && (
             <button
@@ -408,6 +423,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
                                   service.id
                                 )}`,
                                 whatsappNumber: settings.whatsappNumber,
+                                referrerUid,
                               })
                             }
                             aria-label={`Share ${service.title}`}

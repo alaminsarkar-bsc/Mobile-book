@@ -13,12 +13,14 @@ import type {
   TechResourceCategory,
   TechResourceRecord,
 } from '../types/bookStore';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 
 interface TechResourcesViewProps {
   resources: TechResourceRecord[];
   isSignedInVerified: boolean;
   onRequireAuth: () => void;
   onBackToCatalog: () => void;
+  referrerUid?: string;
 }
 
 const CATEGORY_TABS: Array<{
@@ -37,6 +39,7 @@ export const TechResourcesView: React.FC<TechResourcesViewProps> = ({
   isSignedInVerified,
   onRequireAuth,
   onBackToCatalog,
+  referrerUid,
 }) => {
   const [categoryFilter, setCategoryFilter] = useState<
     'all' | TechResourceCategory
@@ -81,13 +84,23 @@ export const TechResourcesView: React.FC<TechResourcesViewProps> = ({
               MediaTek, Qualcomm 9008, SPD/Unisoc, Apple 3uTools, eMMC/UFS ISP পিনআউট ও অফিসিয়াল ফার্মওয়্যার লিংক।
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBackToCatalog}
-            className="self-start px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
-          >
-            Back to Home
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <QuickShareLinkButton
+              variant="light"
+              pathQuery="?view=tools"
+              title="USB Drivers, Flash Tools & ISP Pinouts"
+              subtitle="Al Amin Hardware Academy · Technician Toolkit Hub"
+              badge="SHARE TOOLS HUB"
+              referrerUid={referrerUid}
+            />
+            <button
+              type="button"
+              onClick={onBackToCatalog}
+              className="min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
+            >
+              Back to Home
+            </button>
+          </div>
         </div>
 
         {!isSignedInVerified && (

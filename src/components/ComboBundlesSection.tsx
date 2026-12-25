@@ -8,6 +8,7 @@ import {
   Layers,
   MessageSquareText,
   Settings,
+  Share2,
   ShoppingBag,
   Video,
   X,
@@ -30,6 +31,8 @@ import {
   RatingSummaryInline,
   ReviewsSection,
 } from './ReviewsSection';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
+import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface ComboBundlesSectionProps {
   user: User | null;
@@ -37,6 +40,9 @@ interface ComboBundlesSectionProps {
   onBuyBundle: (item: CheckoutItem) => void;
   isAdmin: boolean;
   onOpenAdminBundles?: () => void;
+  referrerUid?: string;
+  whatsappNumber?: string;
+  highlightedBundleId?: string;
 }
 
 const BOOK_LABEL_MAP = new Map<string, string>(
@@ -49,6 +55,9 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
   onBuyBundle,
   isAdmin,
   onOpenAdminBundles,
+  referrerUid,
+  whatsappNumber,
+  highlightedBundleId,
 }) => {
   const [bundles, setBundles] = useState<ComboBundleRecord[]>([]);
   const [courses, setCourses] = useState<CourseRecord[]>([]);
@@ -57,6 +66,14 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
   const [reviewBundle, setReviewBundle] = useState<ComboBundleRecord | null>(
     null
   );
+  const [sharePayload, setSharePayload] = useState<SharePostPayload | null>(
+    null
+  );
+  const [urlBundleId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('bundle')?.trim() || '';
+  });
+  const activeHighlightId = highlightedBundleId || urlBundleId;
 
   const refreshData = async () => {
     setLoading(true);
@@ -77,6 +94,14 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
   useEffect(() => {
     void refreshData();
   }, []);
+
+  useEffect(() => {
+    if (!activeHighlightId || loading) return;
+    const el = document.getElementById(`combo-bundle-${activeHighlightId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeHighlightId, loading, bundles]);
 
   useEffect(() => {
     if (!reviewBundle) return;
@@ -153,16 +178,26 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
               সাথেই আনলক করুন।
             </p>
           </div>
-          {isAdmin && onOpenAdminBundles && (
-            <button
-              type="button"
-              onClick={onOpenAdminBundles}
-              className="self-start sm:self-auto min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md cursor-pointer"
-            >
-              <Settings className="w-3.5 h-3.5" />
-              <span>Manage Combo Bundles</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <QuickShareLinkButton
+              variant="light"
+              pathQuery="?section=bundles"
+              title="কম্বো বান্ডেল প্যাক — বই + ভিডিও কোর্স একসাথে সাশ্রয়ে"
+              subtitle="Al Amin Hardware Academy · Value Combo Packs"
+              badge="SHARE COMBO BUNDLES"
+              referrerUid={referrerUid}
+            />
+            {isAdmin && onOpenAdminBundles && (
+              <button
+                type="button"
+                onClick={onOpenAdminBundles}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-md cursor-pointer"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>Manage Combo Bundles</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -180,7 +215,12 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
             return (
               <article
                 key={bundle.id}
-                className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between hover:border-blue-300 transition-colors"
+                id={`combo-bundle-${bundle.id}`}
+                className={`bg-white border rounded-xl p-6 flex flex-col justify-between transition-colors ${
+                  activeHighlightId === bundle.id
+                    ? 'border-blue-600 ring-2 ring-blue-500/30 shadow-md'
+                    : 'border-slate-200 hover:border-blue-300'
+                }`}
               >
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
@@ -275,29 +315,63 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onBuyBundle({
-                        category: 'bundle',
-                        itemId: bundle.id,
-                        title: bundle.title,
-                        priceBdt: bundle.priceBdt,
-                        subtitle:
-                          bundle.subtitle ||
-                          resolveBundleBookIds(bundle)
-                            .map((bid) => BOOK_LABEL_MAP.get(bid) || bid)
-                            .join(' + ') ||
-                          'Combo Bundle Pack',
-                      })
-                    }
-                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
-                  >
-                    <ShoppingBag className="w-4 h-4" />
-                    <span>
-                      Buy Combo Pack — ৳{bundle.priceBdt.toLocaleString()}
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSharePayload({
+                          typeLabel: 'COMBO BUNDLE',
+                          badgeText: bundle.badgeLabel || 'VALUE PACK',
+                          title: bundle.title,
+                          description:
+                            bundle.subtitle ||
+                            `${resolveBundleBookIds(bundle).length} PDF Books + ${
+                              bundle.includedCourseIds.length
+                            } Video Courses`,
+                          metaLine: 'Instant Token + Course Access',
+                          priceBdt: bundle.priceBdt,
+                          regularPriceBdt:
+                            bundle.regularPriceBdt > bundle.priceBdt
+                              ? bundle.regularPriceBdt
+                              : undefined,
+                          pathQuery: `?section=bundles&bundle=${encodeURIComponent(
+                            bundle.id
+                          )}`,
+                          whatsappNumber,
+                          referrerUid,
+                        })
+                      }
+                      aria-label={`Share ${bundle.title}`}
+                      className="min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold rounded-md transition-colors cursor-pointer shrink-0"
+                    >
+                      <Share2 className="w-4 h-4 text-blue-700" />
+                      <span>Share</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onBuyBundle({
+                          category: 'bundle',
+                          itemId: bundle.id,
+                          title: bundle.title,
+                          priceBdt: bundle.priceBdt,
+                          subtitle:
+                            bundle.subtitle ||
+                            resolveBundleBookIds(bundle)
+                              .map((bid) => BOOK_LABEL_MAP.get(bid) || bid)
+                              .join(' + ') ||
+                            'Combo Bundle Pack',
+                        })
+                      }
+                      className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-semibold rounded-md transition-colors cursor-pointer"
+                    >
+                      <ShoppingBag className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        Buy Pack — ৳{bundle.priceBdt.toLocaleString()}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -348,12 +422,18 @@ export const ComboBundlesSection: React.FC<ComboBundlesSectionProps> = ({
                   user={user}
                   onSignIn={onSignIn}
                   compact
+                  referrerUid={referrerUid}
                 />
               </div>
             </div>
           </div>,
           document.body
         )}
+
+      <SharePostModal
+        payload={sharePayload}
+        onClose={() => setSharePayload(null)}
+      />
     </section>
   );
 };

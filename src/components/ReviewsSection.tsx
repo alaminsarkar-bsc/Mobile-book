@@ -12,6 +12,7 @@ import {
   type ReviewRecord,
   type ReviewTargetType,
 } from '../types/bookStore';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 
 export function computeRatingSummary(
   reviews: ReviewRecord[],
@@ -70,6 +71,8 @@ interface ReviewsSectionProps {
   user: User | null;
   onSignIn: () => Promise<void>;
   compact?: boolean;
+  referrerUid?: string;
+  sharePathQuery?: string;
 }
 
 export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
@@ -79,7 +82,18 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
   user,
   onSignIn,
   compact = false,
+  referrerUid,
+  sharePathQuery,
 }) => {
+  const resolvedShareQuery =
+    sharePathQuery ||
+    (targetType === 'book'
+      ? `?book=${encodeURIComponent(targetId)}&section=reviews`
+      : targetType === 'course'
+        ? `?view=courses&course=${encodeURIComponent(targetId)}`
+        : targetType === 'bundle'
+          ? `?section=bundles&bundle=${encodeURIComponent(targetId)}`
+          : `?view=shop&product=${encodeURIComponent(targetId)}`);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [rating, setRating] = useState<number>(5);
@@ -198,6 +212,7 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
 
   return (
     <div
+      id={!compact ? 'reviews' : undefined}
       className={`bg-white border border-slate-200 rounded-lg ${
         compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'
       } space-y-5`}
@@ -211,14 +226,30 @@ export const ReviewsSection: React.FC<ReviewsSectionProps> = ({
             {targetTitle}
           </h3>
         </div>
-        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5">
-          <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-          <span className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
-            {summary.count > 0 ? summary.avg.toFixed(1) : '—'}
-          </span>
-          <span className="text-xs text-slate-500 font-mono">
-            ({summary.count} {summary.count === 1 ? 'review' : 'reviews'})
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5">
+            <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+            <span className="text-sm font-extrabold font-mono text-slate-900 tabular-nums">
+              {summary.count > 0 ? summary.avg.toFixed(1) : '—'}
+            </span>
+            <span className="text-xs text-slate-500 font-mono">
+              ({summary.count} {summary.count === 1 ? 'review' : 'reviews'})
+            </span>
+          </div>
+          <QuickShareLinkButton
+            variant="compact"
+            pathQuery={resolvedShareQuery}
+            title={`${targetTitle} — রিভিউ`}
+            subtitle={
+              summary.count > 0
+                ? `${summary.avg.toFixed(1)}★ (${summary.count} জন শিক্ষার্থীর রিভিউ দেখুন)`
+                : 'শিক্ষার্থীদের রেটিং ও রিভিউ দেখুন'
+            }
+            badge="SHARE REVIEWS"
+            shareMessage={`"${targetTitle}" সম্পর্কে শিক্ষার্থীদের রেটিং ও রিভিউ দেখুন:`}
+            referrerUid={referrerUid}
+            label="রিভিউ শেয়ার"
+          />
         </div>
       </div>
 

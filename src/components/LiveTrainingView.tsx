@@ -57,6 +57,7 @@ import {
   getPaymentMethodAccentClasses,
   PaymentMethodLogo,
 } from './PaymentMethodLogo';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 
 const INSTALLMENT_METHOD_LABEL: Record<TrainingInstallmentMethod, string> = {
   cash: 'Cash (Shop)',
@@ -78,6 +79,7 @@ interface LiveTrainingViewProps {
   onOpenWallet: () => void;
   onOpenAdminTraining: () => void;
   onOpenChat?: () => void;
+  referrerUid?: string;
 }
 
 const FOUR_WEEK_ROADMAP = [
@@ -159,6 +161,7 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
   onOpenWallet,
   onOpenAdminTraining,
   onOpenChat,
+  referrerUid,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -523,6 +526,16 @@ export const LiveTrainingView: React.FC<LiveTrainingViewProps> = ({
                   <span>লাইভ চ্যাট (Instructor)</span>
                 </button>
               )}
+
+              <QuickShareLinkButton
+                variant="light"
+                pathQuery="?view=training"
+                title={siteContent.trainingHeading}
+                subtitle="১ মাসের প্র্যাকটিক্যাল মোবাইল হার্ডওয়্যার ও সফটওয়্যার ট্রেনিং"
+                badge="SHARE TRAINING PAGE"
+                referrerUid={referrerUid}
+                className="min-h-[44px]"
+              />
 
               {isAdmin && (
                 <button

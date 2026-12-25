@@ -48,6 +48,7 @@ import {
   RatingSummaryInline,
   ReviewsSection,
 } from './ReviewsSection';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 import { SharePostModal, type SharePostPayload } from './SharePostModal';
 
 interface VideoCoursesViewProps {
@@ -59,6 +60,7 @@ interface VideoCoursesViewProps {
   onOpenCertificates?: () => void;
   initialCourseId?: string;
   settings?: StoreSettings;
+  referrerUid?: string;
 }
 
 export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
@@ -70,6 +72,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
   onOpenCertificates,
   initialCourseId,
   settings,
+  referrerUid,
 }) => {
   const [courses, setCourses] = useState<CourseRecord[]>([]);
   const [enrollments, setEnrollments] = useState<EnrollmentRecord[]>([]);
@@ -598,6 +601,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                     activeCourse.id
                   )}`,
                   whatsappNumber: settings?.whatsappNumber,
+                  referrerUid,
                 })
               }
               aria-label={`Share ${activeCourse.title}`}
@@ -1124,6 +1128,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
               targetTitle={activeCourse.title}
               user={user}
               onSignIn={onSignIn}
+              referrerUid={referrerUid}
             />
           </div>
 
@@ -1321,6 +1326,15 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
             </div>
           )}
 
+          <QuickShareLinkButton
+            variant="light"
+            pathQuery="?view=courses"
+            title="Mobile Repair Online Video Courses"
+            subtitle="Al Amin Hardware Academy · ভিডিও কোর্স ও ভেরিফাইড সার্টিফিকেট"
+            badge="SHARE VIDEO COURSES"
+            referrerUid={referrerUid}
+          />
+
           {isAdmin && (
             <button
               type="button"
@@ -1488,6 +1502,7 @@ export const VideoCoursesView: React.FC<VideoCoursesViewProps> = ({
                               course.id
                             )}`,
                             whatsappNumber: settings?.whatsappNumber,
+                            referrerUid,
                           })
                         }
                         aria-label={`Share ${course.title}`}

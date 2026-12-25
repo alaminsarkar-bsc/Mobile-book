@@ -14,6 +14,7 @@ import {
   type IphoneChapterItem,
   type SoftwareChapterItem,
 } from '../types/bookStore';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
 
 interface ChapterSyllabusProps {
   selectedBookId: BookId;
@@ -21,6 +22,7 @@ interface ChapterSyllabusProps {
   onOpenSampleAtPage: (page: number, bookId: BookId) => void;
   onOpenTokenReader: (bookId: BookId) => void;
   freeBooks?: Partial<Record<BookId, boolean>>;
+  referrerUid?: string;
 }
 
 const HARDWARE_CATEGORIES: Array<'All' | ChapterItem['category']> = [
@@ -56,6 +58,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   onOpenSampleAtPage,
   onOpenTokenReader,
   freeBooks,
+  referrerUid,
 }) => {
   const [hwCategory, setHwCategory] = useState<'All' | ChapterItem['category']>(
     'All'
@@ -181,6 +184,22 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                   : `Preview Book Index (Page 3–${FREE_SAMPLE_END_PAGE})`}
               </span>
             </button>
+
+            <QuickShareLinkButton
+              variant="compact"
+              pathQuery={`?book=${encodeURIComponent(selectedBookId)}&section=syllabus`}
+              title={
+                isIphone
+                  ? 'iPhone Diagnosis & Micro-Soldering — সম্পূর্ণ সূচিপত্র'
+                  : isSoftware
+                    ? 'Software Book — সম্পূর্ণ সূচিপত্র (12 Chapters)'
+                    : 'Hardware Book — সম্পূর্ণ সূচিপত্র (18 Chapters)'
+              }
+              subtitle="Al Amin Hardware Academy · অধ্যায়ভিত্তিক সিলেবাস"
+              badge="SHARE SYLLABUS"
+              referrerUid={referrerUid}
+              className="min-h-[44px]"
+            />
           </div>
         </div>
 
