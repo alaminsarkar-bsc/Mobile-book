@@ -124,6 +124,7 @@ import {
   type RemotePlatform,
   type RemoteServiceRecord,
   type SiteContent,
+  type SiteInspirationConfig,
   type StoreProductRecord,
   type StoreSettings,
   type SupportMessageRecord,
@@ -208,6 +209,7 @@ interface AdminDashboardProps {
   softwareSettings: StoreSettings;
   iphoneSettings: StoreSettings;
   siteContent?: SiteContent;
+  inspirationConfig?: Omit<SiteInspirationConfig, 'updatedAt'>;
   initialTab?: AdminTab;
   onTabChange?: (tab: AdminTab) => void;
   liveOrders?: OrderRecord[];
@@ -219,6 +221,7 @@ interface AdminDashboardProps {
   onSoftwareSettingsSaved: (next: StoreSettings) => void;
   onIphoneSettingsSaved: (next: StoreSettings) => void;
   onSiteContentSaved?: (next: SiteContent) => void;
+  onInspirationSaved?: (next: Omit<SiteInspirationConfig, 'updatedAt'>) => void;
   onNoticesChanged?: () => void;
   onPreviewReaderWithToken: (tokenCode: string) => void;
 }
@@ -244,6 +247,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   softwareSettings,
   iphoneSettings,
   siteContent,
+  inspirationConfig,
   initialTab = 'overview',
   onTabChange,
   liveOrders,
@@ -255,6 +259,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSoftwareSettingsSaved,
   onIphoneSettingsSaved,
   onSiteContentSaved,
+  onInspirationSaved,
   onNoticesChanged,
   onPreviewReaderWithToken,
 }) => {
@@ -3179,6 +3184,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }}
               onError={setActionError}
               onOpenBooksSettings={() => navigateWithOptionalSearch('books')}
+              inspirationConfig={inspirationConfig}
+              onInspirationSaved={onInspirationSaved}
             />
           )}
 

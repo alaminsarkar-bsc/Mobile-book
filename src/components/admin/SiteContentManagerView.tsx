@@ -2,28 +2,39 @@ import React, { useState } from 'react';
 import {
   BookOpen,
   Download,
+  Eye,
   GraduationCap,
   ImagePlus,
   LayoutTemplate,
   Loader2,
   Phone,
+  Plus,
   RotateCcw,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Trash2,
   UserCheck,
 } from 'lucide-react';
-import { compressImageFileToDataUrl } from '../../services/storeService';
+import {
+  compressImageFileToDataUrl,
+  saveSiteInspiration,
+} from '../../services/storeService';
 import {
   DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_INSPIRATION,
+  INSPIRATION_LIMITS,
   SCHEMA_LIMITS,
   SITE_CONTENT_LIMITS,
+  type InspirationItem,
   type SiteContent,
+  type SiteInspirationConfig,
   type StoreSettings,
 } from '../../types/bookStore';
+import { InspirationModal } from '../InspirationModal';
 import { AdminSubjectHeader } from './AdminShared';
 
-type CmsSection = 'brand' | 'hero_shop' | 'founder' | 'training_footer';
+type CmsSection = 'brand' | 'hero_shop' | 'founder' | 'training_footer' | 'inspiration';
 
 interface SiteContentManagerViewProps {
   siteContentForm: Omit<SiteContent, 'updatedAt'>;
@@ -36,6 +47,8 @@ interface SiteContentManagerViewProps {
   onResetDefaults: () => void;
   onError: (msg: string) => void;
   onOpenBooksSettings: () => void;
+  inspirationConfig?: Omit<SiteInspirationConfig, 'updatedAt'>;
+  onInspirationSaved?: (next: Omit<SiteInspirationConfig, 'updatedAt'>) => void;
 }
 
 export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
@@ -49,9 +62,85 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
   onResetDefaults,
   onError,
   onOpenBooksSettings,
+  inspirationConfig,
+  onInspirationSaved,
 }) => {
   const [section, setSection] = useState<CmsSection>('brand');
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [inspForm, setInspForm] = useState<Omit<SiteInspirationConfig, 'updatedAt'>>(
+    () =>
+      inspirationConfig
+        ? { ...inspirationConfig, items: inspirationConfig.items.map((it) => ({ ...it })) }
+        : { ...DEFAULT_SITE_INSPIRATION, items: DEFAULT_SITE_INSPIRATION.items.map((it) => ({ ...it })) }
+  );
+  const [savingInsp, setSavingInsp] = useState(false);
+  const [inspSavedMsg, setInspSavedMsg] = useState('');
+  const [previewInspOpen, setPreviewInspOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (inspirationConfig) {
+      setInspForm({
+        ...inspirationConfig,
+        items: inspirationConfig.items.map((it) => ({ ...it })),
+      });
+    }
+  }, [inspirationConfig]);
+
+  const handleSaveInspiration = async (bumpRevision = false) => {
+    onError('');
+    setInspSavedMsg('');
+    setSavingInsp(true);
+    try {
+      const payload: Omit<SiteInspirationConfig, 'updatedAt'> = {
+        ...inspForm,
+        revision: bumpRevision
+          ? Math.min(100000, (inspForm.revision || 1) + 1)
+          : inspForm.revision || 1,
+      };
+      const saved = await saveSiteInspiration(payload);
+      setInspForm(saved);
+      onInspirationSaved?.(saved);
+      setInspSavedMsg(
+        bumpRevision
+          ? 'সেভ হয়েছে এবং সব ভিজিটর ও ইউজারের জন্য পুনরায় দেখানো চালু হয়েছে!'
+          : saved.enabled
+          ? 'হাদিস ও অনুপ্রেরণা মডেল সেভ ও চালু (ON) হয়েছে!'
+          : 'হাদিস মডেল সেভ করা হয়েছে (বর্তমানে বন্ধ / OFF)।'
+      );
+      window.setTimeout(() => setInspSavedMsg(''), 4500);
+    } catch (err) {
+      onError(
+        err instanceof Error ? err.message : 'হাদিস মডেল সেভ করা যায়নি।'
+      );
+    } finally {
+      setSavingInsp(false);
+    }
+  };
+
+  const handleUpdateInspItem = (
+    idx: number,
+    patch: Partial<InspirationItem>
+  ) => {
+    setInspForm((prev) => ({
+      ...prev,
+      items: prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+    }));
+  };
+
+  const handleAddInspItem = () => {
+    if (inspForm.items.length >= INSPIRATION_LIMITS.maxItems) return;
+    setInspForm((prev) => ({
+      ...prev,
+      items: [...prev.items, { title: '', text: '', source: '' }],
+    }));
+  };
+
+  const handleRemoveInspItem = (idx: number) => {
+    setInspForm((prev) => ({
+      ...prev,
+      items: prev.items.filter((_, i) => i !== idx),
+    }));
+  };
 
   const handleImageFileChange = async (
     field:
@@ -194,7 +283,7 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
       />
 
       {/* Section Switcher */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
         <button
           type="button"
           onClick={() => setSection('brand')}
@@ -243,11 +332,293 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
           <GraduationCap className="w-3.5 h-3.5" />
           <span>Training, Legal &amp; Footer</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setSection('inspiration')}
+          className={`flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold rounded-md border cursor-pointer ${
+            section === 'inspiration'
+              ? 'bg-emerald-700 text-white border-emerald-700'
+              : 'bg-emerald-50/70 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>হাদিস ও অনুপ্রেরণা মডেল</span>
+        </button>
       </div>
+
+      {section === 'inspiration' ? (
+        <div className="bg-white border border-emerald-200 rounded-lg p-5 sm:p-6 space-y-5">
+          {/* Enable Checkbox (ঠিক চিহ্ন) */}
+          <label className="flex items-start gap-3 p-4 rounded-xl border border-emerald-200 bg-emerald-50/60 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={inspForm.enabled}
+              onChange={(e) =>
+                setInspForm((prev) => ({ ...prev, enabled: e.target.checked }))
+              }
+              className="mt-0.5 w-5 h-5 accent-emerald-700 rounded cursor-pointer shrink-0"
+            />
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-emerald-950">
+                হাদিস ও অনুপ্রেরণামূলক ওয়েলকাম মডেল চালু করুন (ঠিক চিহ্ন দিলে শো করবে)
+              </p>
+              <p className="text-xs text-emerald-800/90 leading-relaxed">
+                নতুন ভিজিটর ও প্রথমবার লগইন করার সময় ড্যাশবোর্ডে এই টপ মডেলটি একবার দেখাবে। পড়ে Skip বা বন্ধ করলে আর দেখাবে না; আবার লগআউট করে পুনরায় লগইন করলে একবার দেখাবে।
+              </p>
+            </div>
+          </label>
+
+          {/* Header & Text Settings */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                উপরের ছোট ব্যাজ (Eyebrow)
+              </label>
+              <input
+                type="text"
+                maxLength={INSPIRATION_LIMITS.eyebrow}
+                value={inspForm.eyebrow}
+                onChange={(e) =>
+                  setInspForm((prev) => ({ ...prev, eyebrow: e.target.value }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                মডেলের মূল শিরোনাম (Heading) *
+              </label>
+              <input
+                type="text"
+                maxLength={INSPIRATION_LIMITS.heading}
+                value={inspForm.heading}
+                onChange={(e) =>
+                  setInspForm((prev) => ({ ...prev, heading: e.target.value }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                ভূমিকা / উপশিরোনাম (Subtitle)
+              </label>
+              <textarea
+                rows={2}
+                maxLength={INSPIRATION_LIMITS.subtitle}
+                value={inspForm.subtitle}
+                onChange={(e) =>
+                  setInspForm((prev) => ({ ...prev, subtitle: e.target.value }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* Hadith Items Editor */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  হাদিস ও কুরআনের বাণীসমূহ ({inspForm.items.length} / {INSPIRATION_LIMITS.maxItems})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  যেকোনো বাণী এডিট করুন, মুছুন বা নতুন বাণী যোগ করুন।
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInspForm((prev) => ({
+                      ...prev,
+                      ...DEFAULT_SITE_INSPIRATION,
+                      enabled: prev.enabled,
+                      revision: prev.revision,
+                      items: DEFAULT_SITE_INSPIRATION.items.map((it) => ({ ...it })),
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>ডিফল্ট হাদিস আনুন</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={inspForm.items.length >= INSPIRATION_LIMITS.maxItems}
+                  onClick={handleAddInspItem}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white rounded-md cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>নতুন বাণী যোগ</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {inspForm.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0B1F4D]">
+                      বাণী #{idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveInspItem(idx)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:text-rose-800 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>মুছুন</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      maxLength={INSPIRATION_LIMITS.itemTitle}
+                      placeholder="শিরোনাম (যেমন: নিজ হাতের হালাল উপার্জন)"
+                      value={item.title}
+                      onChange={(e) =>
+                        handleUpdateInspItem(idx, { title: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-md"
+                    />
+                    <input
+                      type="text"
+                      maxLength={INSPIRATION_LIMITS.itemSource}
+                      placeholder="সূত্র (যেমন: সহীহ বুখারী)"
+                      value={item.source}
+                      onChange={(e) =>
+                        handleUpdateInspItem(idx, { source: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-md"
+                    />
+                    <textarea
+                      rows={2}
+                      maxLength={INSPIRATION_LIMITS.itemText}
+                      placeholder="হাদিস বা বাণীর মূল কথা..."
+                      value={item.text}
+                      onChange={(e) =>
+                        handleUpdateInspItem(idx, { text: e.target.value })
+                      }
+                      className="sm:col-span-2 w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Closing Quote & Button Labels */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-200">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                নিচের অনুপ্রেরণামূলক বাক্য (Closing Quote)
+              </label>
+              <input
+                type="text"
+                maxLength={INSPIRATION_LIMITS.closingQuote}
+                value={inspForm.closingQuote}
+                onChange={(e) =>
+                  setInspForm((prev) => ({
+                    ...prev,
+                    closingQuote: e.target.value,
+                  }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Skip বাটনের লেখা
+              </label>
+              <input
+                type="text"
+                maxLength={INSPIRATION_LIMITS.skipLabel}
+                value={inspForm.skipLabel}
+                onChange={(e) =>
+                  setInspForm((prev) => ({
+                    ...prev,
+                    skipLabel: e.target.value,
+                  }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                বন্ধ বাটনের লেখা
+              </label>
+              <input
+                type="text"
+                maxLength={INSPIRATION_LIMITS.closeLabel}
+                value={inspForm.closeLabel}
+                onChange={(e) =>
+                  setInspForm((prev) => ({
+                    ...prev,
+                    closeLabel: e.target.value,
+                  }))
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* Action Bar */}
+          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPreviewInspOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold rounded-md cursor-pointer"
+              >
+                <Eye className="w-4 h-4 text-[#0B1F4D]" />
+                <span>মডেল প্রিভিউ দেখুন</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingInsp}
+                onClick={() => void handleSaveInspiration(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold rounded-md cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>সেভ করে সবাইকে আবার দেখান</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              disabled={savingInsp}
+              onClick={() => void handleSaveInspiration(false)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-400 text-white text-sm font-semibold rounded-md cursor-pointer"
+            >
+              {savingInsp && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save Hadith Modal</span>
+            </button>
+          </div>
+
+          {inspSavedMsg && (
+            <div className="flex items-center gap-2 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-3.5 py-2.5">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>{inspSavedMsg}</span>
+            </div>
+          )}
+
+          <InspirationModal
+            isOpen={previewInspOpen}
+            config={inspForm}
+            previewBadge
+            onClose={() => setPreviewInspOpen(false)}
+            onSkip={() => setPreviewInspOpen(false)}
+          />
+        </div>
+      ) : null}
 
       <form
         onSubmit={onSaveSiteContent}
-        className="bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-6"
+        className={`bg-white border border-slate-200 rounded-lg p-5 sm:p-6 space-y-6 ${
+          section === 'inspiration' ? 'hidden' : ''
+        }`}
       >
         {section === 'brand' && (
           <div className="space-y-5">

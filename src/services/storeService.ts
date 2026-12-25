@@ -30,10 +30,12 @@ import {
   BOTH_BOOKS_ITEM_ID,
   DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_INSPIRATION,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatCustomerId,
   formatSupportContact,
+  INSPIRATION_LIMITS,
   IPHONE_BOOK_ITEM_ID,
   normalizeMfsMode,
   SCHEMA_LIMITS,
@@ -52,6 +54,8 @@ import {
   type AnnouncementTone,
   type BookId,
   type CertificateProgramType,
+  type InspirationItem,
+  type SiteInspirationConfig,
   type CertificateRecord,
   type CertificateStatus,
   type ChatSenderRole,
@@ -6088,6 +6092,104 @@ export async function saveSiteContent(
     return clean;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'siteContent (core + showcase)');
+  }
+}
+
+export function normalizeSiteInspiration(
+  raw?: Record<string, unknown> | null
+): Omit<SiteInspirationConfig, 'updatedAt'> {
+  if (!raw) return { ...DEFAULT_SITE_INSPIRATION, items: [...DEFAULT_SITE_INSPIRATION.items] };
+  const rawItems = Array.isArray(raw.items) ? raw.items : null;
+  const items: InspirationItem[] = rawItems
+    ? rawItems
+        .slice(0, INSPIRATION_LIMITS.maxItems)
+        .map((entry) => {
+          const rec = (entry ?? {}) as Record<string, unknown>;
+          return {
+            title: String(rec.title ?? '').trim().slice(0, INSPIRATION_LIMITS.itemTitle),
+            text: String(rec.text ?? '').trim().slice(0, INSPIRATION_LIMITS.itemText),
+            source: String(rec.source ?? '').trim().slice(0, INSPIRATION_LIMITS.itemSource),
+          };
+        })
+        .filter((it) => it.text.length > 0)
+    : [...DEFAULT_SITE_INSPIRATION.items];
+
+  const revNum = Math.floor(Number(raw.revision ?? DEFAULT_SITE_INSPIRATION.revision));
+  const revision = Number.isFinite(revNum) && revNum >= 1 && revNum <= 100000 ? revNum : 1;
+
+  return {
+    enabled: Boolean(raw.enabled ?? DEFAULT_SITE_INSPIRATION.enabled),
+    revision,
+    eyebrow: String(raw.eyebrow ?? DEFAULT_SITE_INSPIRATION.eyebrow).slice(0, INSPIRATION_LIMITS.eyebrow),
+    heading: String(raw.heading ?? DEFAULT_SITE_INSPIRATION.heading).slice(0, INSPIRATION_LIMITS.heading) || DEFAULT_SITE_INSPIRATION.heading,
+    subtitle: String(raw.subtitle ?? DEFAULT_SITE_INSPIRATION.subtitle).slice(0, INSPIRATION_LIMITS.subtitle),
+    closingQuote: String(raw.closingQuote ?? DEFAULT_SITE_INSPIRATION.closingQuote).slice(0, INSPIRATION_LIMITS.closingQuote),
+    skipLabel: String(raw.skipLabel ?? DEFAULT_SITE_INSPIRATION.skipLabel).slice(0, INSPIRATION_LIMITS.skipLabel) || DEFAULT_SITE_INSPIRATION.skipLabel,
+    closeLabel: String(raw.closeLabel ?? DEFAULT_SITE_INSPIRATION.closeLabel).slice(0, INSPIRATION_LIMITS.closeLabel) || DEFAULT_SITE_INSPIRATION.closeLabel,
+    items,
+  };
+}
+
+export function subscribeToSiteInspiration(
+  onData: (config: Omit<SiteInspirationConfig, 'updatedAt'>, loaded: boolean) => void
+): () => void {
+  return onSnapshot(
+    doc(db, 'siteContent', 'inspiration'),
+    (snap) => {
+      if (snap.exists()) {
+        onData(normalizeSiteInspiration(snap.data() as Record<string, unknown>), true);
+      } else {
+        onData(normalizeSiteInspiration(null), true);
+      }
+    },
+    (error) => {
+      console.warn('siteContent/inspiration read fallback:', error);
+      onData(normalizeSiteInspiration(null), true);
+    }
+  );
+}
+
+export async function saveSiteInspiration(
+  input: Omit<SiteInspirationConfig, 'updatedAt'>
+): Promise<Omit<SiteInspirationConfig, 'updatedAt'>> {
+  const s = (v: string | undefined, max: number, fb: string) => {
+    const t = (v ?? '').trim().slice(0, max);
+    return t || fb.slice(0, max);
+  };
+  const sOpt = (v: string | undefined, max: number) => (v ?? '').trim().slice(0, max);
+
+  const cleanItems: InspirationItem[] = (input.items ?? [])
+    .map((it) => ({
+      title: sOpt(it.title, INSPIRATION_LIMITS.itemTitle),
+      text: sOpt(it.text, INSPIRATION_LIMITS.itemText),
+      source: sOpt(it.source, INSPIRATION_LIMITS.itemSource),
+    }))
+    .filter((it) => it.text.length > 0)
+    .slice(0, INSPIRATION_LIMITS.maxItems);
+
+  const rawRev = Math.floor(Number(input.revision ?? 1));
+  const cleanRev = Number.isFinite(rawRev) && rawRev >= 1 && rawRev <= 100000 ? rawRev : 1;
+
+  const clean: Omit<SiteInspirationConfig, 'updatedAt'> = {
+    enabled: Boolean(input.enabled),
+    revision: cleanRev,
+    eyebrow: sOpt(input.eyebrow, INSPIRATION_LIMITS.eyebrow),
+    heading: s(input.heading, INSPIRATION_LIMITS.heading, DEFAULT_SITE_INSPIRATION.heading),
+    subtitle: sOpt(input.subtitle, INSPIRATION_LIMITS.subtitle),
+    closingQuote: sOpt(input.closingQuote, INSPIRATION_LIMITS.closingQuote),
+    skipLabel: s(input.skipLabel, INSPIRATION_LIMITS.skipLabel, DEFAULT_SITE_INSPIRATION.skipLabel),
+    closeLabel: s(input.closeLabel, INSPIRATION_LIMITS.closeLabel, DEFAULT_SITE_INSPIRATION.closeLabel),
+    items: cleanItems,
+  };
+
+  try {
+    await setDoc(doc(db, 'siteContent', 'inspiration'), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+    return clean;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'siteContent/inspiration');
   }
 }
 

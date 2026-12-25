@@ -266,6 +266,73 @@ export interface SiteContent {
   updatedAt?: Timestamp;
 }
 
+export interface InspirationItem {
+  title: string;
+  text: string;
+  source: string;
+}
+
+export interface SiteInspirationConfig {
+  enabled: boolean;
+  revision: number;
+  eyebrow: string;
+  heading: string;
+  subtitle: string;
+  closingQuote: string;
+  skipLabel: string;
+  closeLabel: string;
+  items: InspirationItem[];
+  updatedAt?: Timestamp;
+}
+
+export const INSPIRATION_LIMITS = {
+  eyebrow: 80,
+  heading: 140,
+  subtitle: 240,
+  closingQuote: 240,
+  skipLabel: 40,
+  closeLabel: 40,
+  itemTitle: 100,
+  itemText: 500,
+  itemSource: 120,
+  maxItems: 8,
+} as const;
+
+export const DEFAULT_SITE_INSPIRATION: Omit<SiteInspirationConfig, 'updatedAt'> = {
+  enabled: false,
+  revision: 1,
+  eyebrow: 'শিক্ষা ও হালাল পেশার অনুপ্রেরণা',
+  heading: 'বিসমিল্লাহির রাহমানির রাহিম — শিখুন দক্ষতা ও সততার সাথে',
+  subtitle:
+    'মোবাইল সার্ভিসিংয়ের প্রতিটি শিক্ষার্থী ও টেকনিশিয়ানের জন্য জ্ঞান অর্জন এবং হালাল উপার্জন সম্পর্কে মূল্যবান ইসলামিক বাণী:',
+  items: [
+    {
+      title: 'নিজ হাতের হালাল উপার্জন',
+      text: 'নিজ হাতের উপার্জিত খাদ্যের চেয়ে উত্তম খাদ্য কেউ কখনো গ্রহণ করেনি।',
+      source: 'সহীহ বুখারী',
+    },
+    {
+      title: 'জ্ঞান অর্জনের গুরুত্ব',
+      text: 'প্রত্যেক মুসলিমের ওপর জ্ঞান অর্জন করা ফরজ।',
+      source: 'সুনানে ইবনে মাজাহ',
+    },
+    {
+      title: 'কাজে নিখুঁত হওয়া',
+      text: 'আল্লাহ তাআলা পছন্দ করেন যে, যখন তোমাদের কেউ কোনো কাজ করে, সে যেন তা নিখুঁতভাবে করে।',
+      source: 'শুআবুল ঈমান, বাইহাকি',
+    },
+    {
+      title: 'জ্ঞান বৃদ্ধির দোয়া',
+      text: 'রব্বি যিদনি ইলমা — হে আমার প্রতিপালক! আমার জ্ঞান বৃদ্ধি করে দিন।',
+      source: 'সূরা ত্বাহা: ১১৪',
+    },
+  ],
+  closingQuote:
+    'হালাল রিজিকের পথে দক্ষতাই সবচেয়ে বড় শক্তি — শিখুন নিখুঁতভাবে, সেবা দিন সততার সাথে।',
+  skipLabel: 'Skip করুন',
+  closeLabel: 'পড়েছি, বন্ধ করুন',
+};
+
 export interface WalletRecord {
   uid: string;
   email: string;

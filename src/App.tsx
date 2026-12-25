@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onIdTokenChanged, type User } from 'firebase/auth';
 import {
   ArrowRight,
@@ -35,6 +35,7 @@ import { CheckoutModal } from './components/CheckoutModal';
 import { ComboBundlesSection } from './components/ComboBundlesSection';
 import { EcommerceShopView, toCartItem } from './components/EcommerceShopView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { InspirationModal } from './components/InspirationModal';
 import { LegalComplianceNotice } from './components/LegalComplianceNotice';
 import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
@@ -80,6 +81,7 @@ import {
   subscribeToMyTrainingApplications,
   subscribeToMyWallet,
   subscribeToSiteContent,
+  subscribeToSiteInspiration,
   subscribeToStoreSettings,
 } from './services/storeService';
 import {
@@ -91,6 +93,7 @@ import {
   BOOK_ITEM_ID,
   DEFAULT_IPHONE_BOOK_SETTINGS,
   DEFAULT_SITE_CONTENT,
+  DEFAULT_SITE_INSPIRATION,
   DEFAULT_SOFTWARE_BOOK_SETTINGS,
   DEFAULT_STORE_SETTINGS,
   formatSupportContact,
@@ -105,6 +108,7 @@ import {
   type OrderRecord,
   type RefundRequestRecord,
   type SiteContent,
+  type SiteInspirationConfig,
   type StoreProductRecord,
   type StoreSettings,
   type SupportThreadRecord,
@@ -203,6 +207,13 @@ function AppShell() {
   const [siteContent, setSiteContent] = useState<SiteContent>(
     DEFAULT_SITE_CONTENT
   );
+  const [inspirationConfig, setInspirationConfig] = useState<
+    Omit<SiteInspirationConfig, 'updatedAt'>
+  >(DEFAULT_SITE_INSPIRATION);
+  const [inspirationLoaded, setInspirationLoaded] = useState(false);
+  const [inspirationModalOpen, setInspirationModalOpen] = useState(false);
+  const skipGuestInspirationAfterLogoutRef = useRef(false);
+  const dismissInspirationRef = useRef<() => void>(() => {});
   const [selectedBookId, setSelectedBookId] = useState<BookId>(BOOK_ITEM_ID);
   const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
   const [myRefundRequests, setMyRefundRequests] = useState<
@@ -294,6 +305,7 @@ function AppShell() {
     auth: false,
     checkout: false,
     notice: false,
+    inspiration: false,
     cart: false,
     chat: false,
     drawer: false,
@@ -516,6 +528,7 @@ function AppShell() {
       auth: authModalOpen,
       checkout: Boolean(checkoutItem),
       notice: noticeBoardOpen,
+      inspiration: inspirationModalOpen,
       cart: cartOpen,
       chat: isChatOpen,
       drawer: mobileDrawerOpen,
@@ -524,6 +537,7 @@ function AppShell() {
     authModalOpen,
     checkoutItem,
     noticeBoardOpen,
+    inspirationModalOpen,
     cartOpen,
     isChatOpen,
     mobileDrawerOpen,
@@ -681,6 +695,7 @@ function AppShell() {
       (authModalOpen ? 1 : 0) +
       (checkoutItem ? 1 : 0) +
       (noticeBoardOpen ? 1 : 0) +
+      (inspirationModalOpen ? 1 : 0) +
       (cartOpen ? 1 : 0) +
       (isChatOpen ? 1 : 0) +
       (mobileDrawerOpen ? 1 : 0);
@@ -718,6 +733,7 @@ function AppShell() {
     authModalOpen,
     checkoutItem,
     noticeBoardOpen,
+    inspirationModalOpen,
     cartOpen,
     isChatOpen,
     mobileDrawerOpen,
@@ -738,6 +754,10 @@ function AppShell() {
       }
       if (ov.notice) {
         setNoticeBoardOpen(false);
+        return true;
+      }
+      if (ov.inspiration) {
+        dismissInspirationRef.current();
         return true;
       }
       if (ov.cart) {
@@ -897,13 +917,83 @@ function AppShell() {
       'iphone_book'
     );
     const unsubSiteContent = subscribeToSiteContent(setSiteContent);
+    const unsubInspiration = subscribeToSiteInspiration((cfg, loaded) => {
+      setInspirationConfig(cfg);
+      if (loaded) setInspirationLoaded(true);
+    });
     return () => {
       unsubMain();
       unsubSoftware();
       unsubIphone();
       unsubSiteContent();
+      unsubInspiration();
     };
   }, []);
+
+  const getInspirationDismissKey = useCallback(
+    (uid: string | null, revision: number) =>
+      uid
+        ? `alamin_inspiration_dismissed_user_${uid}_r${revision}`
+        : `alamin_inspiration_dismissed_guest_r${revision}`,
+    []
+  );
+
+  const handleDismissInspiration = useCallback(() => {
+    try {
+      localStorage.setItem(
+        getInspirationDismissKey(user?.uid ?? null, inspirationConfig.revision),
+        '1'
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+    setInspirationModalOpen(false);
+  }, [getInspirationDismissKey, inspirationConfig.revision, user?.uid]);
+
+  useEffect(() => {
+    dismissInspirationRef.current = handleDismissInspiration;
+  }, [handleDismissInspiration]);
+
+  // Show Hadith & inspiration modal once for new visitors and once per login (when enabled by admin)
+  useEffect(() => {
+    if (!authReady || !inspirationLoaded) return;
+    if (!inspirationConfig.enabled) {
+      setInspirationModalOpen(false);
+      return;
+    }
+    if (activeView !== 'storefront' && activeView !== 'account') return;
+    if (authModalOpen || pendingEmailLinkCompletion) return;
+
+    if (user) {
+      skipGuestInspirationAfterLogoutRef.current = false;
+    } else if (skipGuestInspirationAfterLogoutRef.current) {
+      return;
+    }
+
+    const key = getInspirationDismissKey(
+      user?.uid ?? null,
+      inspirationConfig.revision
+    );
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(key) === '1';
+    } catch {
+      dismissed = false;
+    }
+    if (!dismissed) {
+      setInspirationModalOpen(true);
+    }
+  }, [
+    authReady,
+    inspirationLoaded,
+    inspirationConfig.enabled,
+    inspirationConfig.revision,
+    activeView,
+    authModalOpen,
+    pendingEmailLinkCompletion,
+    user,
+    getInspirationDismissKey,
+  ]);
 
   const refreshPublishedNotices = () => {
     void fetchPublishedNotices()
@@ -1157,6 +1247,22 @@ function AppShell() {
   const handleSignOut = async () => {
     setAuthError('');
     setPendingEmailLinkCompletion(false);
+    setInspirationModalOpen(false);
+    const signingOutUid = user?.uid ?? null;
+    if (signingOutUid) {
+      skipGuestInspirationAfterLogoutRef.current = true;
+      try {
+        const prefix = `alamin_inspiration_dismissed_user_${signingOutUid}_`;
+        const keysToRemove: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(prefix)) keysToRemove.push(k);
+        }
+        keysToRemove.forEach((k) => localStorage.removeItem(k));
+      } catch {
+        // Ignore storage access errors
+      }
+    }
     await signOutUser();
     if (activeView === 'admin') {
       setActiveView('storefront');
@@ -2142,6 +2248,7 @@ function AppShell() {
             softwareSettings={softwareSettings}
             iphoneSettings={iphoneSettings}
             siteContent={siteContent}
+            inspirationConfig={inspirationConfig}
             initialTab={adminTab}
             onTabChange={setAdminTab}
             liveOrders={adminOrders}
@@ -2153,6 +2260,7 @@ function AppShell() {
             onSoftwareSettingsSaved={setSoftwareSettings}
             onIphoneSettingsSaved={setIphoneSettings}
             onSiteContentSaved={setSiteContent}
+            onInspirationSaved={setInspirationConfig}
             onNoticesChanged={refreshPublishedNotices}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
@@ -2417,6 +2525,13 @@ function AppShell() {
             setActiveView(target);
           }
         }}
+      />
+
+      <InspirationModal
+        isOpen={inspirationModalOpen}
+        config={inspirationConfig}
+        onClose={handleDismissInspiration}
+        onSkip={handleDismissInspiration}
       />
 
       {exitToastVisible && (

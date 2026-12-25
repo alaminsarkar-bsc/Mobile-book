@@ -156,6 +156,46 @@
         "updatedAt"
       ]
     },
+    "SiteContentInspiration": {
+      "title": "SiteContentInspiration",
+      "description": "Admin-controlled Islamic Hadith & motivational welcome modal configuration at siteContent/inspiration.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "revision": { "type": "number" },
+        "eyebrow": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "heading": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subtitle": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "closingQuote": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "skipLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "closeLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": { "type": "string", "minLength": 0, "maxLength": 100 },
+              "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "source": { "type": "string", "minLength": 0, "maxLength": 120 }
+            },
+            "required": ["title", "text", "source"]
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "enabled",
+        "revision",
+        "eyebrow",
+        "heading",
+        "subtitle",
+        "closingQuote",
+        "skipLabel",
+        "closeLabel",
+        "items",
+        "updatedAt"
+      ]
+    },
     "Wallet": {
       "title": "Wallet",
       "description": "Customer digital wallet holding admin-approved deposits for purchasing books, courses, and remote services.",
@@ -951,7 +991,7 @@
     },
     "/siteContent/{sectionId}": {
       "schema": { "$ref": "#/entities/SiteContentCore" },
-      "description": "Publicly readable front-end CMS content ('core' for brand/hero/founder/legal/footer, 'showcase' for shop & training sections)."
+      "description": "Publicly readable front-end CMS content ('core' for brand/hero/founder/legal/footer, 'showcase' for shop & training sections, 'inspiration' for welcome Hadith modal)."
     },
     "/wallets/{uid}": {
       "schema": { "$ref": "#/entities/Wallet" },
