@@ -10,6 +10,13 @@ import {
 } from 'lucide-react';
 import type { NoticeRecord, NoticeTargetView } from '../types/bookStore';
 
+export function isNoticeExpired(
+  notice: Pick<NoticeRecord, 'offerEndsAtMs'>,
+  nowMs: number
+): boolean {
+  return Boolean(notice.offerEndsAtMs > 0 && notice.offerEndsAtMs <= nowMs);
+}
+
 export function formatOfferCountdown(
   offerEndsAtMs: number,
   nowMs: number
@@ -83,12 +90,28 @@ export const NoticeBoardModal: React.FC<NoticeBoardModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setNowMs(Date.now());
-    const hasActiveTimer = notices.some((n) => n.offerEndsAtMs > Date.now());
+    const now = Date.now();
+    setNowMs(now);
+    const hasActiveTimer = notices.some((n) => n.offerEndsAtMs > now);
     if (!hasActiveTimer) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      const tick = Date.now();
+      setNowMs(tick);
+      if (!notices.some((n) => n.offerEndsAtMs > tick)) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [isOpen, notices]);
+
+  const visibleNotices = notices.filter((n) => !isNoticeExpired(n, nowMs));
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (notices.length > 0 && visibleNotices.length === 0) {
+      onClose();
+    }
+  }, [isOpen, notices.length, visibleNotices.length, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -140,7 +163,7 @@ export const NoticeBoardModal: React.FC<NoticeBoardModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          {notices.length === 0 ? (
+          {visibleNotices.length === 0 ? (
             <div className="text-center py-10 space-y-2">
               <Sparkles className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-sm font-semibold text-slate-800">
@@ -151,7 +174,7 @@ export const NoticeBoardModal: React.FC<NoticeBoardModalProps> = ({
               </p>
             </div>
           ) : (
-            notices.map((notice) => {
+            visibleNotices.map((notice) => {
               const tone = TONE_CLASSES[notice.tone] || TONE_CLASSES.info;
               const countdown = formatOfferCountdown(notice.offerEndsAtMs, nowMs);
               const hasCta = Boolean(notice.ctaLabel && notice.ctaView);

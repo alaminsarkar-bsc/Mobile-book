@@ -40,7 +40,7 @@ import {
   type ReviewRecord,
   type ReviewTargetType,
 } from '../../types/bookStore';
-import { formatOfferCountdown } from '../NoticeBoardModal';
+import { formatOfferCountdown, isNoticeExpired } from '../NoticeBoardModal';
 import { AdminSearchBar, AdminSubjectHeader } from './AdminShared';
 
 // ==================== 1. COMBO BUNDLES MANAGER ====================
@@ -785,7 +785,9 @@ export const NoticesManagerView: React.FC<{
       ) : (
         <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg overflow-hidden">
           {notices.map((n) => {
-            const countdown = formatOfferCountdown(n.offerEndsAtMs, Date.now());
+            const nowMs = Date.now();
+            const countdown = formatOfferCountdown(n.offerEndsAtMs, nowMs);
+            const expired = isNoticeExpired(n, nowMs);
             return (
               <div
                 key={n.id}
@@ -801,12 +803,18 @@ export const NoticesManagerView: React.FC<{
                     )}
                     <span
                       className={
-                        n.isPublished
+                        expired
+                          ? 'text-rose-700 font-bold uppercase'
+                          : n.isPublished
                           ? 'text-emerald-700 font-bold uppercase'
                           : 'text-slate-400 uppercase'
                       }
                     >
-                      {n.isPublished ? 'Published' : 'Draft'}
+                      {expired
+                        ? 'Expired (Hidden)'
+                        : n.isPublished
+                        ? 'Published'
+                        : 'Draft'}
                     </span>
                     <span className="text-slate-400 uppercase">· {n.tone}</span>
                     {countdown && (

@@ -6967,7 +6967,10 @@ export async function fetchPublishedNotices(): Promise<NoticeRecord[]> {
       limit(30)
     );
     const snap = await getDocs(q);
-    const list = snap.docs.map((d) => mapNoticeDoc(d.id, d.data()));
+    const now = Date.now();
+    const list = snap.docs
+      .map((d) => mapNoticeDoc(d.id, d.data()))
+      .filter((n) => !(n.offerEndsAtMs > 0 && n.offerEndsAtMs <= now));
     list.sort((a, b) => {
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return (b.updatedAt?.toMillis?.() ?? 0) - (a.updatedAt?.toMillis?.() ?? 0);

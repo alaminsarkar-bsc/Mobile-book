@@ -41,6 +41,7 @@ import { LiveTrainingView } from './components/LiveTrainingView';
 import { Navbar, type AppView } from './components/Navbar';
 import {
   formatOfferCountdown,
+  isNoticeExpired,
   NoticeBoardModal,
   stripInlineMarkdown,
 } from './components/NoticeBoardModal';
@@ -1024,18 +1025,49 @@ function AppShell() {
     };
   }, [authReady, user, authRevision]);
 
+  const activeNotices = useMemo(
+    () => publishedNotices.filter((n) => !isNoticeExpired(n, liveNowMs)),
+    [publishedNotices, liveNowMs]
+  );
+
   const pinnedNotice = useMemo(
-    () =>
-      publishedNotices.find((n) => n.isPinned) ?? publishedNotices[0] ?? null,
-    [publishedNotices]
+    () => activeNotices.find((n) => n.isPinned) ?? activeNotices[0] ?? null,
+    [activeNotices]
   );
 
   useEffect(() => {
-    if (!pinnedNotice || pinnedNotice.offerEndsAtMs <= Date.now()) return;
-    setLiveNowMs(Date.now());
-    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [pinnedNotice]);
+    const now = Date.now();
+    const hasFutureTimer = publishedNotices.some((n) => n.offerEndsAtMs > now);
+    if (!hasFutureTimer) return;
+    setLiveNowMs(now);
+    const timer = window.setInterval(() => {
+      const tick = Date.now();
+      setLiveNowMs(tick);
+      if (!publishedNotices.some((n) => n.offerEndsAtMs > tick)) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setLiveNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [publishedNotices]);
+
+  useEffect(() => {
+    if (
+      noticeBoardOpen &&
+      publishedNotices.length > 0 &&
+      activeNotices.length === 0
+    ) {
+      setNoticeBoardOpen(false);
+    }
+  }, [noticeBoardOpen, publishedNotices.length, activeNotices.length]);
 
   // Subscribe to current buyer's own orders, wallet, refund, training, device & certificate records when verified
   useEffect(() => {
@@ -1408,7 +1440,7 @@ function AppShell() {
                   </button>
                 )}
 
-                {publishedNotices.length > 0 && (
+                {activeNotices.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setNoticeBoardOpen(true)}
@@ -1416,7 +1448,7 @@ function AppShell() {
                   >
                     <BellRing className="w-3 h-3" />
                     <span className="tabular-nums">
-                      Notices ({publishedNotices.length})
+                      Notices ({activeNotices.length})
                     </span>
                   </button>
                 )}
@@ -2515,7 +2547,7 @@ function AppShell() {
 
       <NoticeBoardModal
         isOpen={noticeBoardOpen}
-        notices={publishedNotices}
+        notices={activeNotices}
         onClose={() => setNoticeBoardOpen(false)}
         onNavigate={(target) => {
           if (target === 'account') {
