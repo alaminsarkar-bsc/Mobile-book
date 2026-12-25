@@ -2001,6 +2001,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         {/* PDF Canvas Viewport */}
         <div
           ref={viewportScrollRef}
+          data-pdf-pinch-zone="true"
           className={`flex-1 overflow-auto touch-pan-x touch-pan-y reader-scroll select-none ${
             isFullscreen ? 'px-1 py-2 sm:p-4' : 'px-2 py-3 sm:p-6'
           }`}

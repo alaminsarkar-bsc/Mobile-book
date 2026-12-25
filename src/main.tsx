@@ -12,6 +12,55 @@ if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('pwa-prompt-ready'));
   });
 
+  // Lock page/tab zoom on mobile & installed PWA (iOS Safari ignores user-scalable=no)
+  const isInsidePdfPinchZone = (target: EventTarget | null) =>
+    target instanceof Element && Boolean(target.closest('[data-pdf-pinch-zone="true"]'));
+
+  const blockGesture = (e: Event) => {
+    if (isInsidePdfPinchZone(e.target)) return;
+    e.preventDefault();
+  };
+  document.addEventListener('gesturestart', blockGesture, { passive: false });
+  document.addEventListener('gesturechange', blockGesture, { passive: false });
+  document.addEventListener('gestureend', blockGesture, { passive: false });
+
+  document.addEventListener(
+    'touchmove',
+    (e: TouchEvent) => {
+      if (e.touches.length > 1 && !isInsidePdfPinchZone(e.target)) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  let lastTouchEndAt = 0;
+  let lastTouchX = 0;
+  let lastTouchY = 0;
+  document.addEventListener(
+    'touchend',
+    (e: TouchEvent) => {
+      if (e.touches.length > 0 || e.changedTouches.length !== 1) return;
+      const target = e.target;
+      if (
+        !(target instanceof Element) ||
+        target.closest('button, a, input, textarea, select, label, [role="button"], [data-pdf-pinch-zone="true"]')
+      ) {
+        return;
+      }
+      const now = Date.now();
+      const touch = e.changedTouches[0];
+      const movedDist = Math.hypot(touch.clientX - lastTouchX, touch.clientY - lastTouchY);
+      if (now - lastTouchEndAt > 0 && now - lastTouchEndAt < 280 && movedDist < 36) {
+        e.preventDefault();
+      }
+      lastTouchEndAt = now;
+      lastTouchX = touch.clientX;
+      lastTouchY = touch.clientY;
+    },
+    { passive: false }
+  );
+
   if ('serviceWorker' in navigator) {
     if (import.meta.env.PROD) {
       try {

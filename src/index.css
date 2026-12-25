@@ -16,6 +16,9 @@
     scroll-behavior: smooth;
     overflow-x: clip;
     overscroll-behavior-y: contain;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
     font-feature-settings: "kern" 1, "liga" 1, "zero" 0;
@@ -61,6 +64,15 @@
 
   p, li {
     line-height: 1.65;
+  }
+}
+
+/* Prevent iOS Safari / mobile browsers from auto-zooming page when tapping inputs */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 
