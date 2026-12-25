@@ -39,102 +39,121 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="inspiration-modal-title"
-      className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-[3px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-emerald-200/80 overflow-hidden"
+        className="relative w-full max-w-lg sm:max-w-[560px] max-h-[90vh] flex flex-col rounded-[26px] bg-gradient-to-b from-[#FFFEFA] via-[#FFFDF6] to-[#F8F6EE] shadow-[0_28px_80px_-20px_rgba(2,18,44,0.6)] border border-amber-300/70 overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="relative bg-gradient-to-br from-[#0B1F4D] via-[#0F2F5E] to-[#065F46] text-white px-5 py-5 sm:px-6">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="বন্ধ করুন"
-            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        {/* Top ornamental emerald-navy accent bar */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#0B1F4D] via-[#0F766E] to-[#B45309] shrink-0" />
 
-          <div className="flex items-start gap-3 pr-8">
-            <div className="w-10 h-10 rounded-xl bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center shrink-0 mt-0.5">
-              <BookOpen className="w-5 h-5 text-emerald-200" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
-                {config.eyebrow && (
-                  <p className="text-[11px] font-semibold tracking-wide text-emerald-200">
-                    {config.eyebrow}
-                  </p>
-                )}
-                {previewBadge && (
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-400/25 text-amber-100 border border-amber-300/40">
-                    Admin Preview
-                  </span>
-                )}
-              </div>
-              <h2
-                id="inspiration-modal-title"
-                className="text-lg sm:text-xl font-bold leading-snug text-white"
-              >
-                {config.heading}
-              </h2>
-              {config.subtitle && (
-                <p className="text-xs sm:text-[13px] text-blue-100/90 mt-1.5 leading-relaxed">
-                  {config.subtitle}
-                </p>
-              )}
-            </div>
+        {/* Subtle inner framed edge */}
+        <div className="pointer-events-none absolute inset-2.5 rounded-[18px] border border-emerald-900/10" />
+
+        {/* Close button */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="বন্ধ করুন"
+          className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-emerald-50 text-slate-500 hover:text-emerald-900 border border-slate-200/80 shadow-xs flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Scrollable unified card canvas */}
+        <div className="relative flex-1 overflow-y-auto px-6 pt-7 pb-5 sm:px-9 sm:pt-8 sm:pb-6 text-center">
+          {/* Emblem & Header inside the single card */}
+          <div className="mx-auto mb-3.5 w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0B1F4D] to-[#065F46] text-amber-200 shadow-md ring-4 ring-emerald-700/10 flex items-center justify-center">
+            <BookOpen className="w-5 h-5" />
           </div>
-        </div>
 
-        {/* Hadith & Quote List */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-3 bg-slate-50/70">
-          {config.items.map((item, idx) => (
-            <div
-              key={`${idx}-${item.title}`}
-              className="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-xl p-3.5 sm:p-4 shadow-sm"
-            >
-              <div className="flex items-start gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                  {idx + 1}
-                </span>
-                <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-1.5">
+            {config.eyebrow && (
+              <p className="text-[11px] font-bold tracking-[0.06em] text-emerald-800">
+                {config.eyebrow}
+              </p>
+            )}
+            {previewBadge && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                Admin Preview
+              </span>
+            )}
+          </div>
+
+          <h2
+            id="inspiration-modal-title"
+            className="text-xl sm:text-[22px] font-bold leading-snug text-[#0B1F4D] px-4"
+          >
+            {config.heading}
+          </h2>
+
+          {config.subtitle && (
+            <p className="text-xs sm:text-[13px] text-slate-600 mt-1.5 leading-relaxed max-w-md mx-auto">
+              {config.subtitle}
+            </p>
+          )}
+
+          {/* Delicate top ornament divider */}
+          <div className="flex items-center justify-center gap-3 my-5">
+            <span className="h-px flex-1 max-w-[96px] bg-gradient-to-r from-transparent to-amber-400/70" />
+            <span className="w-1.5 h-1.5 rotate-45 bg-emerald-700" />
+            <span className="h-px flex-1 max-w-[96px] bg-gradient-to-l from-transparent to-amber-400/70" />
+          </div>
+
+          {/* All Hadiths & verses flowing together inside one card */}
+          <div className="max-w-md mx-auto">
+            {config.items.map((item, idx) => (
+              <React.Fragment key={`${idx}-${item.title}`}>
+                {idx > 0 && (
+                  <div className="flex items-center justify-center gap-2.5 my-4">
+                    <span className="h-px w-12 bg-emerald-900/12" />
+                    <span className="w-1 h-1 rotate-45 bg-amber-600/60" />
+                    <span className="h-px w-12 bg-emerald-900/12" />
+                  </div>
+                )}
+                <div className="px-1">
                   {item.title && (
-                    <p className="text-xs font-bold text-[#0B1F4D]">
+                    <p className="text-[11px] font-bold tracking-wide text-amber-800 mb-1">
                       {item.title}
                     </p>
                   )}
-                  <p className="text-sm sm:text-[15px] text-slate-800 font-medium leading-relaxed">
+                  <p className="text-[14.5px] sm:text-[15.5px] font-medium text-slate-800 leading-[1.7]">
                     “{item.text}”
                   </p>
                   {item.source && (
-                    <p className="text-[11px] font-semibold text-emerald-700 pt-0.5">
+                    <p className="text-[11.5px] font-semibold text-emerald-800/90 mt-1">
                       — {item.source}
                     </p>
                   )}
                 </div>
-              </div>
-            </div>
-          ))}
+              </React.Fragment>
+            ))}
+          </div>
 
+          {/* Closing motivational note woven into the bottom of the card */}
           {config.closingQuote && (
-            <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 border border-emerald-200 rounded-xl p-3.5 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-              <p className="text-xs sm:text-[13px] font-semibold text-emerald-950 leading-relaxed">
+            <div className="mt-6 pt-4 border-t border-emerald-800/15 max-w-md mx-auto">
+              <div className="inline-flex items-center gap-1.5 text-emerald-800 mb-1">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span className="text-[11px] font-bold tracking-wide">
+                  আমাদের প্রত্যাশা
+                </span>
+              </div>
+              <p className="text-[13px] sm:text-[13.5px] font-semibold text-[#0B1F4D] leading-relaxed">
                 {config.closingQuote}
               </p>
             </div>
           )}
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-5 py-3.5 sm:px-6 bg-white border-t border-slate-200 flex items-center justify-between gap-3">
+        {/* Clean card footer actions */}
+        <div className="relative z-10 px-5 py-3.5 sm:px-7 bg-white/80 backdrop-blur-xs border-t border-emerald-900/10 flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onSkip}
-            className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            className="px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/90 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
           >
             {config.skipLabel || 'Skip করুন'}
           </button>
@@ -142,9 +161,9 @@ export const InspirationModal: React.FC<InspirationModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0B1F4D] to-[#065F46] hover:opacity-95 text-white text-xs sm:text-sm font-semibold shadow-sm transition-opacity cursor-pointer"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-200" />
             <span>{config.closeLabel || 'পড়েছি, বন্ধ করুন'}</span>
           </button>
         </div>
