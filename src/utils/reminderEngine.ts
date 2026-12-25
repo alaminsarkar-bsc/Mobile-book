@@ -172,14 +172,16 @@ export async function fireNativeNotification(params: {
   body: string;
   tag: string;
   url?: string;
+  onClick?: () => void;
 }): Promise<boolean> {
   if (getNotificationPermissionSafe() !== 'granted') return false;
+  const targetUrl = params.url || './';
   const options: NotificationOptions = {
     body: params.body,
     icon: './pwa-192x192.png',
     badge: './pwa-192x192.png',
     tag: params.tag,
-    data: { url: params.url || './' },
+    data: { url: targetUrl },
   };
   try {
     if ('serviceWorker' in navigator) {
@@ -192,6 +194,7 @@ export async function fireNativeNotification(params: {
     const notif = new Notification(params.title, options);
     notif.onclick = () => {
       window.focus();
+      params.onClick?.();
       notif.close();
     };
     return true;

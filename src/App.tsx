@@ -405,6 +405,27 @@ function AppShell() {
     DeviceChangeRequestRecord[]
   >([]);
   const prevAdminTotalRef = useRef<number | null>(null);
+  const adminAlertsReadyRef = useRef(false);
+  const adminSeenRef = useRef({
+    orders: new Set<string>(),
+    training: new Set<string>(),
+    refunds: new Set<string>(),
+    devices: new Set<string>(),
+    chats: new Set<string>(),
+  });
+  const [adminAlertsEnabled, setAdminAlertsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alamin_admin_alerts_enabled') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [adminAlertToast, setAdminAlertToast] = useState<{
+    id: string;
+    title: string;
+    body: string;
+    tab: AdminTab;
+  } | null>(null);
   const visitorSessionIdRef = useRef<string>('');
   const lastVisitorUidRef = useRef<string>('');
 
@@ -1396,6 +1417,96 @@ function AppShell() {
     adminDeviceChangeRequests,
   ]);
 
+  const playAdminAlertChime = useCallback(() => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [880, 1174.66];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = ctx.currentTime + i * 0.14;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.07, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.22);
+      });
+    } catch {
+      // Ignore browser audio autoplay restrictions
+    }
+  }, []);
+
+  // Listen for notificationclick deep-link messages from Service Worker
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (!data || data.type !== 'OPEN_APP_URL' || !data.url) return;
+      try {
+        const parsed = new URL(data.url, window.location.origin);
+        const view = parsed.searchParams.get('view');
+        const tabParam = parsed.searchParams.get('tab');
+        if (view === 'admin') {
+          const validTabs: AdminTab[] = [
+            'overview',
+            'orders',
+            'training',
+            'refunds',
+            'devices',
+            'chat',
+          ];
+          if (tabParam && validTabs.includes(tabParam as AdminTab)) {
+            setAdminTab(tabParam as AdminTab);
+          }
+          setActiveView('admin');
+        } else if (
+          view === 'courses' ||
+          view === 'shop' ||
+          view === 'training' ||
+          view === 'account'
+        ) {
+          setActiveView(view);
+        }
+      } catch {
+        // Ignore malformed URL payloads
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+
+  // Prime seen IDs after initial Admin snapshot loads so existing pending items do not spam
+  useEffect(() => {
+    if (!isAdmin) {
+      adminAlertsReadyRef.current = false;
+      adminSeenRef.current = {
+        orders: new Set(),
+        training: new Set(),
+        refunds: new Set(),
+        devices: new Set(),
+        chats: new Set(),
+      };
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      adminAlertsReadyRef.current = true;
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [isAdmin]);
+
+  // Fire screen/OS notification + chime + toast for any brand-new Admin order/request/chat
   useEffect(() => {
     const baseTitle = `${siteContent.brandFullName || 'Al Amin Hardware Academy'} — Mobile Repair Book`;
     if (isAdmin && adminActionCounts.total > 0) {
@@ -1409,35 +1520,169 @@ function AppShell() {
       return;
     }
 
-    if (
-      prevAdminTotalRef.current !== null &&
-      adminActionCounts.total > prevAdminTotalRef.current
-    ) {
-      // Subtle short notification chime when a new order/request arrives while Admin is online
+    const pendingOrders = adminOrders.filter((o) => o.status === 'pending');
+    const pendingTraining = adminTrainingApps.filter((a) => a.status === 'pending');
+    const pendingRefunds = adminRefundRequests.filter((r) => r.status === 'pending');
+    const pendingDevices = adminDeviceChangeRequests.filter(
+      (r) => r.status === 'pending'
+    );
+    const unreadChats = adminChatThreads.filter((t) => t.unreadByAdmin);
+
+    const seen = adminSeenRef.current;
+
+    if (!adminAlertsReadyRef.current) {
+      pendingOrders.forEach((o) => seen.orders.add(o.id));
+      pendingTraining.forEach((a) => seen.training.add(a.id));
+      pendingRefunds.forEach((r) => seen.refunds.add(r.id));
+      pendingDevices.forEach((r) => seen.devices.add(r.id));
+      unreadChats.forEach((t) => seen.chats.add(t.id));
+      prevAdminTotalRef.current = adminActionCounts.total;
+      return;
+    }
+
+    const triggerAdminAlert = (payload: {
+      id: string;
+      title: string;
+      body: string;
+      tab: AdminTab;
+    }) => {
+      if (!adminAlertsEnabled) return;
+      playAdminAlertChime();
+      setAdminAlertToast(payload);
+      void fireNativeNotification({
+        title: payload.title,
+        body: payload.body,
+        tag: `admin-${payload.tab}-${payload.id}`,
+        url: `./?view=admin&tab=${payload.tab}`,
+        onClick: () => {
+          setAdminTab(payload.tab);
+          setActiveView('admin');
+        },
+      });
+    };
+
+    const newOrder = pendingOrders.find((o) => !seen.orders.has(o.id));
+    pendingOrders.forEach((o) => seen.orders.add(o.id));
+    if (newOrder) {
+      triggerAdminAlert({
+        id: newOrder.id,
+        title: `নতুন অর্ডার এসেছে! (${newOrder.itemTitle || 'অর্ডার'})`,
+        body: `${newOrder.buyerName || 'কাস্টমার'} · ৳${Number(newOrder.amountBdt || 0).toLocaleString()} (${(newOrder.paymentMethod || '').toUpperCase()})`,
+        tab: 'orders',
+      });
+    }
+
+    const newTraining = pendingTraining.find((a) => !seen.training.has(a.id));
+    pendingTraining.forEach((a) => seen.training.add(a.id));
+    if (newTraining && !newOrder) {
+      triggerAdminAlert({
+        id: newTraining.id,
+        title: 'নতুন লাইভ ট্রেনিং আবেদন!',
+        body: `${newTraining.applicantName || 'স্টুডেন্ট'} · ৳${Number(newTraining.bookingFeeBdt || 0).toLocaleString()}`,
+        tab: 'training',
+      });
+    }
+
+    const newRefund = pendingRefunds.find((r) => !seen.refunds.has(r.id));
+    pendingRefunds.forEach((r) => seen.refunds.add(r.id));
+    if (newRefund && !newOrder && !newTraining) {
+      triggerAdminAlert({
+        id: newRefund.id,
+        title: 'নতুন রিফান্ড আবেদন!',
+        body: `${newRefund.buyerName || 'কাস্টমার'} · ৳${Number(newRefund.amountBdt || 0).toLocaleString()}`,
+        tab: 'refunds',
+      });
+    }
+
+    const newDevice = pendingDevices.find((r) => !seen.devices.has(r.id));
+    pendingDevices.forEach((r) => seen.devices.add(r.id));
+    if (newDevice && !newOrder && !newTraining && !newRefund) {
+      triggerAdminAlert({
+        id: newDevice.id,
+        title: 'নতুন ডিভাইস চেঞ্জ রিকোয়েস্ট!',
+        body: `${newDevice.requesterName || 'ইউজার'} · ${newDevice.newDeviceName || 'নতুন ডিভাইস'}`,
+        tab: 'devices',
+      });
+    }
+
+    const newChat = unreadChats.find((t) => !seen.chats.has(t.id));
+    unreadChats.forEach((t) => seen.chats.add(t.id));
+    if (newChat && !newOrder && !newTraining && !newRefund && !newDevice) {
+      triggerAdminAlert({
+        id: `${newChat.id}-${Date.now()}`,
+        title: 'নতুন সাপোর্ট চ্যাট মেসেজ!',
+        body: `${newChat.userName || 'কাস্টমার'}: ${(newChat.lastMessage || 'নতুন মেসেজ').slice(0, 70)}`,
+        tab: 'chat',
+      });
+    }
+
+    // Remove threads from seen once marked read so future unread replies notify again
+    const activeUnreadChatIds = new Set(unreadChats.map((t) => t.id));
+    seen.chats.forEach((id) => {
+      if (!activeUnreadChatIds.has(id)) seen.chats.delete(id);
+    });
+
+    prevAdminTotalRef.current = adminActionCounts.total;
+  }, [
+    isAdmin,
+    adminOrders,
+    adminTrainingApps,
+    adminRefundRequests,
+    adminDeviceChangeRequests,
+    adminChatThreads,
+    adminActionCounts.total,
+    adminAlertsEnabled,
+    playAdminAlertChime,
+    siteContent.brandFullName,
+  ]);
+
+  const handleToggleAdminAlerts = async () => {
+    const next = !adminAlertsEnabled;
+    setAdminAlertsEnabled(next);
+    try {
+      localStorage.setItem('alamin_admin_alerts_enabled', next ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (next && getNotificationPermissionSafe() === 'default') {
+      const perm = await requestNotificationPermissionSafe();
+      setNotifPerm(perm);
+    }
+  };
+
+  const handleTestAdminAlert = async () => {
+    let perm = getNotificationPermissionSafe();
+    if (perm === 'default') {
+      perm = await requestNotificationPermissionSafe();
+      setNotifPerm(perm);
+    }
+    if (!adminAlertsEnabled) {
+      setAdminAlertsEnabled(true);
       try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext })
-            .webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, ctx.currentTime);
-          gain.gain.setValueAtTime(0.06, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start();
-          osc.stop(ctx.currentTime + 0.18);
-        }
+        localStorage.setItem('alamin_admin_alerts_enabled', '1');
       } catch {
-        // Ignore browser audio autoplay restrictions
+        // Ignore storage quota errors
       }
     }
-    prevAdminTotalRef.current = adminActionCounts.total;
-  }, [isAdmin, adminActionCounts.total, siteContent.brandFullName]);
+    playAdminAlertChime();
+    const payload = {
+      id: `test-${Date.now()}`,
+      title: 'টেস্ট অর্ডার অ্যালার্ট! (নতুন অর্ডার এসেছে)',
+      body: 'স্যাম্পল কাস্টমার · ৳490 (BKASH)',
+      tab: 'orders' as AdminTab,
+    };
+    setAdminAlertToast(payload);
+    await fireNativeNotification({
+      title: payload.title,
+      body: payload.body,
+      tag: 'admin-order-test',
+      url: './?view=admin&tab=orders',
+      onClick: () => {
+        setAdminTab('orders');
+        setActiveView('admin');
+      },
+    });
+  };
 
   const handleSignIn = async (mode: AuthModalTab = 'google') => {
     setAuthError('');
@@ -2488,7 +2733,60 @@ function AppShell() {
         )}
 
         {activeView === 'admin' && isAdmin && user && (
-          <AdminDashboard
+          <>
+            <div className="bg-slate-900 text-white border-b border-slate-800 px-3 sm:px-6 lg:px-10 py-2">
+              <div className="max-w-[1600px] w-full mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <BellRing
+                    className={`w-4 h-4 shrink-0 ${
+                      adminAlertsEnabled && notifPerm === 'granted'
+                        ? 'text-emerald-400'
+                        : 'text-amber-300'
+                    }`}
+                  />
+                  <span className="font-medium truncate">
+                    অর্ডার স্ক্রিন নোটিফিকেশন:{' '}
+                    <strong className="text-white">
+                      {!adminAlertsEnabled
+                        ? 'বন্ধ আছে'
+                        : notifPerm === 'granted'
+                        ? 'চালু আছে (মিনিমাইজ অবস্থাতেও দেখাবে)'
+                        : notifPerm === 'denied'
+                        ? 'ব্রাউজারে ব্লক করা (শুধু সাউন্ড ও ইন-অ্যাপ অ্যালার্ট)'
+                        : notifPerm === 'unsupported'
+                        ? 'শুধু সাউন্ড ও ইন-অ্যাপ অ্যালার্ট'
+                        : 'অনুমতি বাকি — Allow চাপুন'}
+                    </strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {notifPerm === 'default' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleEnableBrowserNotif()}
+                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer"
+                    >
+                      Allow নোটিফিকেশন
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleTestAdminAlert()}
+                    className="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer"
+                  >
+                    টেস্ট অ্যালার্ট
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleAdminAlerts()}
+                    className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-slate-200 font-semibold cursor-pointer"
+                  >
+                    {adminAlertsEnabled ? 'মিউট করুন' : 'চালু করুন'}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <AdminDashboard
             user={user}
             settings={settings}
             softwareSettings={softwareSettings}
@@ -2512,6 +2810,7 @@ function AppShell() {
             onNoticesChanged={refreshPublishedNotices}
             onPreviewReaderWithToken={(code) => handleOpenTokenReader(code)}
           />
+          </>
         )}
       </main>
 
@@ -2787,6 +3086,59 @@ function AppShell() {
         onAction={handleReminderAction}
         onDismiss={() => setActiveReminderToast(null)}
       />
+
+      {isAdmin && adminAlertToast && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed top-4 right-3 left-3 sm:left-auto sm:right-6 sm:w-[370px] z-[95] bg-white border-2 border-rose-500 rounded-2xl shadow-[0_18px_50px_-15px_rgba(159,18,57,0.4)] overflow-hidden"
+        >
+          <div className="bg-rose-600 text-white px-4 py-1.5 text-[11px] font-bold flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <BellRing className="w-3.5 h-3.5" />
+              Admin লাইভ অ্যালার্ট
+            </span>
+            <button
+              type="button"
+              onClick={() => setAdminAlertToast(null)}
+              aria-label="Close alert"
+              className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="p-4 space-y-2">
+            <p className="text-sm font-bold text-[#0B1F4D] leading-snug">
+              {adminAlertToast.title}
+            </p>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {adminAlertToast.body}
+            </p>
+            <div className="pt-1 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetTab = adminAlertToast.tab;
+                  setAdminAlertToast(null);
+                  setAdminTab(targetTab);
+                  setActiveView('admin');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold cursor-pointer"
+              >
+                <span>এখনই দেখুন</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminAlertToast(null)}
+                className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:bg-slate-100 text-xs font-medium cursor-pointer"
+              >
+                বন্ধ করুন
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {exitToastVisible && (
         <div

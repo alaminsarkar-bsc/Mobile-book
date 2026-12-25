@@ -156,7 +156,7 @@ export default defineConfig(() => {
               res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
               res.setHeader('Cache-Control', 'no-store');
               res.end(
-                "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',(e)=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',()=>{});self.addEventListener('notificationclick',(e)=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window'}).then((cs)=>{if(cs.length>0){return cs[0].focus();}return self.clients.openWindow((e.notification.data&&e.notification.data.url)||'./');}));});"
+                "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',(e)=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',()=>{});self.addEventListener('notificationclick',(e)=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'./';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then((cs)=>{if(cs.length>0){cs[0].postMessage({type:'OPEN_APP_URL',url:u});return cs[0].focus();}return self.clients.openWindow(u);}));});"
               );
               return;
             }
