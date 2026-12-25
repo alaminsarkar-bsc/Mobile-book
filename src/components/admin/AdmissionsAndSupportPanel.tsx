@@ -25,6 +25,7 @@ import {
   RefreshCcw,
   Send,
   Settings,
+  Share2,
   ShieldAlert,
   Smartphone,
   Store,
@@ -1425,6 +1426,31 @@ export const LiveSupportChatView: React.FC<LiveSupportChatViewProps> = ({
     }, 2000);
   };
 
+  const handleNativeShareLink = async (
+    key: 'contact' | 'chat',
+    text: string,
+    url: string
+  ) => {
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({
+          title: 'Al Amin Hardware Academy',
+          text,
+          url,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    await handleCopyShareLink(key, url);
+  };
+
   useEffect(() => {
     if (searchSeed && searchSeed.seq > 0) {
       setSearchQuery(searchSeed.text);
@@ -1467,69 +1493,106 @@ export const LiveSupportChatView: React.FC<LiveSupportChatViewProps> = ({
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between gap-2.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-900">
-                চয়েস লিংক (Live Chat + WhatsApp + Call)
-              </p>
-              <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
-                {contactHubUrl}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyShareLink('contact', contactHubUrl)}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md shrink-0 cursor-pointer transition-colors ${
-                copiedLinkKey === 'contact'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#0B1F4D] hover:bg-[#132F73] text-white'
-              }`}
-            >
-              {copiedLinkKey === 'contact' ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>কপি হয়েছে!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>কপি</span>
-                </>
-              )}
-            </button>
-          </div>
+          {(
+            [
+              {
+                key: 'contact' as const,
+                title: 'চয়েস লিংক (Live Chat + WhatsApp + Call)',
+                text: 'MD Al Amin Sarkar-এর সাথে সরাসরি লাইভ চ্যাট, WhatsApp বা ফোনে যোগাযোগ করুন:',
+                url: contactHubUrl,
+              },
+              {
+                key: 'chat' as const,
+                title: 'সরাসরি লাইভ চ্যাট লিংক (Chat Auto-Open)',
+                text: 'MD Al Amin Sarkar-এর সাথে ওয়েবসাইটে সরাসরি লাইভ চ্যাট করুন:',
+                url: directChatUrl,
+              },
+            ]
+          ).map((entry) => {
+            const waHref = `https://wa.me/?text=${encodeURIComponent(
+              `${entry.text} ${entry.url}`
+            )}`;
+            const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+              entry.url
+            )}&quote=${encodeURIComponent(entry.text)}`;
 
-          <div className="bg-white border border-slate-200 rounded-md p-3 flex items-center justify-between gap-2.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-slate-900">
-                সরাসরি লাইভ চ্যাট লিংক (Chat Auto-Open)
-              </p>
-              <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
-                {directChatUrl}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyShareLink('chat', directChatUrl)}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md shrink-0 cursor-pointer transition-colors ${
-                copiedLinkKey === 'chat'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#0B1F4D] hover:bg-[#132F73] text-white'
-              }`}
-            >
-              {copiedLinkKey === 'chat' ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>কপি হয়েছে!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>কপি</span>
-                </>
-              )}
-            </button>
-          </div>
+            return (
+              <div
+                key={entry.key}
+                className="bg-white border border-slate-200 rounded-md p-3.5 space-y-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-slate-900">
+                    {entry.title}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-600 truncate mt-0.5">
+                    {entry.url}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleNativeShareLink(
+                        entry.key,
+                        entry.text,
+                        entry.url
+                      )
+                    }
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md cursor-pointer transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>শেয়ার করুন</span>
+                  </button>
+
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>WhatsApp</span>
+                  </a>
+
+                  <a
+                    href={fbHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md transition-colors"
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Facebook</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyShareLink(entry.key, entry.url)
+                    }
+                    className={`min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border shrink-0 cursor-pointer transition-colors ${
+                      copiedLinkKey === entry.key
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {copiedLinkKey === entry.key ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>কপি হয়েছে!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>কপি</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
