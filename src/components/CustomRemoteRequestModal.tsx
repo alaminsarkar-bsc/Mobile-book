@@ -236,7 +236,8 @@ export const CustomRemoteRequestModal: React.FC<
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               <strong>১০০% নিরাপদ ও বিশ্বস্ত রিফান্ড সুরক্ষা:</strong> আল আমিন
-              হার্ডওয়্যার একাডেমি দীর্ঘ <strong>৮ বছর যাবত</strong> সততা ও
+              হার্ডওয়্যার একাডেমি <strong>১৫+ বছরের মোবাইল সার্ভিসিং</strong> ও{' '}
+              <strong>৮ বছরের অনলাইন সেবার</strong> অভিজ্ঞতা নিয়ে সততা ও
               বিশ্বস্ততার সাথে সেবা দিয়ে আসছে—তাই আপনার প্রতিটি টাকা সম্পূর্ণ
               নিরাপদ। কোনো কারণে সার্ভিস দেওয়া সম্ভব না হলে আপনি অবশ্যই টাকা ফেরত
               পাবেন (রিফান্ড লিংকে আবেদন করলে bKash Personal ডেইলি লিমিটের কারণে{' '}

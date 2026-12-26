@@ -694,12 +694,13 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
           <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5 leading-relaxed">
             <strong>Policy Note:</strong> ডিপোজিট করা ব্যালেন্স কেবল একাডেমির
             সার্ভিসের (বই, কোর্স বা রিমোট সার্ভিস) মাধ্যমেই খরচ করতে হবে—ক্যাশ
-            আউট বা সাধারণ রিফান্ড নেই। আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ{' '}
-            <strong>৮ বছর যাবত</strong> বিশ্বস্ততার সাথে সেবা দিয়ে আসছে; আপনার
-            টাকা সম্পূর্ণ নিরাপদ। সার্ভিস দিতে ব্যর্থ হলে Refund Application Link
-            দেওয়া হবে এবং bKash Personal ডেইলি লিমিটের কারণে আবেদনের পর{' '}
-            <strong>সর্বোচ্চ ২৪ ঘণ্টার</strong> মধ্যেই আপনি আপনার টাকা ফেরত
-            পাবেন।{' '}
+            আউট বা সাধারণ রিফান্ড নেই। আল আমিন হার্ডওয়্যার একাডেমি{' '}
+            <strong>১৫+ বছরের মোবাইল সার্ভিসিং</strong> ও{' '}
+            <strong>৮ বছরের অনলাইন সেবার</strong> অভিজ্ঞতায় বিশ্বস্ততার সাথে সেবা
+            দিয়ে আসছে; আপনার টাকা সম্পূর্ণ নিরাপদ। সার্ভিস দিতে ব্যর্থ হলে Refund
+            Application Link দেওয়া হবে এবং bKash Personal ডেইলি লিমিটের কারণে
+            আবেদনের পর <strong>সর্বোচ্চ ২৪ ঘণ্টার</strong> মধ্যেই আপনি আপনার টাকা
+            ফেরত পাবেন।{' '}
             {onOpenPolicy && (
               <>
                 <button
@@ -1137,10 +1138,11 @@ export const WalletPanel: React.FC<WalletPanelProps> = ({
 
                 <p className="text-[11px] text-slate-700 bg-amber-50/70 border border-amber-200 rounded-md px-3 py-2 leading-relaxed">
                   <strong>আপনার টাকা সম্পূর্ণ নিরাপদ:</strong> আল আমিন হার্ডওয়্যার
-                  একাডেমি দীর্ঘ <strong>৮ বছর যাবত</strong> বিশ্বস্ততার সাথে সেবা
-                  দিয়ে আসছে। সার্ভিস দিতে ব্যর্থ হলে আপনি অবশ্যই আপনার টাকা ফেরত
-                  পাবেন—তবে bKash Personal ডেইলি লিমিটের কারণে রিফান্ড আবেদনের পর{' '}
-                  <strong>সর্বোচ্চ ২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে।
+                  একাডেমি <strong>১৫+ বছরের মোবাইল সার্ভিসিং</strong> ও{' '}
+                  <strong>৮ বছরের অনলাইন সেবার</strong> অভিজ্ঞতায় বিশ্বস্ততার সাথে
+                  সেবা দিয়ে আসছে। সার্ভিস দিতে ব্যর্থ হলে আপনি অবশ্যই আপনার টাকা
+                  ফেরত পাবেন—তবে bKash Personal ডেইলি লিমিটের কারণে রিফান্ড আবেদনের
+                  পর <strong>সর্বোচ্চ ২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে।
                 </p>
 
                 <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
