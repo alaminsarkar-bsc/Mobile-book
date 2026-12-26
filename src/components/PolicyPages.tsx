@@ -133,7 +133,7 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
       setAccountDetails('');
       setReason('');
       setSuccessMsg(
-        `অর্ডার #${matchedOrder.id.slice(0, 8).toUpperCase()}-এর রিফান্ড আবেদন সফলভাবে জমা হয়েছে। অ্যাডমিন রিভিউ করে অনুমোদন দেবেন।`
+        `অর্ডার #${matchedOrder.id.slice(0, 8).toUpperCase()}-এর রিফান্ড আবেদন সফলভাবে জমা হয়েছে। আপনার টাকা সম্পূর্ণ নিরাপদ — আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ ৮ বছর যাবত বিশ্বস্ততার সাথে সেবা দিয়ে আসছে। bKash Personal ডেইলি লিমিটের কারণে সর্বোচ্চ ২৪ ঘণ্টার মধ্যেই আপনার রিফান্ড পেয়ে যাবেন।`
       );
     } catch (err) {
       setErrorMsg(
@@ -425,6 +425,26 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                 </p>
               </div>
             </div>
+
+            <div className="p-5 sm:px-8 sm:py-5 bg-blue-50/70 flex items-start gap-3">
+              <Clock className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+              <div className="space-y-1.5 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                <p className="font-bold text-[#0B1F4D]">
+                  আপনার টাকা সম্পূর্ণ নিরাপদ · রিফান্ড সময়সীমা সর্বোচ্চ ২৪ ঘণ্টা
+                </p>
+                <p className="text-slate-700">
+                  <strong>আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ ৮ বছর যাবত</strong>{' '}
+                  সততা ও বিশ্বস্ততার সাথে মোবাইল রিপেয়ারিং সেবা দিয়ে আসছে—তাই আপনার
+                  ডিপোজিট করা প্রতিটি টাকা <strong>সম্পূর্ণ নিরাপদ</strong> এবং
+                  সার্ভিস দিতে ব্যর্থ হলে আপনি তা অবশ্যই ফেরত পাবেন। তবে{' '}
+                  <strong>bKash Personal</strong> অ্যাকাউন্টে দৈনিক লেনদেনের (Daily
+                  Limit) সীমা থাকায় কোনো দিন লিমিট পূর্ণ হয়ে গেলে পরবর্তী লিমিট
+                  রিসেটের পর টাকা পাঠানো হয়। তাই রিফান্ড আবেদনের পর সর্বোচ্চ{' '}
+                  <strong>২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে—অনুগ্রহ করে
+                  নিশ্চিন্তে অপেক্ষা করুন।
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Interactive Refund Application Portal */}
@@ -556,6 +576,15 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                           {existingRequestForSelected.adminNote}
                         </p>
                       )}
+                      {existingRequestForSelected.status === 'pending' && (
+                        <p className="text-xs text-blue-900 pt-1 leading-relaxed">
+                          নিশ্চিন্ত থাকুন—আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ ৮ বছর
+                          যাবত বিশ্বস্ততার সাথে সেবা দিয়ে আসছে, আপনার টাকা সম্পূর্ণ
+                          নিরাপদ। bKash Personal ডেইলি লিমিটের কারণে সর্বোচ্চ{' '}
+                          <strong>২৪ ঘণ্টার</strong> মধ্যেই আপনি আপনার রিফান্ড পেয়ে
+                          যাবেন।
+                        </p>
+                      )}
                     </div>
                   )}
 
@@ -650,6 +679,18 @@ export const PolicyPages: React.FC<PolicyPagesProps> = ({
                           placeholder="সার্ভিসটি কেন সম্পন্ন হয়নি বা ডিভাইসের কী সমস্যা হয়েছিল সংক্ষেপে লিখুন..."
                           className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
                         />
+                      </div>
+
+                      <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-md px-3.5 py-2.5 text-xs text-amber-950 leading-relaxed">
+                        <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <p>
+                          <strong>নিশ্চিন্ত থাকুন, আপনার টাকা নিরাপদ:</strong> আল
+                          আমিন হার্ডওয়্যার একাডেমি দীর্ঘ <strong>৮ বছর যাবত</strong>{' '}
+                          বিশ্বস্ততার সাথে সেবা দিয়ে আসছে। সার্ভিস ব্যর্থ হলে আপনার
+                          টাকা অবশ্যই ফেরত পাবেন—bKash Personal অ্যাকাউন্টের দৈনিক
+                          লিমিটের কারণে আবেদনের পর{' '}
+                          <strong>সর্বোচ্চ ২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে।
+                        </p>
                       </div>
 
                       <button

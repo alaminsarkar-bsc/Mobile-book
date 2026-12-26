@@ -874,6 +874,13 @@ export const MyOrdersPanel: React.FC<MyOrdersPanelProps> = ({
                             `আপনার ৳${existingRefund.amountBdt} রিফান্ড আবেদন (${existingRefund.refundTarget.toUpperCase()}) রিভিউ করা হচ্ছে।`
                           : 'সার্ভিসটি সম্পন্ন না হওয়ায় আপনি নিচের লিংক থেকে Wallet Credit অথবা bKash/Nagad/Rocket/Bank-এ রিফান্ড আবেদন করতে পারবেন।'}
                       </p>
+                      <p className="text-[11px] text-rose-900 font-medium leading-relaxed">
+                        নিশ্চিন্ত থাকুন—আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ{' '}
+                        <strong>৮ বছর যাবত</strong> বিশ্বস্ততার সাথে সেবা দিয়ে আসছে;
+                        আপনার টাকা সম্পূর্ণ নিরাপদ এবং অবশ্যই ফেরত পাবেন। bKash
+                        Personal ডেইলি লিমিটের কারণে আবেদনের পর সর্বোচ্চ{' '}
+                        <strong>২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে।
+                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">

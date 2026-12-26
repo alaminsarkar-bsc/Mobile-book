@@ -639,7 +639,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="bg-emerald-50 border border-emerald-200 rounded-md px-3.5 py-2.5 text-xs text-emerald-950">
                 <strong className="block">কাস্টম রিমোট সার্ভিস আবেদন (প্রি-অ্যাগ্রিড চার্জ)</strong>
                 <span className="text-emerald-800">
-                  অর্ডারটি <strong>Pending</strong> অবস্থায় অ্যাডমিন ভেরিফাই করবেন। কোনো কারণে কাজ না হলে সম্পূর্ণ টাকা আপনার ওয়ালেটে রিফান্ড দেওয়া হবে।
+                  অর্ডারটি <strong>Pending</strong> অবস্থায় অ্যাডমিন ভেরিফাই করবেন। আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ <strong>৮ বছর যাবত</strong> বিশ্বস্ততার সাথে সেবা দিয়ে আসছে—আপনার টাকা সম্পূর্ণ নিরাপদ। কোনো কারণে কাজ না হলে অবশ্যই টাকা ফেরত পাবেন (bKash Personal ডেইলি লিমিটের কারণে আবেদনের পর সর্বোচ্চ ২৪ ঘণ্টা সময় লাগতে পারে)।
                 </span>
               </div>
             ) : (
@@ -970,7 +970,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <p className="text-[11px] text-slate-600 leading-relaxed">
               সাবমিট করার মাধ্যমে আপনি সম্মত হচ্ছেন যে পরিশোধিত/ডিপোজিট অর্থ
               একাডেমির সার্ভিসে ব্যয় হবে; সার্ভিস সফল বা টোকেন চালু হলে সাধারণ
-              রিফান্ড নেই (সার্ভিস ব্যর্থ হলে Refund Application Link দেওয়া হবে)।{' '}
+              রিফান্ড নেই। আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ{' '}
+              <strong>৮ বছর যাবত</strong> বিশ্বস্ততার সাথে সেবা দিয়ে আসছে—আপনার
+              টাকা নিরাপদ; সার্ভিস ব্যর্থ হলে Refund Application Link দেওয়া হবে
+              এবং bKash Personal ডেইলি লিমিটের কারণে আবেদনের পর{' '}
+              <strong>সর্বোচ্চ ২৪ ঘণ্টার</strong> মধ্যে রিফান্ড পেয়ে যাবেন।{' '}
               {onOpenPolicy && (
                 <>
                   <button

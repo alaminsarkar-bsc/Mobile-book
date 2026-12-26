@@ -235,9 +235,12 @@ export const CustomRemoteRequestModal: React.FC<
           <div className="flex items-start gap-2.5 bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2.5 text-xs text-emerald-950">
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>১০০% ওয়ালেট রিফান্ড সুরক্ষা:</strong> ওয়ালেট ব্যালেন্স থেকে
-              পেমেন্ট করে আবেদন করলে অর্ডারটি অ্যাডমিন ভেরিফাই করবেন। কোনো কারণে
-              সার্ভিস দেওয়া সম্ভব না হলে সম্পূর্ণ টাকা আপনার ওয়ালেটেই ফেরত দেওয়া হবে।
+              <strong>১০০% নিরাপদ ও বিশ্বস্ত রিফান্ড সুরক্ষা:</strong> আল আমিন
+              হার্ডওয়্যার একাডেমি দীর্ঘ <strong>৮ বছর যাবত</strong> সততা ও
+              বিশ্বস্ততার সাথে সেবা দিয়ে আসছে—তাই আপনার প্রতিটি টাকা সম্পূর্ণ
+              নিরাপদ। কোনো কারণে সার্ভিস দেওয়া সম্ভব না হলে আপনি অবশ্যই টাকা ফেরত
+              পাবেন (রিফান্ড লিংকে আবেদন করলে bKash Personal ডেইলি লিমিটের কারণে{' '}
+              <strong>সর্বোচ্চ ২৪ ঘণ্টা পর্যন্ত</strong> সময় লাগতে পারে)।
             </p>
           </div>
 

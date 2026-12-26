@@ -1078,29 +1078,50 @@ export const OrdersFulfillmentPanel: React.FC<OrdersFulfillmentPanelProps> = ({
                       />
                     )}
 
-                    {isServiceFailed && !isWalletDeposit && (
-                      <div className="bg-rose-50 border border-rose-200 rounded px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-rose-800 font-medium">
-                          Service Failed — Refund Application Link Active
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onCopy(refundAppUrl)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-300 rounded text-rose-800 font-semibold hover:bg-rose-100 cursor-pointer"
-                        >
-                          {copiedText === refundAppUrl ? (
-                            <Check className="w-3.5 h-3.5" />
-                          ) : (
-                            <Link2 className="w-3.5 h-3.5" />
-                          )}
-                          <span>
-                            {copiedText === refundAppUrl
-                              ? 'Refund Link Copied'
-                              : 'Copy Refund Link'}
+                    {isServiceFailed && !isWalletDeposit && (() => {
+                      const refundMessage = `আসসালামু আলাইকুম, আপনার সার্ভিসটি সম্পন্ন করতে ব্যর্থ হওয়ায় আন্তরিকভাবে দুঃখিত। নিচের লিংক থেকে রিফান্ডের আবেদন করুন:\n${refundAppUrl}\n\nনিশ্চিন্ত থাকুন—আল আমিন হার্ডওয়্যার একাডেমি দীর্ঘ ৮ বছর যাবত সততা ও বিশ্বস্ততার সাথে সেবা দিয়ে আসছে। আপনার টাকা সম্পূর্ণ নিরাপদ এবং অবশ্যই ফেরত পাবেন। bKash Personal অ্যাকাউন্টে দৈনিক লিমিট থাকার কারণে রিফান্ড আবেদনের পর সর্বোচ্চ ২৪ ঘণ্টা পর্যন্ত সময় লাগতে পারে (লিমিট পূর্ণ হয়ে থাকলে রিসেটের সাথে সাথেই পাঠিয়ে দেওয়া হবে)।`;
+                      return (
+                        <div className="bg-rose-50 border border-rose-200 rounded px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-rose-800 font-medium">
+                            Service Failed — Refund Link Active (২৪ ঘণ্টা সময়সীমা)
                           </span>
-                        </button>
-                      </div>
-                    )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onCopy(refundAppUrl)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-rose-300 rounded text-rose-800 font-semibold hover:bg-rose-100 cursor-pointer"
+                            >
+                              {copiedText === refundAppUrl ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Link2 className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {copiedText === refundAppUrl
+                                  ? 'Link Copied'
+                                  : 'Copy Refund Link'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onCopy(refundMessage)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded font-semibold cursor-pointer"
+                            >
+                              {copiedText === refundMessage ? (
+                                <Check className="w-3.5 h-3.5" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {copiedText === refundMessage
+                                  ? 'Message Copied'
+                                  : 'Copy Link + 24h Notice'}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Right Action Column */}
