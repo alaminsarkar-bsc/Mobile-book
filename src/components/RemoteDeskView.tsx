@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppWindow,
   Camera,
   Check,
   Copy,
@@ -21,6 +22,7 @@ import {
   MousePointer2,
   PenLine,
   PhoneOff,
+  PictureInPicture2,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -71,7 +73,9 @@ declare global {
       isDesktopExe?: boolean;
       platform?: string;
       supportsRemoteControl?: boolean;
+      supportsMiniWindow?: boolean;
       setRemoteControlEnabled?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
+      setMiniWindowMode?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
       sendRemoteInput?: (payload: DeskDataMessage) => Promise<boolean>;
     };
   }
@@ -207,6 +211,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
   const [videoFit, setVideoFit] = useState<'contain' | 'cover'>('contain');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPipActive, setIsPipActive] = useState(false);
+  const [isMiniWindow, setIsMiniWindow] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadChat, setUnreadChat] = useState(0);
   const [chatMessages, setChatMessages] = useState<DeskChatMessage[]>([]);
@@ -283,6 +289,28 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
+  const supportsPip =
+    typeof document !== 'undefined' &&
+    'pictureInPictureEnabled' in document &&
+    Boolean(document.pictureInPictureEnabled);
+  const supportsMiniWindow = Boolean(
+    desktopBridge?.supportsMiniWindow && desktopBridge?.setMiniWindowMode
+  );
+
+  // Keep PiP button state synced with native browser/Electron PiP window events
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onEnterPip = () => setIsPipActive(true);
+    const onLeavePip = () => setIsPipActive(false);
+    video.addEventListener('enterpictureinpicture', onEnterPip);
+    video.addEventListener('leavepictureinpicture', onLeavePip);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnterPip);
+      video.removeEventListener('leavepictureinpicture', onLeavePip);
+    };
+  }, [mode]);
+
   const attachStreamToVideo = useCallback(
     (stream: MediaStream | null, muted: boolean) => {
       const video = videoRef.current;
@@ -348,6 +376,12 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       if (supportsHostOsControl && desktopBridge?.setRemoteControlEnabled) {
         void desktopBridge.setRemoteControlEnabled(false);
       }
+      if (desktopBridge?.setMiniWindowMode) {
+        void desktopBridge.setMiniWindowMode(false);
+      }
+      if (typeof document !== 'undefined' && document.pictureInPictureElement) {
+        void document.exitPictureInPicture().catch(() => undefined);
+      }
       if (unsubRef.current) {
         unsubRef.current();
         unsubRef.current = null;
@@ -399,6 +433,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       setActiveStroke(null);
       setMicMuted(false);
       setAutoplayBlocked(false);
+      setIsPipActive(false);
+      setIsMiniWindow(false);
       setChatOpen(false);
       setUnreadChat(0);
       if (noticeText) setStatusNotice(noticeText);
@@ -416,6 +452,12 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       const keyToEnd = sessionKeyRef.current;
       if (window.alAminDesktop?.setRemoteControlEnabled) {
         void window.alAminDesktop.setRemoteControlEnabled(false);
+      }
+      if (window.alAminDesktop?.setMiniWindowMode) {
+        void window.alAminDesktop.setMiniWindowMode(false);
+      }
+      if (typeof document !== 'undefined' && document.pictureInPictureElement) {
+        void document.exitPictureInPicture().catch(() => undefined);
       }
       if (unsubRef.current) unsubRef.current();
       if (dcRef.current) dcRef.current.close();
@@ -962,6 +1004,45 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     }
   };
 
+  const handleTogglePip = async () => {
+    const video = videoRef.current;
+    if (!video || !supportsPip) {
+      setStatusNotice('এই ব্রাউজারে Picture-in-Picture (PiP) সাপোর্ট নেই।');
+      return;
+    }
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        return;
+      }
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => undefined);
+      }
+      if (video.readyState < 1) {
+        setStatusNotice('ভিডিও লোড হওয়ার পর PiP চালু করুন।');
+        return;
+      }
+      await video.requestPictureInPicture();
+    } catch {
+      setStatusNotice(
+        'PiP চালু করা যায়নি। পার্টনারের স্ক্রিন/ভিডিও চালু থাকা অবস্থায় আবার চেষ্টা করুন।'
+      );
+    }
+  };
+
+  const handleToggleMiniWindow = async () => {
+    if (!supportsMiniWindow || !desktopBridge?.setMiniWindowMode) return;
+    const next = !isMiniWindow;
+    try {
+      const res = await desktopBridge.setMiniWindowMode(next);
+      if (res?.ok) {
+        setIsMiniWindow(Boolean(res.enabled));
+      }
+    } catch {
+      setStatusNotice('ছোট উইন্ডো মোড পরিবর্তন করা যায়নি।');
+    }
+  };
+
   // Accurate coordinate mapper accounting for object-contain black letterbox bars
   const getNormalizedPoint = (clientX: number, clientY: number) => {
     const el = overlayRef.current;
@@ -1394,6 +1475,40 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               >
                 {videoFit === 'contain' ? 'Fit' : 'Fill'}
               </button>
+
+              {supportsPip && (
+                <button
+                  type="button"
+                  onClick={() => void handleTogglePip()}
+                  title={isPipActive ? 'PiP বন্ধ করুন' : 'Picture-in-Picture (ভাসমান ছোট স্ক্রিন)'}
+                  aria-label="Picture-in-Picture"
+                  className={`min-h-[34px] px-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    isPipActive
+                      ? 'bg-blue-600 border-blue-500 text-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <PictureInPicture2 className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">PiP</span>
+                </button>
+              )}
+
+              {supportsMiniWindow && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleMiniWindow()}
+                  title={isMiniWindow ? 'বড় উইন্ডোতে ফিরুন' : 'ছোট ভাসমান উইন্ডো (Always on Top)'}
+                  aria-label="ছোট ভাসমান উইন্ডো"
+                  className={`min-h-[34px] px-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                    isMiniWindow
+                      ? 'bg-emerald-600 border-emerald-500 text-white'
+                      : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <AppWindow className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">{isMiniWindow ? 'বড়' : 'মিনি'}</span>
+                </button>
+              )}
 
               <button
                 type="button"

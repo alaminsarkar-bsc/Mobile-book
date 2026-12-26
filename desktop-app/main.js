@@ -1,4 +1,4 @@
-const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, shell, session } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, shell, session } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +30,8 @@ const APP_ORIGIN = new URL(config.appUrl).origin;
 let mainWindow = null;
 let remoteControlEnabled = false;
 let inputWorker = null;
+let isMiniWindow = false;
+let savedWindowState = null;
 
 // Windows-only persistent PowerShell Win32 input helper (zero external EXE dependencies)
 const WIN_INPUT_PS_SCRIPT = `
@@ -330,6 +332,55 @@ function registerRemoteDeskIpc() {
     }
 
     return false;
+  });
+
+  ipcMain.handle('desk:set-mini-window', (event, enabled) => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) {
+      return { ok: false, enabled: isMiniWindow };
+    }
+    const wantMini = Boolean(enabled);
+    if (wantMini === isMiniWindow) {
+      return { ok: true, enabled: isMiniWindow };
+    }
+
+    if (wantMini) {
+      if (mainWindow.isFullScreen()) {
+        mainWindow.setFullScreen(false);
+      }
+      const wasMaximized = mainWindow.isMaximized();
+      savedWindowState = {
+        bounds: mainWindow.getNormalBounds ? mainWindow.getNormalBounds() : mainWindow.getBounds(),
+        wasMaximized,
+      };
+      if (wasMaximized) {
+        mainWindow.unmaximize();
+      }
+      const workArea = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+      const miniW = Math.min(440, workArea.width - 24);
+      const miniH = Math.min(300, workArea.height - 24);
+      const miniX = workArea.x + workArea.width - miniW - 16;
+      const miniY = workArea.y + workArea.height - miniH - 16;
+
+      mainWindow.setMinimumSize(320, 220);
+      mainWindow.setBounds({ x: miniX, y: miniY, width: miniW, height: miniH });
+      mainWindow.setAlwaysOnTop(true, 'floating');
+      isMiniWindow = true;
+    } else {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setMinimumSize(960, 640);
+      if (savedWindowState?.bounds) {
+        mainWindow.setBounds(savedWindowState.bounds);
+      } else {
+        mainWindow.setSize(1280, 820);
+      }
+      if (savedWindowState?.wasMaximized) {
+        mainWindow.maximize();
+      }
+      savedWindowState = null;
+      isMiniWindow = false;
+    }
+
+    return { ok: true, enabled: isMiniWindow };
   });
 }
 
