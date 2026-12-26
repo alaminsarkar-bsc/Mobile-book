@@ -1,0 +1,2150 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  Check,
+  Copy,
+  Download,
+  Eraser,
+  Eye,
+  EyeOff,
+  History,
+  KeyRound,
+  Keyboard,
+  Loader2,
+  Maximize2,
+  MessageSquare,
+  Mic,
+  MicOff,
+  Minimize2,
+  MonitorUp,
+  MousePointer,
+  MousePointer2,
+  PenLine,
+  PhoneOff,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  ShieldOff,
+  Smartphone,
+  Sparkles,
+  SwitchCamera,
+  Trash2,
+  Volume2,
+  VolumeX,
+  Wifi,
+  X,
+} from 'lucide-react';
+import {
+  canShareCamera,
+  canShareDisplayScreen,
+  detectDeskDeviceType,
+  endDeskSession,
+  fetchWaitingDeskSession,
+  formatDeskId,
+  generateDeskPin,
+  generateSessionToken,
+  getRecentDesks,
+  hostSubmitAnswerSdp,
+  loadOrCreateHostToken,
+  loadOrCreateMyDeskId,
+  MAX_SDP_LENGTH,
+  openHostDeskSession,
+  regenerateMyDeskId,
+  removeRecentDesk,
+  RTC_ICE_SERVERS,
+  sanitizeDeskId,
+  saveRecentDesk,
+  subscribeDeskSession,
+  viewerSubmitOfferSdp,
+  waitForIceGathering,
+  type DeskChatMessage,
+  type DeskDataMessage,
+  type DeskMouseButton,
+  type DeskShareMode,
+  type RecentDeskEntry,
+} from '../services/remoteDeskService';
+import { QuickShareLinkButton } from './QuickShareLinkButton';
+
+declare global {
+  interface Window {
+    alAminDesktop?: {
+      isDesktopExe?: boolean;
+      platform?: string;
+      supportsRemoteControl?: boolean;
+      setRemoteControlEnabled?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
+      sendRemoteInput?: (payload: DeskDataMessage) => Promise<boolean>;
+    };
+  }
+}
+
+type DeskMode = 'idle' | 'hosting' | 'viewing';
+type DeskTool = 'control' | 'pointer' | 'click' | 'draw';
+type ConnectionPhase = 'idle' | 'starting' | 'waiting' | 'connecting' | 'connected';
+
+interface ClickRipple {
+  id: string;
+  x: number;
+  y: number;
+  from: 'self' | 'remote';
+  createdAt: number;
+}
+
+interface DrawStroke {
+  id: string;
+  color: string;
+  points: Array<{ x: number; y: number }>;
+}
+
+interface RemoteDeskViewProps {
+  initialPartnerDeskId?: string;
+  exeDownloadUrl?: string;
+  referrerUid?: string;
+  onBackToRemoteServices?: () => void;
+}
+
+const DRAW_COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6'];
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function compactSdpIfNeeded(sdp: string): string {
+  if (sdp.length <= MAX_SDP_LENGTH) return sdp;
+  const lines = sdp
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith('a=extmap-allow-mixed') && !line.startsWith('a=msid-semantic'));
+  const compact = lines.join('\r\n');
+  if (compact.length <= MAX_SDP_LENGTH) return compact;
+  return sdp;
+}
+
+function mouseButtonFromNumber(num: number): DeskMouseButton {
+  if (num === 2) return 'right';
+  if (num === 1) return 'middle';
+  return 'left';
+}
+
+async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
+  initialPartnerDeskId = '',
+  exeDownloadUrl = '',
+  referrerUid,
+  onBackToRemoteServices,
+}) => {
+  const desktopBridge =
+    typeof window !== 'undefined' ? window.alAminDesktop : undefined;
+  const supportsHostOsControl = Boolean(desktopBridge?.supportsRemoteControl);
+  const isInsideDesktopExe = Boolean(desktopBridge?.isDesktopExe);
+
+  const [myDeskId, setMyDeskId] = useState<string>(() => loadOrCreateMyDeskId());
+  const [myPin, setMyPin] = useState<string>(() => generateDeskPin());
+  const [showMyPin, setShowMyPin] = useState(true);
+  const [copiedId, setCopiedId] = useState(false);
+  const [copiedPin, setCopiedPin] = useState(false);
+  const [allowRemoteControl, setAllowRemoteControl] = useState<boolean>(
+    supportsHostOsControl
+  );
+
+  const [partnerIdInput, setPartnerIdInput] = useState<string>(() =>
+    sanitizeDeskId(initialPartnerDeskId)
+  );
+  const [partnerPinInput, setPartnerPinInput] = useState('');
+  const [showPartnerPin, setShowPartnerPin] = useState(false);
+  const [recentDesks, setRecentDesks] = useState<RecentDeskEntry[]>(() =>
+    getRecentDesks()
+  );
+
+  const [shareMic, setShareMic] = useState(true);
+  const [micMuted, setMicMuted] = useState(false);
+  const [remoteAudioMuted, setRemoteAudioMuted] = useState(false);
+  const [cameraFacing, setCameraFacing] = useState<'environment' | 'user'>('environment');
+
+  const [mode, setMode] = useState<DeskMode>('idle');
+  const [shareMode, setShareMode] = useState<DeskShareMode>('screen');
+  const [phase, setPhase] = useState<ConnectionPhase>('idle');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [statusNotice, setStatusNotice] = useState('');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Remote OS mouse & keyboard control states
+  const [hostCanBeControlled, setHostCanBeControlled] = useState(false);
+  const [touchRightClickMode, setTouchRightClickMode] = useState(false);
+
+  // Live overlay collaboration state
+  const [activeTool, setActiveTool] = useState<DeskTool>('pointer');
+  const [drawColor, setDrawColor] = useState<string>(DRAW_COLORS[0]);
+  const [remotePointer, setRemotePointer] = useState<{ x: number; y: number } | null>(null);
+  const [selfPointer, setSelfPointer] = useState<{ x: number; y: number } | null>(null);
+  const [ripples, setRipples] = useState<ClickRipple[]>([]);
+  const [strokes, setStrokes] = useState<DrawStroke[]>([]);
+  const [activeStroke, setActiveStroke] = useState<DrawStroke | null>(null);
+
+  const [videoFit, setVideoFit] = useState<'contain' | 'cover'>('contain');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadChat, setUnreadChat] = useState(0);
+  const [chatMessages, setChatMessages] = useState<DeskChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [dataChannelOpen, setDataChannelOpen] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+
+  const screenSupported = useMemo(() => canShareDisplayScreen(), []);
+  const cameraSupported = useMemo(() => canShareCamera(), []);
+  const deviceType = useMemo(() => detectDeskDeviceType(), []);
+
+  // Refs for WebRTC & cleanup
+  const hostTokenRef = useRef<string>(loadOrCreateHostToken());
+  const sessionKeyRef = useRef<string>('');
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const dcRef = useRef<RTCDataChannel | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const unsubRef = useRef<(() => void) | null>(null);
+  const answeredOfferRef = useRef<string>('');
+  const appliedAnswerRef = useRef<string>('');
+  const lastPointerSentRef = useRef<number>(0);
+  const remotePointerTimerRef = useRef<number | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const chatOpenRef = useRef(false);
+  const modeRef = useRef<DeskMode>('idle');
+  const allowRemoteControlRef = useRef<boolean>(allowRemoteControl);
+  const isMouseDraggingRef = useRef(false);
+
+  useEffect(() => {
+    chatOpenRef.current = chatOpen;
+    if (chatOpen) setUnreadChat(0);
+  }, [chatOpen]);
+
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    allowRemoteControlRef.current = allowRemoteControl;
+  }, [allowRemoteControl]);
+
+  useEffect(() => {
+    if (initialPartnerDeskId) {
+      setPartnerIdInput(sanitizeDeskId(initialPartnerDeskId));
+    }
+  }, [initialPartnerDeskId]);
+
+  useEffect(() => {
+    if (phase !== 'connected') {
+      setElapsedSeconds(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (chatOpen && chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages, chatOpen]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const attachStreamToVideo = useCallback(
+    (stream: MediaStream | null, muted: boolean) => {
+      const video = videoRef.current;
+      if (!video) return;
+      video.srcObject = stream;
+      video.muted = muted;
+      if (stream) {
+        video
+          .play()
+          .then(() => setAutoplayBlocked(false))
+          .catch(() => setAutoplayBlocked(true));
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (mode === 'hosting' && localStreamRef.current) {
+      attachStreamToVideo(localStreamRef.current, true);
+    } else if (mode === 'viewing' && remoteStreamRef.current) {
+      attachStreamToVideo(remoteStreamRef.current, remoteAudioMuted);
+    }
+  }, [mode, phase, remoteAudioMuted, attachStreamToVideo]);
+
+  const sendDataMessage = useCallback((msg: DeskDataMessage) => {
+    const dc = dcRef.current;
+    if (!dc || dc.readyState !== 'open') return;
+    try {
+      dc.send(JSON.stringify(msg));
+    } catch {
+      // Ignore send error on closing channel
+    }
+  }, []);
+
+  const syncHostControlCapability = useCallback(
+    async (enabled: boolean) => {
+      if (!supportsHostOsControl || !desktopBridge?.setRemoteControlEnabled) return;
+      try {
+        await desktopBridge.setRemoteControlEnabled(enabled);
+      } catch {
+        // Ignore bridge error
+      }
+      if (modeRef.current === 'hosting') {
+        sendDataMessage({ t: 'cap', remoteControl: enabled });
+      }
+    },
+    [supportsHostOsControl, desktopBridge, sendDataMessage]
+  );
+
+  const addRipple = useCallback((x: number, y: number, from: 'self' | 'remote', id?: string) => {
+    const rippleId = id || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setRipples((prev) => [...prev.slice(-10), { id: rippleId, x, y, from, createdAt: Date.now() }]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== rippleId));
+    }, 1100);
+  }, []);
+
+  const cleanupConnection = useCallback(
+    async (notifyFirestore: boolean, noticeText = '') => {
+      if (notifyFirestore) {
+        sendDataMessage({ t: 'bye' });
+      }
+      if (supportsHostOsControl && desktopBridge?.setRemoteControlEnabled) {
+        void desktopBridge.setRemoteControlEnabled(false);
+      }
+      if (unsubRef.current) {
+        unsubRef.current();
+        unsubRef.current = null;
+      }
+      if (dcRef.current) {
+        try {
+          dcRef.current.close();
+        } catch {
+          // Ignore close error
+        }
+        dcRef.current = null;
+      }
+      if (pcRef.current) {
+        try {
+          pcRef.current.close();
+        } catch {
+          // Ignore close error
+        }
+        pcRef.current = null;
+      }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
+      }
+      remoteStreamRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      if (remotePointerTimerRef.current !== null) {
+        window.clearTimeout(remotePointerTimerRef.current);
+        remotePointerTimerRef.current = null;
+      }
+      const keyToEnd = sessionKeyRef.current;
+      sessionKeyRef.current = '';
+      answeredOfferRef.current = '';
+      appliedAnswerRef.current = '';
+      isMouseDraggingRef.current = false;
+
+      setMode('idle');
+      setPhase('idle');
+      setDataChannelOpen(false);
+      setHostCanBeControlled(false);
+      setActiveTool('pointer');
+      setTouchRightClickMode(false);
+      setRemotePointer(null);
+      setSelfPointer(null);
+      setRipples([]);
+      setStrokes([]);
+      setActiveStroke(null);
+      setMicMuted(false);
+      setAutoplayBlocked(false);
+      setChatOpen(false);
+      setUnreadChat(0);
+      if (noticeText) setStatusNotice(noticeText);
+
+      if (notifyFirestore && keyToEnd) {
+        await endDeskSession(keyToEnd);
+      }
+    },
+    [sendDataMessage, supportsHostOsControl, desktopBridge]
+  );
+
+  // Best-effort cleanup on unmount
+  useEffect(() => {
+    return () => {
+      const keyToEnd = sessionKeyRef.current;
+      if (window.alAminDesktop?.setRemoteControlEnabled) {
+        void window.alAminDesktop.setRemoteControlEnabled(false);
+      }
+      if (unsubRef.current) unsubRef.current();
+      if (dcRef.current) dcRef.current.close();
+      if (pcRef.current) pcRef.current.close();
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (keyToEnd) {
+        void endDeskSession(keyToEnd);
+      }
+    };
+  }, []);
+
+  const handleIncomingData = useCallback(
+    (raw: string) => {
+      try {
+        const msg = JSON.parse(raw) as DeskDataMessage;
+        if (!msg || typeof msg !== 'object') return;
+        switch (msg.t) {
+          case 'cap':
+            if (modeRef.current === 'viewing') {
+              const enabled = Boolean(msg.remoteControl);
+              setHostCanBeControlled(enabled);
+              setActiveTool(enabled ? 'control' : 'pointer');
+              if (enabled) {
+                setStatusNotice(
+                  'পার্টনারের উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোল চালু হয়েছে।'
+                );
+              }
+            }
+            break;
+          case 'mouse':
+          case 'key':
+            if (
+              modeRef.current === 'hosting' &&
+              allowRemoteControlRef.current &&
+              supportsHostOsControl &&
+              desktopBridge?.sendRemoteInput
+            ) {
+              void desktopBridge.sendRemoteInput(msg);
+            }
+            break;
+          case 'ptr':
+            if (typeof msg.x === 'number' && typeof msg.y === 'number') {
+              setRemotePointer({
+                x: Math.max(0, Math.min(1, msg.x)),
+                y: Math.max(0, Math.min(1, msg.y)),
+              });
+              if (remotePointerTimerRef.current !== null) {
+                window.clearTimeout(remotePointerTimerRef.current);
+              }
+              remotePointerTimerRef.current = window.setTimeout(() => {
+                setRemotePointer(null);
+              }, 3500);
+            }
+            break;
+          case 'clk':
+            if (typeof msg.x === 'number' && typeof msg.y === 'number') {
+              addRipple(msg.x, msg.y, 'remote', msg.id);
+            }
+            break;
+          case 'drw':
+            if (Array.isArray(msg.points) && msg.points.length > 1) {
+              setStrokes((prev) => [
+                ...prev.slice(-39),
+                {
+                  id: msg.strokeId || `${Date.now()}`,
+                  color: typeof msg.color === 'string' ? msg.color : '#ef4444',
+                  points: msg.points.slice(0, 180),
+                },
+              ]);
+            }
+            break;
+          case 'clr':
+            setStrokes([]);
+            setActiveStroke(null);
+            break;
+          case 'msg':
+            if (typeof msg.text === 'string' && msg.text.trim()) {
+              setChatMessages((prev) => [
+                ...prev.slice(-99),
+                {
+                  id: msg.id || `${Date.now()}`,
+                  sender: msg.sender === 'host' ? 'host' : 'viewer',
+                  text: msg.text.slice(0, 600),
+                  ts: typeof msg.ts === 'number' ? msg.ts : Date.now(),
+                },
+              ]);
+              if (!chatOpenRef.current) {
+                setUnreadChat((n) => n + 1);
+              }
+            }
+            break;
+          case 'bye':
+            void cleanupConnection(
+              false,
+              'পার্টনার সেশনটি বন্ধ করেছেন। আপনি চাইলে নতুন সেশন শুরু করতে পারেন।'
+            );
+            break;
+          default:
+            break;
+        }
+      } catch {
+        // Ignore malformed payloads
+      }
+    },
+    [addRipple, cleanupConnection, supportsHostOsControl, desktopBridge]
+  );
+
+  const wireDataChannel = useCallback(
+    (dc: RTCDataChannel) => {
+      dcRef.current = dc;
+      dc.onopen = () => {
+        setDataChannelOpen(true);
+        if (modeRef.current === 'hosting') {
+          const canControl = Boolean(supportsHostOsControl && allowRemoteControlRef.current);
+          sendDataMessage({ t: 'cap', remoteControl: canControl });
+          if (canControl) {
+            void syncHostControlCapability(true);
+          }
+        }
+      };
+      dc.onclose = () => setDataChannelOpen(false);
+      dc.onmessage = (event) => {
+        if (typeof event.data === 'string') {
+          handleIncomingData(event.data);
+        }
+      };
+    },
+    [handleIncomingData, supportsHostOsControl, sendDataMessage, syncHostControlCapability]
+  );
+
+  const startHosting = async (targetShareMode: DeskShareMode) => {
+    setErrorMsg('');
+    setStatusNotice('');
+    setChatMessages([]);
+    setStrokes([]);
+    setShareMode(targetShareMode);
+
+    if (targetShareMode === 'screen' && !screenSupported) {
+      setErrorMsg(
+        'আপনার এই মোবাইল ব্রাউজারে সরাসরি স্ক্রিন শেয়ার সাপোর্ট করে না। অনুগ্রহ করে “ক্যামেরা শেয়ার করুন” বাটন ব্যবহার করুন।'
+      );
+      return;
+    }
+    if (targetShareMode === 'camera' && !cameraSupported) {
+      setErrorMsg('এই ডিভাইসে ক্যামেরা অ্যাক্সেস সাপোর্ট করে না।');
+      return;
+    }
+
+    setPhase('starting');
+    let stream: MediaStream | null = null;
+    try {
+      if (targetShareMode === 'screen') {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            width: { ideal: 1920, max: 1920 },
+            height: { ideal: 1080, max: 1080 },
+            frameRate: { ideal: 30, max: 30 },
+          },
+          audio: false,
+        });
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: cameraFacing },
+            width: { ideal: 1280, max: 1920 },
+            height: { ideal: 720, max: 1080 },
+          },
+          audio: false,
+        });
+      }
+
+      if (shareMic && cameraSupported) {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+            },
+            video: false,
+          });
+          micStream.getAudioTracks().forEach((track) => stream?.addTrack(track));
+        } catch {
+          setStatusNotice(
+            'মাইক্রোফোন অনুমতি পাওয়া যায়নি—শুধু স্ক্রিন/ক্যামেরা শেয়ার চালু হয়েছে।'
+          );
+        }
+      }
+
+      localStreamRef.current = stream;
+
+      const primaryVideoTrack = stream.getVideoTracks()[0];
+      if (primaryVideoTrack) {
+        primaryVideoTrack.onended = () => {
+          void cleanupConnection(true, 'স্ক্রিন শেয়ার বন্ধ করা হয়েছে।');
+        };
+      }
+
+      let activePin = myPin;
+      let sessionResult: { sessionKey: string; hostToken: string } | null = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          sessionResult = await openHostDeskSession({
+            deskId: myDeskId,
+            pin: activePin,
+            hostToken: hostTokenRef.current,
+            shareMode: targetShareMode,
+            hostDeviceType: deviceType,
+          });
+          break;
+        } catch (err) {
+          if (err instanceof Error && err.message === 'PIN_COLLISION') {
+            activePin = generateDeskPin();
+            setMyPin(activePin);
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      if (!sessionResult) {
+        throw new Error('নতুন সেশন তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      }
+
+      sessionKeyRef.current = sessionResult.sessionKey;
+      setMode('hosting');
+      setPhase('waiting');
+      attachStreamToVideo(stream, true);
+
+      if (supportsHostOsControl && allowRemoteControlRef.current) {
+        void syncHostControlCapability(true);
+      }
+
+      unsubRef.current = subscribeDeskSession(
+        sessionResult.sessionKey,
+        async (session) => {
+          if (!session) return;
+          if (session.status === 'ended' && modeRef.current === 'hosting') {
+            void cleanupConnection(false, 'পার্টনার সেশনটি শেষ করেছেন।');
+            return;
+          }
+          if (
+            session.status === 'connecting' &&
+            session.offerSdp &&
+            session.offerSdp !== answeredOfferRef.current &&
+            localStreamRef.current
+          ) {
+            answeredOfferRef.current = session.offerSdp;
+            setPhase('connecting');
+            try {
+              const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+              pcRef.current = pc;
+
+              localStreamRef.current.getTracks().forEach((track) => {
+                if (localStreamRef.current) {
+                  pc.addTrack(track, localStreamRef.current);
+                }
+              });
+
+              pc.ondatachannel = (event) => {
+                wireDataChannel(event.channel);
+              };
+
+              pc.ontrack = (event) => {
+                const remoteTrack = event.track;
+                if (remoteTrack.kind === 'audio') {
+                  const audioEl = new Audio();
+                  audioEl.srcObject = new MediaStream([remoteTrack]);
+                  audioEl.autoplay = true;
+                  audioEl.play().catch(() => undefined);
+                }
+              };
+
+              pc.onconnectionstatechange = () => {
+                if (pc.connectionState === 'connected') {
+                  setPhase('connected');
+                } else if (
+                  pc.connectionState === 'disconnected' ||
+                  pc.connectionState === 'failed' ||
+                  pc.connectionState === 'closed'
+                ) {
+                  if (modeRef.current === 'hosting') {
+                    setErrorMsg('পার্টনারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
+                    void cleanupConnection(true);
+                  }
+                }
+              };
+
+              await pc.setRemoteDescription({ type: 'offer', sdp: session.offerSdp });
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              await waitForIceGathering(pc, 2800);
+
+              const finalAnswerSdp = compactSdpIfNeeded(
+                pc.localDescription?.sdp || answer.sdp || ''
+              );
+              await hostSubmitAnswerSdp(sessionResult!.sessionKey, finalAnswerSdp);
+              setPhase('connected');
+            } catch (err) {
+              setErrorMsg(
+                err instanceof Error
+                  ? `কানেক্ট করা যায়নি: ${err.message}`
+                  : 'পার্টনারের সাথে সংযোগ তৈরি করা যায়নি।'
+              );
+              await cleanupConnection(true);
+            }
+          }
+        },
+        () => {
+          setErrorMsg('রিয়েল-টাইম সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
+        }
+      );
+    } catch (err) {
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+      }
+      localStreamRef.current = null;
+      setPhase('idle');
+      setMode('idle');
+      const errName = err instanceof Error ? err.name : '';
+      if (errName === 'NotAllowedError' || errName === 'AbortError') {
+        setErrorMsg('আপনি স্ক্রিন বা ক্যামেরা শেয়ারের অনুমতি দেননি।');
+      } else {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : 'স্ক্রিন শেয়ার চালু করা যায়নি। আবার চেষ্টা করুন।'
+        );
+      }
+    }
+  };
+
+  const handleConnectToPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setStatusNotice('');
+    setChatMessages([]);
+    setStrokes([]);
+
+    const cleanId = sanitizeDeskId(partnerIdInput);
+    const cleanPin = partnerPinInput.trim().replace(/\s+/g, '');
+    if (cleanId.length !== 9) {
+      setErrorMsg('পার্টনারের সঠিক ৯ সংখ্যার আইডি লিখুন।');
+      return;
+    }
+    if (cleanPin.length < 4) {
+      setErrorMsg('পার্টনারের পিন / পাসওয়ার্ড দিন (কমপক্ষে ৪ অক্ষর)।');
+      return;
+    }
+
+    setMode('viewing');
+    setPhase('connecting');
+
+    try {
+      const { sessionKey } = await fetchWaitingDeskSession(cleanId, cleanPin);
+      sessionKeyRef.current = sessionKey;
+
+      const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+      pcRef.current = pc;
+
+      const dc = pc.createDataChannel('desk-control', { ordered: true });
+      wireDataChannel(dc);
+
+      const remoteStream = new MediaStream();
+      remoteStreamRef.current = remoteStream;
+
+      pc.ontrack = (event) => {
+        if (event.streams && event.streams[0]) {
+          event.streams[0].getTracks().forEach((t) => {
+            if (!remoteStream.getTracks().some((ex) => ex.id === t.id)) {
+              remoteStream.addTrack(t);
+            }
+          });
+        } else {
+          remoteStream.addTrack(event.track);
+        }
+        attachStreamToVideo(remoteStream, remoteAudioMuted);
+      };
+
+      pc.addTransceiver('video', { direction: 'recvonly' });
+
+      if (shareMic && cameraSupported) {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+            },
+            video: false,
+          });
+          localStreamRef.current = micStream;
+          micStream.getAudioTracks().forEach((track) => pc.addTrack(track, micStream));
+        } catch {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+      } else {
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+      }
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'connected') {
+          setPhase('connected');
+          setRecentDesks(saveRecentDesk(cleanId));
+        } else if (
+          pc.connectionState === 'disconnected' ||
+          pc.connectionState === 'failed' ||
+          pc.connectionState === 'closed'
+        ) {
+          if (modeRef.current === 'viewing') {
+            setErrorMsg('পার্টনারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
+            void cleanupConnection(false);
+          }
+        }
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc, 2800);
+
+      const finalOfferSdp = compactSdpIfNeeded(
+        pc.localDescription?.sdp || offer.sdp || ''
+      );
+
+      await viewerSubmitOfferSdp({
+        sessionKey,
+        viewerToken: generateSessionToken(),
+        viewerDeviceType: deviceType,
+        offerSdp: finalOfferSdp,
+      });
+
+      unsubRef.current = subscribeDeskSession(
+        sessionKey,
+        async (session) => {
+          if (!session) return;
+          if (session.status === 'ended' && modeRef.current === 'viewing') {
+            void cleanupConnection(false, 'পার্টনার সেশনটি শেষ করেছেন।');
+            return;
+          }
+          if (
+            session.answerSdp &&
+            session.answerSdp !== appliedAnswerRef.current &&
+            pcRef.current
+          ) {
+            appliedAnswerRef.current = session.answerSdp;
+            try {
+              await pcRef.current.setRemoteDescription({
+                type: 'answer',
+                sdp: session.answerSdp,
+              });
+              setRecentDesks(saveRecentDesk(cleanId));
+              setPhase('connected');
+            } catch (err) {
+              setErrorMsg(
+                err instanceof Error
+                  ? `সিগন্যাল গ্রহণ করা যায়নি: ${err.message}`
+                  : 'পার্টনারের সিগন্যাল গ্রহণ করা যায়নি।'
+              );
+              await cleanupConnection(false);
+            }
+          }
+        },
+        () => {
+          setErrorMsg('সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
+        }
+      );
+    } catch (err) {
+      await cleanupConnection(false);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'কানেক্ট করা যায়নি। আইডি ও পিন আবার যাচাই করুন।'
+      );
+    }
+  };
+
+  const handleToggleHostRemoteControl = async () => {
+    const next = !allowRemoteControl;
+    setAllowRemoteControl(next);
+    await syncHostControlCapability(next);
+  };
+
+  const handleToggleMic = () => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    const nextMuted = !micMuted;
+    stream.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
+    });
+    setMicMuted(nextMuted);
+  };
+
+  const handleToggleRemoteAudio = () => {
+    const next = !remoteAudioMuted;
+    setRemoteAudioMuted(next);
+    if (videoRef.current && mode === 'viewing') {
+      videoRef.current.muted = next;
+      if (!next) {
+        videoRef.current.play().catch(() => setAutoplayBlocked(true));
+      }
+    }
+  };
+
+  const handleSwitchCamera = async () => {
+    if (mode !== 'hosting' || shareMode !== 'camera' || !pcRef.current || !localStreamRef.current) {
+      return;
+    }
+    const nextFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: nextFacing },
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+        },
+        audio: false,
+      });
+      const newVideoTrack = nextStream.getVideoTracks()[0];
+      const sender = pcRef.current
+        .getSenders()
+        .find((s) => s.track && s.track.kind === 'video');
+      if (sender && newVideoTrack) {
+        await sender.replaceTrack(newVideoTrack);
+      }
+      localStreamRef.current.getVideoTracks().forEach((t) => {
+        localStreamRef.current?.removeTrack(t);
+        t.stop();
+      });
+      localStreamRef.current.addTrack(newVideoTrack);
+      setCameraFacing(nextFacing);
+      attachStreamToVideo(localStreamRef.current, true);
+    } catch {
+      setStatusNotice('ক্যামেরা পরিবর্তন করা যায়নি।');
+    }
+  };
+
+  const handleToggleFullscreen = () => {
+    const el = stageRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else if (el.requestFullscreen) {
+      void el.requestFullscreen();
+    }
+  };
+
+  // Accurate coordinate mapper accounting for object-contain black letterbox bars
+  const getNormalizedPoint = (clientX: number, clientY: number) => {
+    const el = overlayRef.current;
+    const video = videoRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    if (video && videoFit === 'contain' && video.videoWidth > 0 && video.videoHeight > 0) {
+      const videoAspect = video.videoWidth / video.videoHeight;
+      const boxAspect = rect.width / rect.height;
+      let renderW = rect.width;
+      let renderH = rect.height;
+      let offsetX = 0;
+      let offsetY = 0;
+      if (videoAspect > boxAspect) {
+        renderH = rect.width / videoAspect;
+        offsetY = (rect.height - renderH) / 2;
+      } else {
+        renderW = rect.height * videoAspect;
+        offsetX = (rect.width - renderW) / 2;
+      }
+      const x = (clientX - rect.left - offsetX) / renderW;
+      const y = (clientY - rect.top - offsetY) / renderH;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+      return { x, y };
+    }
+
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return { x, y };
+  };
+
+  const isRealControlActive =
+    mode === 'viewing' && hostCanBeControlled && activeTool === 'control' && dataChannelOpen;
+
+  const handleOverlayPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dataChannelOpen) return;
+    overlayRef.current?.focus();
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    if (isRealControlActive) {
+      e.preventDefault();
+      const btn: DeskMouseButton =
+        e.pointerType === 'touch' && touchRightClickMode
+          ? 'right'
+          : mouseButtonFromNumber(e.button);
+
+      if (e.pointerType === 'touch') {
+        sendDataMessage({ t: 'mouse', action: 'click', button: btn, x: pt.x, y: pt.y });
+        addRipple(pt.x, pt.y, 'self');
+        if (touchRightClickMode) setTouchRightClickMode(false);
+        return;
+      }
+
+      isMouseDraggingRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      sendDataMessage({ t: 'mouse', action: 'down', button: btn, x: pt.x, y: pt.y });
+      return;
+    }
+
+    if (activeTool === 'click') {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      addRipple(pt.x, pt.y, 'self', id);
+      sendDataMessage({ t: 'clk', x: pt.x, y: pt.y, id });
+      return;
+    }
+
+    if (activeTool === 'draw') {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setActiveStroke({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        color: drawColor,
+        points: [pt],
+      });
+      return;
+    }
+
+    setSelfPointer(pt);
+    sendDataMessage({ t: 'ptr', x: pt.x, y: pt.y });
+    if (e.pointerType === 'touch') {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      addRipple(pt.x, pt.y, 'self', id);
+      sendDataMessage({ t: 'clk', x: pt.x, y: pt.y, id });
+    }
+  };
+
+  const handleOverlayPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dataChannelOpen) return;
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+
+    if (isRealControlActive) {
+      const now = performance.now();
+      if (now - lastPointerSentRef.current > 22) {
+        lastPointerSentRef.current = now;
+        sendDataMessage({ t: 'mouse', action: 'move', x: pt.x, y: pt.y });
+      }
+      return;
+    }
+
+    if (activeTool === 'draw' && activeStroke) {
+      setActiveStroke((prev) =>
+        prev
+          ? {
+              ...prev,
+              points:
+                prev.points.length < 180 ? [...prev.points, pt] : prev.points,
+            }
+          : null
+      );
+      return;
+    }
+
+    setSelfPointer(pt);
+    const now = performance.now();
+    if (now - lastPointerSentRef.current > 36) {
+      lastPointerSentRef.current = now;
+      sendDataMessage({ t: 'ptr', x: pt.x, y: pt.y });
+    }
+  };
+
+  const handleOverlayPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isRealControlActive && isMouseDraggingRef.current) {
+      isMouseDraggingRef.current = false;
+      const pt = getNormalizedPoint(e.clientX, e.clientY);
+      if (pt) {
+        const btn = mouseButtonFromNumber(e.button);
+        sendDataMessage({ t: 'mouse', action: 'up', button: btn, x: pt.x, y: pt.y });
+      }
+      return;
+    }
+
+    if (activeTool === 'draw' && activeStroke && activeStroke.points.length > 1) {
+      setStrokes((prev) => [...prev.slice(-39), activeStroke]);
+      sendDataMessage({
+        t: 'drw',
+        strokeId: activeStroke.id,
+        color: activeStroke.color,
+        points: activeStroke.points,
+      });
+    }
+    setActiveStroke(null);
+  };
+
+  const handleOverlayDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isRealControlActive) return;
+    e.preventDefault();
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+    sendDataMessage({ t: 'mouse', action: 'dblclick', x: pt.x, y: pt.y });
+  };
+
+  const handleOverlayContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isRealControlActive) {
+      e.preventDefault();
+    }
+  };
+
+  const handleOverlayWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!isRealControlActive) return;
+    const pt = getNormalizedPoint(e.clientX, e.clientY);
+    if (!pt) return;
+    sendDataMessage({
+      t: 'mouse',
+      action: 'wheel',
+      x: pt.x,
+      y: pt.y,
+      dy: e.deltaY,
+    });
+  };
+
+  const handleOverlayKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!isRealControlActive) return;
+    if (e.key === 'Control' || e.key === 'Alt' || e.key === 'Shift' || e.key === 'Meta') {
+      return;
+    }
+    e.preventDefault();
+    sendDataMessage({
+      t: 'key',
+      key: e.key,
+      ctrl: e.ctrlKey || e.metaKey,
+      alt: e.altKey,
+      shift: e.shiftKey,
+    });
+  };
+
+  const handleClearDrawings = () => {
+    setStrokes([]);
+    setActiveStroke(null);
+    sendDataMessage({ t: 'clr' });
+  };
+
+  const handleSendChat = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = chatInput.trim();
+    if (!clean || !dataChannelOpen) return;
+    const msg: DeskChatMessage = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: mode === 'hosting' ? 'host' : 'viewer',
+      text: clean.slice(0, 600),
+      ts: Date.now(),
+    };
+    setChatMessages((prev) => [...prev.slice(-99), msg]);
+    sendDataMessage({ t: 'msg', ...msg });
+    setChatInput('');
+  };
+
+  const handleCopyId = async () => {
+    const ok = await copyText(myDeskId);
+    if (ok) {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    }
+  };
+
+  const handleCopyPin = async () => {
+    const ok = await copyText(myPin);
+    if (ok) {
+      setCopiedPin(true);
+      window.setTimeout(() => setCopiedPin(false), 1800);
+    }
+  };
+
+  const hasLocalMic = Boolean(localStreamRef.current?.getAudioTracks().length);
+  const hasOwnExeDownload = Boolean(exeDownloadUrl && /^https?:\/\//i.test(exeDownloadUrl));
+
+  // Active Live Session View
+  if (mode !== 'idle') {
+    return (
+      <section className="max-w-[1600px] w-full mx-auto px-2 sm:px-4 lg:px-8 py-3 sm:py-5 space-y-3">
+        <div
+          ref={stageRef}
+          className={`bg-[#0B1220] text-white rounded-xl border border-slate-800 shadow-2xl overflow-hidden flex flex-col ${
+            isFullscreen ? 'h-screen rounded-none border-0' : 'min-h-[76vh] lg:min-h-[78vh]'
+          }`}
+        >
+          {/* Studio Top Control Toolbar */}
+          <div className="bg-[#0F172A] border-b border-slate-800 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                  phase === 'connected'
+                    ? 'bg-emerald-400 animate-pulse'
+                    : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold tracking-tight truncate">
+                    {mode === 'hosting'
+                      ? shareMode === 'camera'
+                        ? 'ক্যামেরা শেয়ার চলছে'
+                        : 'স্ক্রিন শেয়ার চলছে'
+                      : hostCanBeControlled
+                        ? 'ফুল মাউস ও কিবোর্ড কন্ট্রোল'
+                        : 'রিমোট ভিউ সেশন'}
+                  </span>
+                  <span className="hidden sm:inline font-mono text-[11px] font-semibold text-blue-200 bg-blue-950/80 border border-blue-800/70 px-2 py-0.5 rounded tabular-nums">
+                    ID: {formatDeskId(mode === 'hosting' ? myDeskId : partnerIdInput)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 tabular-nums">
+                  {phase === 'waiting' && `পার্টনারের অপেক্ষায় • পিন: ${myPin}`}
+                  {phase === 'connecting' && 'সংযোগ স্থাপন করা হচ্ছে...'}
+                  {phase === 'connected' && `লাইভ সংযুক্ত • ${formatDuration(elapsedSeconds)}`}
+                </p>
+              </div>
+            </div>
+
+            {/* Tools & Controls */}
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+              {/* Host One-Click Kill Switch for Windows OS Control */}
+              {mode === 'hosting' && supportsHostOsControl && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleHostRemoteControl()}
+                  className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    allowRemoteControl
+                      ? 'bg-emerald-600 border-emerald-500 text-white'
+                      : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {allowRemoteControl ? (
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  ) : (
+                    <ShieldOff className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {allowRemoteControl ? 'মাউস কন্ট্রোল চালু' : 'মাউস কন্ট্রোল বন্ধ'}
+                  </span>
+                </button>
+              )}
+
+              {/* Viewer Tool Switcher */}
+              <div className="flex items-center gap-0.5 bg-slate-900 border border-slate-700/80 rounded-lg p-0.5">
+                {mode === 'viewing' && hostCanBeControlled && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTool('control')}
+                    title="উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোল"
+                    className={`min-h-[34px] px-2.5 rounded-md text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                      activeTool === 'control'
+                        ? 'bg-emerald-600 text-white'
+                        : 'text-emerald-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <MousePointer className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden md:inline">মাউস কন্ট্রোল</span>
+                  </button>
+                )}
+
+                {(
+                  [
+                    { id: 'pointer', icon: MousePointer2, title: 'পয়েন্টার' },
+                    { id: 'click', icon: Sparkles, title: 'ক্লিক মার্ক' },
+                    { id: 'draw', icon: PenLine, title: 'আঁকা' },
+                  ] as const
+                ).map((tool) => {
+                  const Icon = tool.icon;
+                  const active = activeTool === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => setActiveTool(tool.id)}
+                      title={tool.title}
+                      aria-label={tool.title}
+                      className={`min-h-[34px] px-2 sm:px-2.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden lg:inline">{tool.title}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={handleClearDrawings}
+                  title="দাগ মুছুন"
+                  aria-label="দাগ মুছুন"
+                  className="min-h-[34px] px-2 rounded-md text-slate-300 hover:bg-slate-800 hover:text-white cursor-pointer"
+                >
+                  <Eraser className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Mobile Right-Click Helper when controlling Windows from Phone */}
+              {isRealControlActive && deviceType === 'mobile' && (
+                <button
+                  type="button"
+                  onClick={() => setTouchRightClickMode((v) => !v)}
+                  className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    touchRightClickMode
+                      ? 'bg-amber-500 border-amber-400 text-slate-950'
+                      : 'bg-slate-900 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  ডান ক্লিক
+                </button>
+              )}
+
+              {activeTool === 'draw' && (
+                <div className="flex items-center gap-1 px-1.5 py-1 bg-slate-900 border border-slate-700/80 rounded-lg">
+                  {DRAW_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setDrawColor(c)}
+                      aria-label={`রঙ ${c}`}
+                      className={`w-5 h-5 rounded-full cursor-pointer border-2 ${
+                        drawColor === c ? 'border-white scale-110' : 'border-transparent'
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {hasLocalMic && (
+                <button
+                  type="button"
+                  onClick={handleToggleMic}
+                  title={micMuted ? 'মাইক চালু করুন' : 'মাইক মিউট করুন'}
+                  className={`min-h-[34px] min-w-[34px] px-2 rounded-lg border text-xs font-semibold inline-flex items-center justify-center cursor-pointer transition-colors ${
+                    micMuted
+                      ? 'bg-amber-600/20 border-amber-500/60 text-amber-300'
+                      : 'bg-slate-900 border-slate-700 text-emerald-300 hover:bg-slate-800'
+                  }`}
+                >
+                  {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                </button>
+              )}
+
+              {mode === 'viewing' && (
+                <button
+                  type="button"
+                  onClick={handleToggleRemoteAudio}
+                  title={remoteAudioMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ করুন'}
+                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg border bg-slate-900 border-slate-700 text-blue-300 hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
+                >
+                  {remoteAudioMuted ? (
+                    <VolumeX className="w-3.5 h-3.5" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+
+              {mode === 'hosting' && shareMode === 'camera' && (
+                <button
+                  type="button"
+                  onClick={() => void handleSwitchCamera()}
+                  title="ক্যামেরা ঘোরান"
+                  className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
+                >
+                  <SwitchCamera className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setVideoFit((f) => (f === 'contain' ? 'cover' : 'contain'))}
+                title="স্ক্রিন ফিট পরিবর্তন"
+                className="hidden sm:inline-flex min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 text-[11px] font-semibold items-center cursor-pointer"
+              >
+                {videoFit === 'contain' ? 'Fit' : 'Fill'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleFullscreen}
+                title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন করুন'}
+                className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setChatOpen((o) => !o)}
+                className={`relative min-h-[34px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  chatOpen
+                    ? 'bg-blue-600 border-blue-500 text-white'
+                    : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">চ্যাট</span>
+                {unreadChat > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none tabular-nums">
+                    {unreadChat}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void cleanupConnection(true, 'সেশন বন্ধ করা হয়েছে।')}
+                className="min-h-[34px] px-3 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <PhoneOff className="w-3.5 h-3.5" />
+                <span>{mode === 'hosting' ? 'বন্ধ করুন' : 'ডিসকানেক্ট'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Main Workspace Area */}
+          <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative overflow-hidden">
+            <div className="flex-1 relative bg-black flex items-center justify-center min-h-[340px] sm:min-h-[460px] overflow-hidden">
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                className={`w-full h-full ${
+                  videoFit === 'contain' ? 'object-contain' : 'object-cover'
+                } ${mode === 'hosting' && shareMode === 'camera' && cameraFacing === 'user' ? 'scale-x-[-1]' : ''}`}
+              />
+
+              {/* Interactive Input & Drawing Overlay */}
+              <div
+                ref={overlayRef}
+                tabIndex={0}
+                onPointerDown={handleOverlayPointerDown}
+                onPointerMove={handleOverlayPointerMove}
+                onPointerUp={handleOverlayPointerUp}
+                onPointerCancel={handleOverlayPointerUp}
+                onDoubleClick={handleOverlayDoubleClick}
+                onContextMenu={handleOverlayContextMenu}
+                onWheel={handleOverlayWheel}
+                onKeyDown={handleOverlayKeyDown}
+                onPointerLeave={() => setSelfPointer(null)}
+                className={`absolute inset-0 z-10 outline-none ${
+                  isRealControlActive
+                    ? 'cursor-crosshair touch-none'
+                    : activeTool === 'draw'
+                      ? 'cursor-crosshair touch-none'
+                      : activeTool === 'click'
+                        ? 'cursor-pointer'
+                        : 'cursor-default'
+                }`}
+              >
+                <svg
+                  className="w-full h-full pointer-events-none"
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                >
+                  {strokes.map((stroke) => (
+                    <polyline
+                      key={stroke.id}
+                      fill="none"
+                      stroke={stroke.color}
+                      strokeWidth="0.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={stroke.points.map((p) => `${p.x * 100},${p.y * 100}`).join(' ')}
+                    />
+                  ))}
+                  {activeStroke && activeStroke.points.length > 1 && (
+                    <polyline
+                      fill="none"
+                      stroke={activeStroke.color}
+                      strokeWidth="0.65"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={activeStroke.points
+                        .map((p) => `${p.x * 100},${p.y * 100}`)
+                        .join(' ')}
+                    />
+                  )}
+                </svg>
+
+                {ripples.map((r) => (
+                  <span
+                    key={r.id}
+                    className={`absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full border-4 animate-ping ${
+                      r.from === 'remote' ? 'border-amber-400' : 'border-emerald-400'
+                    }`}
+                    style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%` }}
+                  />
+                ))}
+
+                {remotePointer && (
+                  <div
+                    className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 flex items-center gap-1"
+                    style={{ left: `${remotePointer.x * 100}%`, top: `${remotePointer.y * 100}%` }}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-rose-500 border-2 border-white shadow-[0_0_12px_rgba(244,63,94,0.9)]" />
+                    <span className="text-[10px] font-bold bg-rose-600 text-white px-1.5 py-0.5 rounded shadow">
+                      পার্টনার
+                    </span>
+                  </div>
+                )}
+
+                {selfPointer && dataChannelOpen && activeTool === 'click' && (
+                  <span
+                    className="absolute pointer-events-none -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-emerald-400 border border-white/90"
+                    style={{ left: `${selfPointer.x * 100}%`, top: `${selfPointer.y * 100}%` }}
+                  />
+                )}
+              </div>
+
+              {/* Waiting / Connecting Overlay */}
+              {(phase === 'waiting' || phase === 'connecting') && (
+                <div className="absolute inset-0 z-20 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4">
+                  <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl p-6 text-center space-y-4 shadow-2xl">
+                    <div className="w-12 h-12 rounded-full bg-blue-600/20 border border-blue-500/40 mx-auto flex items-center justify-center">
+                      <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-white">
+                        {phase === 'waiting'
+                          ? 'পার্টনার কানেক্ট হওয়ার অপেক্ষায়'
+                          : 'P2P সংযোগ তৈরি হচ্ছে...'}
+                      </h2>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {phase === 'waiting'
+                          ? 'নিচের ৯ সংখ্যার আইডি এবং ৬ সংখ্যার পিন আপনার পার্টনারকে দিন—কানেক্ট করলেই সরাসরি লাইভ দেখা ও কন্ট্রোল করা যাবে।'
+                          : 'দয়া করে কয়েক সেকেন্ড অপেক্ষা করুন...'}
+                      </p>
+                    </div>
+
+                    {mode === 'hosting' && (
+                      <div className="bg-slate-950 border border-slate-800 rounded-lg p-3.5 grid grid-cols-2 gap-3 text-start">
+                        <div>
+                          <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                            আপনার আইডি
+                          </p>
+                          <p className="text-base sm:text-lg font-mono font-extrabold text-white tabular-nums mt-0.5">
+                            {formatDeskId(myDeskId)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                            পিন কোড
+                          </p>
+                          <p className="text-base sm:text-lg font-mono font-extrabold text-emerald-400 tabular-nums mt-0.5">
+                            {myPin}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {mode === 'hosting' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyId()}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedId ? 'আইডি কপি হয়েছে' : 'আইডি কপি'}</span>
+                          </button>
+                          <QuickShareLinkButton
+                            variant="dark"
+                            pathQuery={`?view=desk&desk=${myDeskId}`}
+                            title={`Remote Desk ID: ${formatDeskId(myDeskId)}`}
+                            subtitle="পিন কোড আলাদাভাবে পাঠিয়ে কানেক্ট করুন"
+                            badge="SHARE DESK LINK"
+                            shareMessage={`আমার Remote Desk-এ কানেক্ট করুন\nআইডি: ${formatDeskId(myDeskId)}`}
+                            referrerUid={referrerUid}
+                            label="লিংক পাঠান"
+                          />
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void cleanupConnection(true)}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                      >
+                        বাতিল করুন
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {autoplayBlocked && mode === 'viewing' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (videoRef.current) {
+                      videoRef.current.play().then(() => setAutoplayBlocked(false)).catch(() => undefined);
+                    }
+                  }}
+                  className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold shadow-lg cursor-pointer"
+                >
+                  ভিডিও ও শব্দ চালু করতে ট্যাপ করুন
+                </button>
+              )}
+
+              {phase === 'connected' && (
+                <div className="hidden sm:flex absolute bottom-3 left-3 z-20 bg-slate-950/75 backdrop-blur-xs border border-slate-800 rounded-md px-2.5 py-1 text-[11px] text-slate-200 items-center gap-2 pointer-events-none">
+                  {isRealControlActive ? (
+                    <>
+                      <Keyboard className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>
+                        সরাসরি মাউস, ক্লিক, স্ক্রল ও কিবোর্ড কন্ট্রোল সক্রিয় (ক্লিক করে টাইপ করুন)
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Wifi className="w-3.5 h-3.5 text-blue-400" />
+                      <span>
+                        {mode === 'hosting' && supportsHostOsControl && allowRemoteControl
+                          ? 'পার্টনার এখন আপনার মাউস ও কিবোর্ড কন্ট্রোল করতে পারবেন (বন্ধ করতে উপরের বাটনে ক্লিক করুন)'
+                          : 'লাইভ স্ক্রিন, ভয়েস, চ্যাট ও পয়েন্টার/ড্রয়িং গাইড চালু আছে'}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Collapsible Live Chat Sidebar */}
+            {chatOpen && (
+              <aside className="w-full lg:w-80 bg-[#0F172A] border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col max-h-[42vh] lg:max-h-none shrink-0 z-30">
+                <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-blue-400" />
+                    <span className="text-xs font-bold text-white">লাইভ সেশন চ্যাট</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChatOpen(false)}
+                    aria-label="চ্যাট বন্ধ করুন"
+                    className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div
+                  ref={chatScrollRef}
+                  className="flex-1 overflow-y-auto p-3 space-y-2 min-h-[140px]"
+                >
+                  {chatMessages.length === 0 ? (
+                    <p className="text-xs text-slate-500 text-center py-6">
+                      সেশনে দ্রুত নির্দেশনা বা লিংক পাঠাতে মেসেজ লিখুন।
+                    </p>
+                  ) : (
+                    chatMessages.map((msg) => {
+                      const isSelf =
+                        (mode === 'hosting' && msg.sender === 'host') ||
+                        (mode === 'viewing' && msg.sender === 'viewer');
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
+                        >
+                          <div
+                            className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed break-words ${
+                              isSelf
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-slate-800 text-slate-100 border border-slate-700'
+                            }`}
+                          >
+                            {msg.text}
+                          </div>
+                          <span className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                            {isSelf ? 'আপনি' : 'পার্টনার'} ·{' '}
+                            {new Date(msg.ts).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <form
+                  onSubmit={handleSendChat}
+                  className="p-2.5 border-t border-slate-800 flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder={
+                      dataChannelOpen ? 'মেসেজ লিখুন...' : 'কানেক্ট হলে চ্যাট চালু হবে'
+                    }
+                    disabled={!dataChannelOpen}
+                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-blue-500 disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!dataChannelOpen || !chatInput.trim()}
+                    aria-label="মেসেজ পাঠান"
+                    className="min-h-[36px] min-w-[36px] rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              </aside>
+            )}
+          </div>
+        </div>
+
+        {(errorMsg || statusNotice) && (
+          <div
+            className={`rounded-lg px-4 py-2.5 text-xs font-medium border ${
+              errorMsg
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
+            }`}
+          >
+            {errorMsg || statusNotice}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  // Pre-Connection Dual-Pane Dashboard
+  return (
+    <section className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-6 sm:py-10 space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+        <div className="space-y-1.5 max-w-2xl">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-blue-700 font-bold">
+            Built-In Remote Desk · Windows EXE, Desktop & Android
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            লাইভ রিমোট ডেস্ক ও স্ক্রিন কন্ট্রোল
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            বাইরের কোনো থার্ড-পার্টি সফটওয়্যার ছাড়াই যে কেউ নিজের{' '}
+            <strong className="text-slate-900">৯ সংখ্যার আইডি ও পিন</strong> দিয়ে
+            স্ক্রিন/ক্যামেরা শেয়ার করতে পারবেন—আর আমাদের Windows EXE অ্যাপের ভেতর থেকে
+            শেয়ার করলে পার্টনার সরাসরি <strong>মাউস, ক্লিক, স্ক্রল ও কিবোর্ড</strong>{' '}
+            নিয়ন্ত্রণ করতে পারবেন।
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <QuickShareLinkButton
+            variant="light"
+            pathQuery="?view=desk"
+            title="লাইভ রিমোট ডেস্ক ও স্ক্রিন কন্ট্রোল"
+            subtitle="Al Amin Hardware Academy · আইডি ও পিন দিয়ে সরাসরি কানেক্ট করুন"
+            badge="SHARE REMOTE DESK"
+            referrerUid={referrerUid}
+          />
+          {onBackToRemoteServices && (
+            <button
+              type="button"
+              onClick={onBackToRemoteServices}
+              className="min-h-[40px] px-3.5 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap"
+            >
+              পেইড রিমোট সার্ভিস
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(errorMsg || statusNotice) && (
+        <div
+          className={`rounded-lg px-4 py-3 text-xs sm:text-sm font-medium border flex items-start justify-between gap-3 ${
+            errorMsg
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          }`}
+        >
+          <span>{errorMsg || statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg('');
+              setStatusNotice('');
+            }}
+            aria-label="বন্ধ করুন"
+            className="p-0.5 text-current opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-stretch">
+        {/* LEFT PANE: Share Your Device */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
+          <div className="bg-[#0B1F4D] text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <MonitorUp className="w-5 h-5 text-emerald-300" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold leading-tight">
+                  আপনার ডিভাইস শেয়ার করুন
+                </h2>
+                <p className="text-[11px] text-blue-200 mt-0.5">
+                  Allow Remote Control · এই আইডি ও পিন পার্টনারকে দিন
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider shrink-0">
+              {isInsideDesktopExe ? 'WIN EXE' : deviceType === 'mobile' ? 'Mobile' : 'Browser'}
+            </span>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-5 flex-1 flex flex-col">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+                  আপনার ৯ সংখ্যার আইডি (Your ID)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setMyDeskId(regenerateMyDeskId())}
+                  className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>নতুন আইডি</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-4 py-3 font-mono text-2xl sm:text-3xl font-extrabold text-[#0B1F4D] tracking-[0.06em] tabular-nums select-all">
+                  {formatDeskId(myDeskId)}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyId()}
+                  className={`min-h-[54px] px-4 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 text-white ${
+                    copiedId ? 'bg-emerald-700' : 'bg-[#0B1F4D] hover:bg-[#132F73]'
+                  }`}
+                >
+                  {copiedId ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{copiedId ? 'কপি হয়েছে' : 'কপি'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+                  পিন / পাসওয়ার্ড (Password)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setMyPin(generateDeskPin())}
+                  className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>পিন পরিবর্তন</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-lg px-4 py-2.5 flex items-center justify-between gap-2">
+                  <span className="font-mono text-xl font-extrabold text-slate-900 tracking-[0.18em] tabular-nums select-all">
+                    {showMyPin ? myPin : '••••••'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowMyPin((v) => !v)}
+                    aria-label={showMyPin ? 'পিন লুকান' : 'পিন দেখান'}
+                    className="p-1.5 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer"
+                  >
+                    {showMyPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPin()}
+                  className={`min-h-[48px] px-4 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                    copiedPin
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                      : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  {copiedPin ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{copiedPin ? 'কপি হয়েছে' : 'কপি'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {supportsHostOsControl && (
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allowRemoteControl}
+                    onChange={(e) => setAllowRemoteControl(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-700"
+                  />
+                  <MousePointer className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>পার্টনারকে সরাসরি আমার উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোলের অনুমতি দিন</span>
+                </label>
+              )}
+
+              <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={shareMic}
+                  onChange={(e) => setShareMic(e.target.checked)}
+                  className="w-4 h-4 accent-[#0B1F4D]"
+                />
+                <Mic className="w-3.5 h-3.5 text-slate-500" />
+                <span>কথা বলার জন্য মাইক্রোফোন চালু রাখুন (Voice Support)</span>
+              </label>
+            </div>
+
+            <div className="pt-2 mt-auto space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={phase === 'starting' || !screenSupported}
+                  onClick={() => void startHosting('screen')}
+                  className="min-h-[48px] px-4 py-3 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {phase === 'starting' && shareMode === 'screen' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <MonitorUp className="w-4 h-4" />
+                  )}
+                  <span>স্ক্রিন শেয়ার করুন</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={phase === 'starting' || !cameraSupported}
+                  onClick={() => void startHosting('camera')}
+                  className="min-h-[48px] px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  {phase === 'starting' && shareMode === 'camera' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Camera className="w-4 h-4" />
+                  )}
+                  <span>ক্যামেরা শেয়ার করুন</span>
+                </button>
+              </div>
+
+              {!screenSupported && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 flex items-start gap-2">
+                  <Smartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>
+                    এই মোবাইল ব্রাউজারে ফুল স্ক্রিন শেয়ার বন্ধ আছে। মাদারবোর্ড বা কাজের লাইভ
+                    ছবি দেখাতে <strong>“ক্যামেরা শেয়ার করুন”</strong> বাটন ব্যবহার করুন।
+                  </span>
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span>পিন হ্যাশ ছাড়া কেউ আপনার সেশনে ঢুকতে পারবে না।</span>
+                </p>
+                <QuickShareLinkButton
+                  variant="compact"
+                  pathQuery={`?view=desk&desk=${myDeskId}`}
+                  title={`Remote Desk ID: ${formatDeskId(myDeskId)}`}
+                  subtitle="লিংক পাঠিয়ে দিন, পিন আলাদাভাবে জানান"
+                  shareMessage={`আমার Remote Desk আইডি: ${formatDeskId(myDeskId)}`}
+                  referrerUid={referrerUid}
+                  label="আইডি লিংক"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT PANE: Connect to Partner */}
+        <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
+          <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5 text-blue-300" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold leading-tight">
+                  পার্টনারের সাথে কানেক্ট করুন
+                </h2>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Control Remote Device · ডেস্কটপ বা মোবাইল থেকে কন্ট্রোল করুন
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleConnectToPartner}
+            className="p-5 sm:p-6 space-y-5 flex-1 flex flex-col"
+          >
+            <div className="space-y-1.5">
+              <label
+                htmlFor="partner-desk-id"
+                className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold"
+              >
+                পার্টনারের ৯ সংখ্যার আইডি (Partner ID)
+              </label>
+              <input
+                id="partner-desk-id"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="যেমন: 482 910 357"
+                value={formatDeskId(partnerIdInput)}
+                onChange={(e) => setPartnerIdInput(sanitizeDeskId(e.target.value))}
+                className="w-full min-h-[52px] px-4 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#0B1F4D] focus:ring-2 focus:ring-blue-100 outline-none font-mono text-xl font-bold text-slate-900 tracking-[0.06em] tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="partner-desk-pin"
+                className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold"
+              >
+                পার্টনারের পিন / পাসওয়ার্ড (Password)
+              </label>
+              <div className="relative">
+                <input
+                  id="partner-desk-pin"
+                  type={showPartnerPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="৬ সংখ্যার পিন লিখুন"
+                  value={partnerPinInput}
+                  onChange={(e) =>
+                    setPartnerPinInput(e.target.value.replace(/\s+/g, '').slice(0, 12))
+                  }
+                  className="w-full min-h-[48px] pl-4 pr-12 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#0B1F4D] focus:ring-2 focus:ring-blue-100 outline-none font-mono text-lg font-bold text-slate-900 tracking-[0.12em] tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPartnerPin((v) => !v)}
+                  aria-label={showPartnerPin ? 'পিন লুকান' : 'পিন দেখান'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200 cursor-pointer"
+                >
+                  {showPartnerPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={phase === 'connecting'}
+              className="w-full min-h-[48px] px-5 py-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-50 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+            >
+              {phase === 'connecting' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Wifi className="w-4 h-4" />
+              )}
+              <span>কানেক্ট করুন</span>
+            </button>
+
+            <div className="pt-2 border-t border-slate-100 mt-auto space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
+                <History className="w-3.5 h-3.5" />
+                <span>সাম্প্রতিক কানেকশন (Recent IDs)</span>
+              </div>
+              {recentDesks.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  আগে যেসব আইডিতে যুক্ত হয়েছেন, সেগুলো দ্রুত ব্যবহারের জন্য এখানে দেখাবে।
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {recentDesks.map((entry) => (
+                    <div
+                      key={entry.deskId}
+                      className="inline-flex items-center bg-slate-50 border border-slate-200 rounded-md overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPartnerIdInput(entry.deskId)}
+                        className="px-2.5 py-1.5 text-xs font-mono font-bold text-slate-800 hover:bg-blue-50 hover:text-[#0B1F4D] cursor-pointer tabular-nums"
+                      >
+                        {formatDeskId(entry.deskId)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRecentDesks(removeRecentDesk(entry.deskId))}
+                        aria-label="রিমুভ করুন"
+                        className="px-1.5 py-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer border-l border-slate-200"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* Built-in Academy Windows EXE Status Strip (Zero External Apps) */}
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1 max-w-3xl">
+          <p className="text-xs font-bold text-slate-900">
+            {supportsHostOsControl
+              ? 'বিল্ট-ইন উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোল সক্রিয় আছে'
+              : 'বিল্ট-ইন মাউস ও কিবোর্ড কন্ট্রোল (আমাদের নিজস্ব Windows অ্যাপ)'}
+          </p>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {supportsHostOsControl
+              ? 'আপনি Al Amin Hardware Academy-এর নিজস্ব Windows অ্যাপে আছেন। স্ক্রিন শেয়ার চালু করে উপরের অনুমতি টিক দিলেই পার্টনার সরাসরি আপনার মাউস, ক্লিক, স্ক্রল ও কিবোর্ড চালাতে পারবেন—বাইরের কোনো সফটওয়্যার লাগবে না।'
+              : 'সাধারণ ওয়েব ব্রাউজারের নিজস্ব নিরাপত্তার কারণে অন্য কম্পিউটারের মাউস সরাসরি চালানো যায় না। তবে এই পেজ থেকেই আপনি অন্যের Windows EXE-তে কানেক্ট হয়ে মাউস-কিবোর্ড নিয়ন্ত্রণ করতে পারবেন; আর আপনার পিসির মাউস কন্ট্রোল শেয়ার করতে আমাদের নিজস্ব Windows PC অ্যাপটি ব্যবহার করুন।'}
+          </p>
+        </div>
+
+        {!supportsHostOsControl && hasOwnExeDownload && (
+          <a
+            href={exeDownloadUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>আমাদের Windows PC অ্যাপ (.EXE)</span>
+          </a>
+        )}
+      </div>
+    </section>
+  );
+};

@@ -21,6 +21,7 @@ import {
   ReceiptText,
   RefreshCw,
   RotateCcw,
+  ScreenShare,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
@@ -42,6 +43,7 @@ export type AppView =
   | 'training'
   | 'courses'
   | 'remote'
+  | 'desk'
   | 'tools'
   | 'certificates'
   | 'account'
@@ -307,7 +309,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Zone 2: Concise Single-Line Navigation Links (Desktop) */}
-          <nav className="hidden md:flex items-center md:gap-2 lg:gap-3 xl:gap-6 text-xs xl:text-sm font-medium">
+          <nav className="hidden md:flex items-center md:gap-2 lg:gap-2.5 xl:gap-5 text-xs xl:text-sm font-medium">
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
@@ -362,6 +364,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               {t.nav.remote}
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('desk')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'desk'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ScreenShare className="w-3.5 h-3.5" />
+              <span>{t.nav.desk}</span>
             </button>
             <button
               type="button"
@@ -760,6 +774,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         view: 'remote' as AppView,
                         label: t.nav.remote,
                         icon: MonitorSmartphone,
+                      },
+                      {
+                        view: 'desk' as AppView,
+                        label: `${t.mobileTitles.desk} (Screen Share)`,
+                        icon: ScreenShare,
                       },
                       {
                         view: 'tools' as AppView,

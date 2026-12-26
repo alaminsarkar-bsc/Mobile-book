@@ -26,6 +26,7 @@ export interface TranslationStrings {
     training: string;
     courses: string;
     remote: string;
+    desk: string;
     tools: string;
     admin: string;
     account: string;
@@ -70,6 +71,7 @@ export interface TranslationStrings {
     liveTrainingSub: string;
     videoCoursesSub: string;
     remoteServiceSub: string;
+    remoteDeskSub: string;
     toolsDriversSub: string;
     verifyCertSub: string;
     sellerAdminSub: string;
@@ -81,6 +83,7 @@ export interface TranslationStrings {
     training: string;
     courses: string;
     remote: string;
+    desk: string;
     tools: string;
     certificates: string;
     account: string;
@@ -170,6 +173,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'লাইভ ট্রেনিং',
       courses: 'কোর্স',
       remote: 'রিমোট',
+      desk: 'ডেস্ক',
       tools: 'টুলস',
       admin: 'অ্যাডমিন',
       account: 'অ্যাকাউন্ট',
@@ -214,6 +218,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       liveTrainingSub: 'হাতে-কলমে আইসি ও ডেড বুট ব্যাচ',
       videoCoursesSub: 'রেকর্ডেড টেকনিশিয়ান লেসন',
       remoteServiceSub: 'FRP, ফ্ল্যাশিং ও আনলক সাপোর্ট',
+      remoteDeskSub: 'স্ক্রিন ও ক্যামেরা শেয়ার (আইডি + পিন)',
       toolsDriversSub: 'USB ড্রাইভার ও ISP পিনআউট',
       verifyCertSub: 'সার্টিফিকেট সিরিয়াল যাচাই',
       sellerAdminSub: 'অর্ডার, পেমেন্ট ও টোকেন কন্ট্রোল',
@@ -225,6 +230,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'লাইভ ট্রেনিং',
       courses: 'ভিডিও কোর্স',
       remote: 'রিমোট সার্ভিস',
+      desk: 'রিমোট ডেস্ক',
       tools: 'টুলস ও ড্রাইভার',
       certificates: 'সার্টিফিকেট যাচাই',
       account: 'আমার অ্যাকাউন্ট',
@@ -312,6 +318,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'Training',
       courses: 'Courses',
       remote: 'Remote',
+      desk: 'Desk',
       tools: 'Tools',
       admin: 'Admin',
       account: 'Account',
@@ -356,6 +363,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       liveTrainingSub: 'Hands-on IC & dead boot batch',
       videoCoursesSub: 'Recorded technician lessons',
       remoteServiceSub: 'FRP, flashing & unlock support',
+      remoteDeskSub: 'Screen & camera share (ID + PIN)',
       toolsDriversSub: 'USB drivers & ISP pinouts',
       verifyCertSub: 'Check certificate serial ID',
       sellerAdminSub: 'Orders, payments & tokens',
@@ -367,6 +375,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'Live Training',
       courses: 'Video Courses',
       remote: 'Remote Service',
+      desk: 'Remote Desk',
       tools: 'Tools & Drivers',
       certificates: 'Certificates',
       account: 'My Account',
@@ -454,6 +463,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'लाइव ट्रेनिंग',
       courses: 'कोर्स',
       remote: 'रिमोट',
+      desk: 'डेस्क',
       tools: 'टूल्स',
       admin: 'एडमिन',
       account: 'अकाउंट',
@@ -498,6 +508,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       liveTrainingSub: 'प्रैक्टिकल IC और डेड बूट बैच',
       videoCoursesSub: 'रिकॉर्डेड टेक्नीशियन लेसन',
       remoteServiceSub: 'FRP, फ्लैशिंग और अनलॉक सपोर्ट',
+      remoteDeskSub: 'स्क्रीन और कैमरा शेयर (ID + PIN)',
       toolsDriversSub: 'USB ड्राइवर और ISP पिनआउट',
       verifyCertSub: 'सर्टिफिकेट सीरियल जांचें',
       sellerAdminSub: 'ऑर्डर, पेमेंट और टोकन कंट्रोल',
@@ -509,6 +520,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'लाइव ट्रेनिंग',
       courses: 'वीडियो कोर्स',
       remote: 'रिमोट सर्विस',
+      desk: 'रिमोट डेस्क',
       tools: 'टूल्स और ड्राइवर',
       certificates: 'सर्टिफिकेट जांचें',
       account: 'मेरा अकाउंट',
@@ -596,6 +608,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'لائیو ٹریننگ',
       courses: 'کورسز',
       remote: 'ریموٹ',
+      desk: 'ڈیسک',
       tools: 'ٹولز',
       admin: 'ایڈمن',
       account: 'اکاؤنٹ',
@@ -640,6 +653,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       liveTrainingSub: 'عملی IC اور ڈیڈ بوٹ بیچ',
       videoCoursesSub: 'ریکارڈ شدہ ٹیکنیشن اسباق',
       remoteServiceSub: 'FRP، فلیشنگ اور انلاک سپورٹ',
+      remoteDeskSub: 'اسکرین اور کیمرا شیئر (ID + PIN)',
       toolsDriversSub: 'USB ڈرائیورز اور ISP پن آؤٹ',
       verifyCertSub: 'سرٹیفکیٹ سیریل چیک کریں',
       sellerAdminSub: 'آرڈرز، ادائیگیاں اور ٹوکن',
@@ -651,6 +665,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       training: 'لائیو ٹریننگ',
       courses: 'ویڈیو کورسز',
       remote: 'ریموٹ سروس',
+      desk: 'ریموٹ ڈیسک',
       tools: 'ٹولز اور ڈرائیورز',
       certificates: 'سرٹیفکیٹ تصدیق',
       account: 'میرا اکاؤنٹ',

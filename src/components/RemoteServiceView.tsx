@@ -7,6 +7,7 @@ import {
   MessageCircle,
   MonitorSmartphone,
   Phone,
+  ScreenShare,
   Share2,
   ShieldCheck,
   Smartphone,
@@ -33,6 +34,7 @@ interface RemoteServiceViewProps {
   onOrderService: (item: CheckoutItem) => void;
   onOpenAdminServices: () => void;
   onOpenChat?: () => void;
+  onOpenRemoteDesk?: () => void;
   referrerUid?: string;
   initialServiceId?: string;
 }
@@ -43,6 +45,7 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
   onOrderService,
   onOpenAdminServices,
   onOpenChat,
+  onOpenRemoteDesk,
   referrerUid,
   initialServiceId,
 }) => {
@@ -146,6 +149,17 @@ export const RemoteServiceView: React.FC<RemoteServiceViewProps> = ({
               </button>
             ))}
           </div>
+
+          {onOpenRemoteDesk && (
+            <button
+              type="button"
+              onClick={onOpenRemoteDesk}
+              className="min-h-[40px] px-3.5 py-2 text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ScreenShare className="w-3.5 h-3.5 shrink-0" />
+              <span>রিমোট ডেস্ক (স্ক্রিন শেয়ার)</span>
+            </button>
+          )}
 
           <QuickShareLinkButton
             variant="light"

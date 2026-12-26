@@ -1954,5 +1954,92 @@ service cloud.firestore {
         matchesVisitorIdentity(incoming());
       allow delete: if isValidId(sessionId) && isAdmin();
     }
+
+    // Open Peer-to-Peer Remote Desk WebRTC Signaling (Zero PII; keyed by {9-digit deskId}_{64-char sha256 pinHash})
+    function isValidDeskSessionKey(sessionKey) {
+      return sessionKey is string &&
+        sessionKey.size() == 74 &&
+        sessionKey.matches('^[0-9]{9}_[a-f0-9]{64}$');
+    }
+
+    function isValidRemoteDeskSession(data) {
+      return data.keys().hasAll([
+        'deskId', 'status', 'shareMode', 'hostDeviceType', 'viewerDeviceType',
+        'hostToken', 'viewerToken', 'offerSdp', 'answerSdp',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'deskId', 'status', 'shareMode', 'hostDeviceType', 'viewerDeviceType',
+        'hostToken', 'viewerToken', 'offerSdp', 'answerSdp',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.deskId is string && data.deskId.size() == 9 && data.deskId.matches('^[0-9]{9}$') &&
+      data.status in ['waiting', 'connecting', 'connected', 'ended'] &&
+      data.shareMode in ['screen', 'camera'] &&
+      data.hostDeviceType in ['desktop', 'mobile'] &&
+      data.viewerDeviceType in ['', 'desktop', 'mobile'] &&
+      data.hostToken is string && data.hostToken.size() >= 16 && data.hostToken.size() <= 64 &&
+      data.hostToken.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.viewerToken is string && data.viewerToken.size() <= 64 &&
+      data.offerSdp is string && data.offerSdp.size() <= 16000 &&
+      data.answerSdp is string && data.answerSdp.size() <= 16000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /remoteDeskSessions/{sessionKey} {
+      // Exact 9-digit ID + SHA-256 PIN hash required to get; listing forbidden for non-admins
+      allow get: if isValidDeskSessionKey(sessionKey);
+      allow list: if isAdmin();
+      allow create: if isValidDeskSessionKey(sessionKey) &&
+        isValidRemoteDeskSession(incoming()) &&
+        sessionKey.matches('^' + incoming().deskId + '_[a-f0-9]{64}$') &&
+        incoming().status == 'waiting' &&
+        incoming().offerSdp == '' &&
+        incoming().answerSdp == '' &&
+        incoming().viewerToken == '' &&
+        incoming().viewerDeviceType == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidDeskSessionKey(sessionKey) &&
+        isValidRemoteDeskSession(incoming()) &&
+        incoming().deskId == existing().deskId &&
+        incoming().hostToken == existing().hostToken &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Viewer joins a waiting session by posting a WebRTC SDP Offer
+          (existing().status == 'waiting' &&
+            incoming().status == 'connecting' &&
+            incoming().viewerToken.size() >= 16 &&
+            incoming().offerSdp.size() >= 20 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'viewerDeviceType', 'viewerToken', 'offerSdp', 'updatedAt'
+            ])) ||
+          // Host answers a connecting session with a WebRTC SDP Answer
+          (existing().status == 'connecting' &&
+            incoming().status == 'connected' &&
+            incoming().answerSdp.size() >= 20 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'answerSdp', 'updatedAt'
+            ])) ||
+          // Host resets a session back to waiting (or switches share mode) clearing SDP
+          (incoming().status == 'waiting' &&
+            incoming().offerSdp == '' &&
+            incoming().answerSdp == '' &&
+            incoming().viewerToken == '' &&
+            incoming().viewerDeviceType == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'shareMode', 'viewerDeviceType', 'viewerToken', 'offerSdp', 'answerSdp', 'updatedAt'
+            ])) ||
+          // Host or Viewer ends session cleanly clearing SDP payloads
+          (incoming().status == 'ended' &&
+            incoming().offerSdp == '' &&
+            incoming().answerSdp == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'offerSdp', 'answerSdp', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidDeskSessionKey(sessionKey) && isAdmin();
+    }
   }
 }

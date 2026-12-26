@@ -1009,6 +1009,37 @@
         "startedAt",
         "lastSeenAt"
       ]
+    },
+    "RemoteDeskSession": {
+      "title": "RemoteDeskSession",
+      "description": "PIN-hashed WebRTC P2P signaling session keyed by 9-digit deskId + SHA-256 PIN hash (zero PII).",
+      "type": "object",
+      "properties": {
+        "deskId": { "type": "string", "minLength": 9, "maxLength": 9, "pattern": "^[0-9]{9}$" },
+        "status": { "type": "string", "enum": ["waiting", "connecting", "connected", "ended"] },
+        "shareMode": { "type": "string", "enum": ["screen", "camera"] },
+        "hostDeviceType": { "type": "string", "enum": ["desktop", "mobile"] },
+        "viewerDeviceType": { "type": "string", "enum": ["", "desktop", "mobile"] },
+        "hostToken": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewerToken": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "offerSdp": { "type": "string", "minLength": 0, "maxLength": 16000 },
+        "answerSdp": { "type": "string", "minLength": 0, "maxLength": 16000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "deskId",
+        "status",
+        "shareMode",
+        "hostDeviceType",
+        "viewerDeviceType",
+        "hostToken",
+        "viewerToken",
+        "offerSdp",
+        "answerSdp",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1123,6 +1154,10 @@
     "/activeVisitors/{sessionId}": {
       "schema": { "$ref": "#/entities/ActiveVisitor" },
       "description": "Real-time active users and guest visitor sessions for Admin live monitoring."
+    },
+    "/remoteDeskSessions/{sessionKey}": {
+      "schema": { "$ref": "#/entities/RemoteDeskSession" },
+      "description": "PIN-keyed ({deskId}_{sha256PinHash}) WebRTC screen/camera sharing signaling documents (non-listable, zero PII)."
     }
   }
 }

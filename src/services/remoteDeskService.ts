@@ -1,0 +1,560 @@
+import {
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+
+export type DeskSessionStatus = 'waiting' | 'connecting' | 'connected' | 'ended';
+export type DeskShareMode = 'screen' | 'camera';
+export type DeskDeviceType = 'desktop' | 'mobile';
+
+export interface RemoteDeskSessionDoc {
+  deskId: string;
+  status: DeskSessionStatus;
+  shareMode: DeskShareMode;
+  hostDeviceType: DeskDeviceType;
+  viewerDeviceType: '' | DeskDeviceType;
+  hostToken: string;
+  viewerToken: string;
+  offerSdp: string;
+  answerSdp: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface RecentDeskEntry {
+  deskId: string;
+  label: string;
+  lastConnectedAt: number;
+}
+
+export interface DeskChatMessage {
+  id: string;
+  sender: 'host' | 'viewer';
+  text: string;
+  ts: number;
+}
+
+export type DeskMouseAction =
+  | 'move'
+  | 'down'
+  | 'up'
+  | 'click'
+  | 'dblclick'
+  | 'wheel';
+
+export type DeskMouseButton = 'left' | 'right' | 'middle';
+
+export type DeskDataMessage =
+  | { t: 'ptr'; x: number; y: number }
+  | { t: 'clk'; x: number; y: number; id: string }
+  | { t: 'drw'; color: string; strokeId: string; points: Array<{ x: number; y: number }> }
+  | { t: 'clr' }
+  | { t: 'msg'; id: string; sender: 'host' | 'viewer'; text: string; ts: number }
+  | { t: 'cap'; remoteControl: boolean }
+  | {
+      t: 'mouse';
+      action: DeskMouseAction;
+      button?: DeskMouseButton;
+      x: number;
+      y: number;
+      dy?: number;
+    }
+  | { t: 'key'; key: string; ctrl?: boolean; alt?: boolean; shift?: boolean }
+  | { t: 'bye' };
+
+export const DESK_COLLECTION = 'remoteDeskSessions';
+const HOST_ID_STORAGE_KEY = 'unlocka2z_desk_id_v1';
+const HOST_TOKEN_STORAGE_KEY = 'unlocka2z_desk_host_token_v1';
+const RECENT_DESKS_STORAGE_KEY = 'unlocka2z_recent_desks_v1';
+
+export const RTC_ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+];
+
+export const MAX_SDP_LENGTH = 16000;
+
+export function detectDeskDeviceType(): DeskDeviceType {
+  if (typeof navigator === 'undefined') return 'desktop';
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'mobile';
+  return 'desktop';
+}
+
+export function canShareDisplayScreen(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices) &&
+    typeof navigator.mediaDevices.getDisplayMedia === 'function'
+  );
+}
+
+export function canShareCamera(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.mediaDevices) &&
+    typeof navigator.mediaDevices.getUserMedia === 'function'
+  );
+}
+
+function randomDigits(length: number): string {
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    const d = i === 0 ? 1 + (bytes[i] % 9) : bytes[i] % 10;
+    out += String(d);
+  }
+  return out;
+}
+
+export function generateDeskId(): string {
+  return randomDigits(9);
+}
+
+export function generateDeskPin(): string {
+  return randomDigits(6);
+}
+
+export function generateSessionToken(): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+export function sanitizeDeskId(raw: string): string {
+  return raw.replace(/\D/g, '').slice(0, 9);
+}
+
+export function formatDeskId(raw: string): string {
+  const digits = sanitizeDeskId(raw);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
+export function loadOrCreateMyDeskId(): string {
+  if (typeof window === 'undefined') return generateDeskId();
+  try {
+    const existing = sanitizeDeskId(window.localStorage.getItem(HOST_ID_STORAGE_KEY) || '');
+    if (existing.length === 9) return existing;
+    const next = generateDeskId();
+    window.localStorage.setItem(HOST_ID_STORAGE_KEY, next);
+    return next;
+  } catch {
+    return generateDeskId();
+  }
+}
+
+export function regenerateMyDeskId(): string {
+  const next = generateDeskId();
+  try {
+    window.localStorage.setItem(HOST_ID_STORAGE_KEY, next);
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function loadOrCreateHostToken(): string {
+  if (typeof window === 'undefined') return generateSessionToken();
+  try {
+    const existing = window.sessionStorage.getItem(HOST_TOKEN_STORAGE_KEY) || '';
+    if (/^[a-zA-Z0-9_-]{16,64}$/.test(existing)) return existing;
+    const next = generateSessionToken();
+    window.sessionStorage.setItem(HOST_TOKEN_STORAGE_KEY, next);
+    return next;
+  } catch {
+    return generateSessionToken();
+  }
+}
+
+export function getRecentDesks(): RecentDeskEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_DESKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RecentDeskEntry =>
+          Boolean(item) &&
+          typeof item.deskId === 'string' &&
+          /^[0-9]{9}$/.test(item.deskId) &&
+          typeof item.lastConnectedAt === 'number'
+      )
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentDesk(deskId: string, label = ''): RecentDeskEntry[] {
+  const cleanId = sanitizeDeskId(deskId);
+  if (cleanId.length !== 9) return getRecentDesks();
+  const prev = getRecentDesks().filter((d) => d.deskId !== cleanId);
+  const next: RecentDeskEntry[] = [
+    {
+      deskId: cleanId,
+      label: label.trim().slice(0, 40),
+      lastConnectedAt: Date.now(),
+    },
+    ...prev,
+  ].slice(0, 5);
+  try {
+    window.localStorage.setItem(RECENT_DESKS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function removeRecentDesk(deskId: string): RecentDeskEntry[] {
+  const cleanId = sanitizeDeskId(deskId);
+  const next = getRecentDesks().filter((d) => d.deskId !== cleanId);
+  try {
+    window.localStorage.setItem(RECENT_DESKS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+// Pure-JS SHA-256 fallback only used if crypto.subtle is unavailable (e.g. insecure LAN HTTP)
+function sha256HexFallback(input: string): string {
+  const rightRotate = (value: number, amount: number) =>
+    (value >>> amount) | (value << (32 - amount));
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let i = 0;
+  let j = 0;
+  let result = '';
+  const words: number[] = [];
+  const ascii = unescape(encodeURIComponent(input));
+  const asciiBitLength = ascii.length * 8;
+  const hash: number[] = [];
+  const k: number[] = [];
+  let primeCounter = 0;
+  const isComposite: Record<number, number> = {};
+  for (let candidate = 2; primeCounter < 64; candidate += 1) {
+    if (!isComposite[candidate]) {
+      for (i = 0; i < 313; i += candidate) {
+        isComposite[i] = candidate;
+      }
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+      primeCounter += 1;
+    }
+  }
+  let padded = ascii + '\x80';
+  while ((padded.length % 64) - 56) padded += '\x00';
+  for (i = 0; i < padded.length; i += 1) {
+    j = padded.charCodeAt(i);
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+  for (j = 0; j < words.length; ) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (i = 0; i < 64; i += 1) {
+      const w15 = w[i - 15];
+      const w2 = w[i - 2];
+      const a = hash[0];
+      const e = hash[4];
+      const temp1 =
+        hash[7] +
+        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+        ((e & hash[5]) ^ (~e & hash[6])) +
+        k[i] +
+        (w[i] =
+          i < 16
+            ? w[i]
+            : (w[i - 16] +
+                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+                w[i - 7] +
+                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |
+              0);
+      const temp2 =
+        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash.unshift((temp1 + temp2) | 0);
+      hash[4] = (hash[4] + temp1) | 0;
+      hash.pop();
+    }
+    for (i = 0; i < 8; i += 1) {
+      hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+  }
+  for (i = 0; i < 8; i += 1) {
+    for (j = 3; j + 1; j -= 1) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return result;
+}
+
+export async function computeDeskSessionKey(
+  rawDeskId: string,
+  rawPin: string
+): Promise<string> {
+  const deskId = sanitizeDeskId(rawDeskId);
+  const pin = rawPin.trim().replace(/\s+/g, '');
+  if (deskId.length !== 9) {
+    throw new Error('সঠিক ৯ সংখ্যার আইডি দিন।');
+  }
+  if (pin.length < 4) {
+    throw new Error('সঠিক পিন / পাসওয়ার্ড দিন (কমপক্ষে ৪ অক্ষর)।');
+  }
+  const payload = `unlocka2z-desk-v1:${deskId}:${pin}`;
+  if (
+    typeof crypto !== 'undefined' &&
+    crypto.subtle &&
+    typeof TextEncoder !== 'undefined'
+  ) {
+    const encoded = new TextEncoder().encode(payload);
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    const hex = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return `${deskId}_${hex}`;
+  }
+  return `${deskId}_${sha256HexFallback(payload)}`;
+}
+
+export async function waitForIceGathering(
+  pc: RTCPeerConnection,
+  timeoutMs = 2600
+): Promise<void> {
+  if (pc.iceGatheringState === 'complete') return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      pc.removeEventListener('icegatheringstatechange', onStateChange);
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const onStateChange = () => {
+      if (pc.iceGatheringState === 'complete') {
+        done();
+      }
+    };
+    const timer = window.setTimeout(done, timeoutMs);
+    pc.addEventListener('icegatheringstatechange', onStateChange);
+  });
+}
+
+export async function openHostDeskSession(params: {
+  deskId: string;
+  pin: string;
+  hostToken: string;
+  shareMode: DeskShareMode;
+  hostDeviceType: DeskDeviceType;
+}): Promise<{ sessionKey: string; hostToken: string }> {
+  const sessionKey = await computeDeskSessionKey(params.deskId, params.pin);
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as Partial<RemoteDeskSessionDoc>;
+      if (existingData.hostToken === params.hostToken) {
+        await updateDoc(ref, {
+          status: 'waiting',
+          shareMode: params.shareMode,
+          viewerDeviceType: '',
+          viewerToken: '',
+          offerSdp: '',
+          answerSdp: '',
+          updatedAt: serverTimestamp(),
+        });
+        return { sessionKey, hostToken: params.hostToken };
+      }
+      // Collision with another session holding this exact deskId+pin: caller should regenerate PIN
+      throw new Error('PIN_COLLISION');
+    }
+
+    await setDoc(ref, {
+      deskId: sanitizeDeskId(params.deskId),
+      status: 'waiting',
+      shareMode: params.shareMode,
+      hostDeviceType: params.hostDeviceType,
+      viewerDeviceType: '',
+      hostToken: params.hostToken,
+      viewerToken: '',
+      offerSdp: '',
+      answerSdp: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { sessionKey, hostToken: params.hostToken };
+  } catch (err) {
+    if (err instanceof Error && err.message === 'PIN_COLLISION') {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, `${DESK_COLLECTION}/${sessionKey}`);
+  }
+}
+
+export async function hostSubmitAnswerSdp(
+  sessionKey: string,
+  answerSdp: string
+): Promise<void> {
+  if (!answerSdp || answerSdp.length > MAX_SDP_LENGTH) {
+    throw new Error('SDP ডেটা সীমার বাইরে চলে গেছে। আবার চেষ্টা করুন।');
+  }
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'connected',
+      answerSdp,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `${DESK_COLLECTION}/${sessionKey}`);
+  }
+}
+
+export async function resetHostSessionToWaiting(
+  sessionKey: string,
+  shareMode: DeskShareMode
+): Promise<void> {
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'waiting',
+      shareMode,
+      viewerDeviceType: '',
+      viewerToken: '',
+      offerSdp: '',
+      answerSdp: '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best effort reset
+  }
+}
+
+export async function endDeskSession(sessionKey: string): Promise<void> {
+  if (!sessionKey) return;
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'ended',
+      offerSdp: '',
+      answerSdp: '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best effort cleanup on stop/unload
+  }
+}
+
+export async function fetchWaitingDeskSession(
+  deskId: string,
+  pin: string
+): Promise<{ sessionKey: string; session: RemoteDeskSessionDoc }> {
+  const sessionKey = await computeDeskSessionKey(deskId, pin);
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error(
+        'ভুল আইডি অথবা পিন/পাসওয়ার্ড! অথবা পার্টনার এখনও স্ক্রিন/ক্যামেরা শেয়ার চালু করেননি।'
+      );
+    }
+    const data = snap.data() as RemoteDeskSessionDoc;
+    if (data.status === 'ended') {
+      throw new Error(
+        'এই সেশনটি ইতিমধ্যে শেষ হয়ে গেছে। পার্টনারকে আবার শেয়ার চালু করতে বলুন।'
+      );
+    }
+    if (data.status !== 'waiting') {
+      throw new Error(
+        'এই আইডিতে ইতিমধ্যে অন্য একটি ডিভাইস যুক্ত আছে। পার্টনারকে নতুন সেশন খুলতে বলুন।'
+      );
+    }
+    return { sessionKey, session: data };
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('ভুল আইডি') ||
+        err.message.includes('সেশনটি') ||
+        err.message.includes('অন্য একটি ডিভাইস'))
+    ) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.GET, `${DESK_COLLECTION}/${sessionKey}`);
+  }
+}
+
+export async function viewerSubmitOfferSdp(params: {
+  sessionKey: string;
+  viewerToken: string;
+  viewerDeviceType: DeskDeviceType;
+  offerSdp: string;
+}): Promise<void> {
+  if (!params.offerSdp || params.offerSdp.length > MAX_SDP_LENGTH) {
+    throw new Error('কানেকশন সিগন্যাল সাইজ সীমার বাইরে চলে গেছে।');
+  }
+  const ref = doc(db, DESK_COLLECTION, params.sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'connecting',
+      viewerToken: params.viewerToken,
+      viewerDeviceType: params.viewerDeviceType,
+      offerSdp: params.offerSdp,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `${DESK_COLLECTION}/${params.sessionKey}`);
+  }
+}
+
+export function subscribeDeskSession(
+  sessionKey: string,
+  onChange: (data: RemoteDeskSessionDoc | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onChange(null);
+        return;
+      }
+      onChange(snap.data() as RemoteDeskSessionDoc);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}

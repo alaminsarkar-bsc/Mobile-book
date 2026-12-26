@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, shell, session } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, shell, session } = require('electron');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -27,6 +28,310 @@ const config = loadConfig();
 const APP_ORIGIN = new URL(config.appUrl).origin;
 
 let mainWindow = null;
+let remoteControlEnabled = false;
+let inputWorker = null;
+
+// Windows-only persistent PowerShell Win32 input helper (zero external EXE dependencies)
+const WIN_INPUT_PS_SCRIPT = `
+Add-Type -AssemblyName System.Windows.Forms
+$code = @"
+using System;
+using System.Runtime.InteropServices;
+public static class WinInput {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
+  public const uint LEFTDOWN = 0x0002;
+  public const uint LEFTUP = 0x0004;
+  public const uint RIGHTDOWN = 0x0008;
+  public const uint RIGHTUP = 0x0010;
+  public const uint MIDDLEDOWN = 0x0020;
+  public const uint MIDDLEUP = 0x0040;
+  public const uint WHEEL = 0x0800;
+}
+"@
+Add-Type -TypeDefinition $code -Language CSharp
+[WinInput]::SetProcessDPIAware() | Out-Null
+
+function Get-ScreenXY($nx, $ny) {
+  $w = [WinInput]::GetSystemMetrics(0)
+  $h = [WinInput]::GetSystemMetrics(1)
+  $x = [int][Math]::Round([Math]::Max(0.0, [Math]::Min(1.0, $nx)) * [Math]::Max(1, $w - 1))
+  $y = [int][Math]::Round([Math]::Max(0.0, [Math]::Min(1.0, $ny)) * [Math]::Max(1, $h - 1))
+  return @($x, $y)
+}
+
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $parts = $line.Split(' ')
+  if ($parts.Length -lt 1) { continue }
+  $cmd = $parts[0]
+  try {
+    switch ($cmd) {
+      'M' {
+        if ($parts.Length -ge 3) {
+          $pt = Get-ScreenXY ([double]$parts[1]) ([double]$parts[2])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+        }
+      }
+      'D' {
+        if ($parts.Length -ge 4) {
+          $pt = Get-ScreenXY ([double]$parts[2]) ([double]$parts[3])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+          $flag = switch ($parts[1]) {
+            'R' { [WinInput]::RIGHTDOWN }
+            'M' { [WinInput]::MIDDLEDOWN }
+            default { [WinInput]::LEFTDOWN }
+          }
+          [WinInput]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
+        }
+      }
+      'U' {
+        if ($parts.Length -ge 4) {
+          $pt = Get-ScreenXY ([double]$parts[2]) ([double]$parts[3])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+          $flag = switch ($parts[1]) {
+            'R' { [WinInput]::RIGHTUP }
+            'M' { [WinInput]::MIDDLEUP }
+            default { [WinInput]::LEFTUP }
+          }
+          [WinInput]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero)
+        }
+      }
+      'C' {
+        if ($parts.Length -ge 4) {
+          $pt = Get-ScreenXY ([double]$parts[2]) ([double]$parts[3])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+          if ($parts[1] -eq 'R') {
+            [WinInput]::mouse_event([WinInput]::RIGHTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+            [WinInput]::mouse_event([WinInput]::RIGHTUP, 0, 0, 0, [UIntPtr]::Zero)
+          } elseif ($parts[1] -eq 'M') {
+            [WinInput]::mouse_event([WinInput]::MIDDLEDOWN, 0, 0, 0, [UIntPtr]::Zero)
+            [WinInput]::mouse_event([WinInput]::MIDDLEUP, 0, 0, 0, [UIntPtr]::Zero)
+          } else {
+            [WinInput]::mouse_event([WinInput]::LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+            [WinInput]::mouse_event([WinInput]::LEFTUP, 0, 0, 0, [UIntPtr]::Zero)
+          }
+        }
+      }
+      'DC' {
+        if ($parts.Length -ge 3) {
+          $pt = Get-ScreenXY ([double]$parts[1]) ([double]$parts[2])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+          [WinInput]::mouse_event([WinInput]::LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+          [WinInput]::mouse_event([WinInput]::LEFTUP, 0, 0, 0, [UIntPtr]::Zero)
+          Start-Sleep -Milliseconds 40
+          [WinInput]::mouse_event([WinInput]::LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+          [WinInput]::mouse_event([WinInput]::LEFTUP, 0, 0, 0, [UIntPtr]::Zero)
+        }
+      }
+      'W' {
+        if ($parts.Length -ge 4) {
+          $pt = Get-ScreenXY ([double]$parts[1]) ([double]$parts[2])
+          [WinInput]::SetCursorPos($pt[0], $pt[1]) | Out-Null
+          $delta = [int]$parts[3]
+          [WinInput]::mouse_event([WinInput]::WHEEL, 0, 0, $delta, [UIntPtr]::Zero)
+        }
+      }
+      'K' {
+        if ($parts.Length -ge 2) {
+          $bytes = [Convert]::FromBase64String($parts[1])
+          $seq = [System.Text.Encoding]::UTF8.GetString($bytes)
+          [System.Windows.Forms.SendKeys]::SendWait($seq)
+        }
+      }
+    }
+  } catch {
+    # Ignore transient input errors
+  }
+}
+`;
+
+function startInputWorker() {
+  if (process.platform !== 'win32') return null;
+  if (inputWorker && !inputWorker.killed) return inputWorker;
+  try {
+    const encoded = Buffer.from(WIN_INPUT_PS_SCRIPT, 'utf16le').toString('base64');
+    inputWorker = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      {
+        windowsHide: true,
+        stdio: ['pipe', 'ignore', 'ignore'],
+      }
+    );
+    inputWorker.on('exit', () => {
+      inputWorker = null;
+    });
+    inputWorker.on('error', () => {
+      inputWorker = null;
+    });
+    return inputWorker;
+  } catch {
+    inputWorker = null;
+    return null;
+  }
+}
+
+function stopInputWorker() {
+  if (inputWorker) {
+    try {
+      inputWorker.stdin.end();
+      inputWorker.kill();
+    } catch {
+      // Ignore worker kill errors
+    }
+    inputWorker = null;
+  }
+}
+
+function writeWorkerLine(line) {
+  if (!remoteControlEnabled || process.platform !== 'win32') return false;
+  const worker = startInputWorker();
+  if (!worker || !worker.stdin || worker.stdin.destroyed) return false;
+  try {
+    worker.stdin.write(`${line}\n`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isTrustedSender(event) {
+  try {
+    const senderUrl = event.senderFrame ? event.senderFrame.url : '';
+    if (!senderUrl) return false;
+    return isInternalOrAuthUrl(senderUrl);
+  } catch {
+    return false;
+  }
+}
+
+function clampNorm(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(1, n)).toFixed(5);
+}
+
+function mapButton(btn) {
+  if (btn === 'right') return 'R';
+  if (btn === 'middle') return 'M';
+  return 'L';
+}
+
+function escapeSendKeysChar(ch) {
+  if ('+^%~(){}[]'.includes(ch)) return `{${ch}}`;
+  return ch;
+}
+
+function toSendKeysSequence(payload) {
+  const key = String(payload.key || '');
+  if (!key) return '';
+
+  const specialMap = {
+    Enter: '{ENTER}',
+    Backspace: '{BACKSPACE}',
+    Tab: '{TAB}',
+    Escape: '{ESC}',
+    Delete: '{DELETE}',
+    Insert: '{INSERT}',
+    Home: '{HOME}',
+    End: '{END}',
+    PageUp: '{PGUP}',
+    PageDown: '{PGDN}',
+    ArrowUp: '{UP}',
+    ArrowDown: '{DOWN}',
+    ArrowLeft: '{LEFT}',
+    ArrowRight: '{RIGHT}',
+    ' ': ' ',
+    F1: '{F1}',
+    F2: '{F2}',
+    F3: '{F3}',
+    F4: '{F4}',
+    F5: '{F5}',
+    F6: '{F6}',
+    F7: '{F7}',
+    F8: '{F8}',
+    F9: '{F9}',
+    F10: '{F10}',
+    F11: '{F11}',
+    F12: '{F12}',
+  };
+
+  let token = '';
+  if (Object.prototype.hasOwnProperty.call(specialMap, key)) {
+    token = specialMap[key];
+  } else if (key.length === 1) {
+    token = escapeSendKeysChar(payload.ctrl || payload.alt ? key.toLowerCase() : key);
+  } else {
+    return '';
+  }
+
+  let prefix = '';
+  if (payload.ctrl) prefix += '^';
+  if (payload.alt) prefix += '%';
+  if (payload.shift && key.length !== 1) prefix += '+';
+  return `${prefix}${token}`;
+}
+
+function registerRemoteDeskIpc() {
+  ipcMain.handle('desk:set-control-enabled', (event, enabled) => {
+    if (!isTrustedSender(event)) return { ok: false, reason: 'untrusted' };
+    if (process.platform !== 'win32') return { ok: false, reason: 'unsupported_os' };
+    remoteControlEnabled = Boolean(enabled);
+    if (remoteControlEnabled) {
+      startInputWorker();
+    } else {
+      stopInputWorker();
+    }
+    return { ok: true, enabled: remoteControlEnabled };
+  });
+
+  ipcMain.handle('desk:remote-input', (event, payload) => {
+    if (!isTrustedSender(event) || !remoteControlEnabled || process.platform !== 'win32') {
+      return false;
+    }
+    if (!payload || typeof payload !== 'object') return false;
+
+    if (payload.t === 'mouse') {
+      const nx = clampNorm(payload.x);
+      const ny = clampNorm(payload.y);
+      if (nx === null || ny === null) return false;
+      const btn = mapButton(payload.button);
+      switch (payload.action) {
+        case 'move':
+          return writeWorkerLine(`M ${nx} ${ny}`);
+        case 'down':
+          return writeWorkerLine(`D ${btn} ${nx} ${ny}`);
+        case 'up':
+          return writeWorkerLine(`U ${btn} ${nx} ${ny}`);
+        case 'click':
+          return writeWorkerLine(`C ${btn} ${nx} ${ny}`);
+        case 'dblclick':
+          return writeWorkerLine(`DC ${nx} ${ny}`);
+        case 'wheel': {
+          const rawDy = Number(payload.dy);
+          if (!Number.isFinite(rawDy)) return false;
+          const delta = Math.max(-1200, Math.min(1200, Math.round(-rawDy)));
+          return writeWorkerLine(`W ${nx} ${ny} ${delta}`);
+        }
+        default:
+          return false;
+      }
+    }
+
+    if (payload.t === 'key') {
+      const seq = toSendKeysSequence(payload);
+      if (!seq) return false;
+      const encoded = Buffer.from(seq, 'utf8').toString('base64');
+      return writeWorkerLine(`K ${encoded}`);
+    }
+
+    return false;
+  });
+}
 
 function isInternalOrAuthUrl(targetUrl) {
   try {
@@ -121,6 +426,22 @@ function createWindow() {
       : undefined;
   const persistentSession = session.fromPartition('persist:alamin_academy');
 
+  // Enable seamless getDisplayMedia() inside Electron for the built-in Remote Desk
+  if (typeof persistentSession.setDisplayMediaRequestHandler === 'function') {
+    persistentSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen'] });
+        if (sources && sources.length > 0) {
+          callback({ video: sources[0] });
+          return;
+        }
+        callback({});
+      } catch {
+        callback({});
+      }
+    });
+  }
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -147,6 +468,12 @@ function createWindow() {
           label: 'Home',
           click: () => {
             if (mainWindow) mainWindow.loadURL(config.appUrl);
+          },
+        },
+        {
+          label: 'Remote Desk',
+          click: () => {
+            if (mainWindow) mainWindow.loadURL(`${config.appUrl}?view=desk`);
           },
         },
         {
@@ -216,6 +543,8 @@ function createWindow() {
   mainWindow.loadURL(config.appUrl);
 
   mainWindow.on('closed', () => {
+    remoteControlEnabled = false;
+    stopInputWorker();
     mainWindow = null;
   });
 }
@@ -233,10 +562,18 @@ if (!gotSingleInstanceLock) {
 
   app.whenReady().then(() => {
     app.setAppUserModelId('com.alaminhardwareacademy.desktop');
+    registerRemoteDeskIpc();
     createWindow();
   });
 
+  app.on('before-quit', () => {
+    remoteControlEnabled = false;
+    stopInputWorker();
+  });
+
   app.on('window-all-closed', () => {
+    remoteControlEnabled = false;
+    stopInputWorker();
     if (process.platform !== 'darwin') app.quit();
   });
 

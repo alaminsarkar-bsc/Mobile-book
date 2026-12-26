@@ -51,6 +51,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PdfReader } from './components/PdfReader';
 import { PolicyPages } from './components/PolicyPages';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { RemoteDeskView } from './components/RemoteDeskView';
 import { RemoteServiceView } from './components/RemoteServiceView';
 import { ReviewsSection } from './components/ReviewsSection';
 import { StorefrontHero } from './components/StorefrontHero';
@@ -146,6 +147,7 @@ const VIEW_LABELS: Record<AppView, string> = {
   training: 'Live Training',
   courses: 'Video Courses',
   remote: 'Remote Services',
+  desk: 'Remote Desk',
   tools: 'Drivers & Tools',
   certificates: 'Certificates',
   account: 'My Account',
@@ -303,6 +305,7 @@ function AppShell() {
   const [initialBundleId, setInitialBundleId] = useState('');
   const [initialProductId, setInitialProductId] = useState('');
   const [initialServiceId, setInitialServiceId] = useState('');
+  const [initialDeskId, setInitialDeskId] = useState('');
   const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const historyInitializedRef = useRef(false);
@@ -501,6 +504,7 @@ function AppShell() {
     const urlBundle = params.get('bundle')?.trim();
     const urlProduct = params.get('product')?.trim();
     const urlService = params.get('service')?.trim();
+    const urlDesk = params.get('desk')?.trim();
     const isValidAccountTab = (t: string | undefined): t is AccountTab =>
       t === 'overview' ||
       t === 'wallet' ||
@@ -523,6 +527,9 @@ function AppShell() {
     }
     if (urlService) {
       setInitialServiceId(urlService);
+    }
+    if (urlDesk) {
+      setInitialDeskId(urlDesk.replace(/\D/g, '').slice(0, 9));
     }
 
     if (urlChat === '1') {
@@ -564,6 +571,7 @@ function AppShell() {
       urlView === 'training' ||
       urlView === 'courses' ||
       urlView === 'remote' ||
+      urlView === 'desk' ||
       urlView === 'tools' ||
       urlView === 'certificates' ||
       urlView === 'account' ||
@@ -1562,6 +1570,7 @@ function AppShell() {
           view === 'courses' ||
           view === 'shop' ||
           view === 'training' ||
+          view === 'desk' ||
           view === 'account'
         ) {
           setActiveView(view);
@@ -2687,12 +2696,22 @@ function AppShell() {
             isAdmin={isAdmin}
             onOrderService={(item) => setCheckoutItem(item)}
             onOpenChat={() => setIsChatOpen(true)}
+            onOpenRemoteDesk={() => setActiveView('desk')}
             onOpenAdminServices={() => {
               setAdminTab('remote');
               setActiveView('admin');
             }}
             referrerUid={user?.uid}
             initialServiceId={initialServiceId}
+          />
+        )}
+
+        {activeView === 'desk' && (
+          <RemoteDeskView
+            initialPartnerDeskId={initialDeskId}
+            exeDownloadUrl={settings.exeDownloadUrl}
+            referrerUid={user?.uid}
+            onBackToRemoteServices={() => setActiveView('remote')}
           />
         )}
 
