@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AppWindow,
   Camera,
@@ -9,6 +10,7 @@ import {
   Eye,
   EyeOff,
   History,
+  ImagePlus,
   KeyRound,
   Keyboard,
   Loader2,
@@ -102,6 +104,7 @@ interface DrawStroke {
 interface RemoteDeskViewProps {
   initialPartnerDeskId?: string;
   exeDownloadUrl?: string;
+  apkDownloadUrl?: string;
   referrerUid?: string;
   onBackToRemoteServices?: () => void;
 }
@@ -158,6 +161,7 @@ async function copyText(text: string): Promise<boolean> {
 export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   initialPartnerDeskId = '',
   exeDownloadUrl = '',
+  apkDownloadUrl = '',
   referrerUid,
   onBackToRemoteServices,
 }) => {
@@ -213,6 +217,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPipActive, setIsPipActive] = useState(false);
   const [isMiniWindow, setIsMiniWindow] = useState(false);
+  const [mobileShareModalOpen, setMobileShareModalOpen] = useState(false);
+  const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadChat, setUnreadChat] = useState(0);
   const [chatMessages, setChatMessages] = useState<DeskChatMessage[]>([]);
@@ -235,6 +241,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
+  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
+  const screenshotCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const screenshotImageRef = useRef<HTMLImageElement | null>(null);
+  const screenshotTimerRef = useRef<number | null>(null);
   const answeredOfferRef = useRef<string>('');
   const appliedAnswerRef = useRef<string>('');
   const lastPointerSentRef = useRef<number>(0);
@@ -414,6 +424,12 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         window.clearTimeout(remotePointerTimerRef.current);
         remotePointerTimerRef.current = null;
       }
+      if (screenshotTimerRef.current !== null) {
+        window.clearInterval(screenshotTimerRef.current);
+        screenshotTimerRef.current = null;
+      }
+      screenshotImageRef.current = null;
+      screenshotCanvasRef.current = null;
       const keyToEnd = sessionKeyRef.current;
       sessionKeyRef.current = '';
       answeredOfferRef.current = '';
@@ -426,6 +442,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       setHostCanBeControlled(false);
       setActiveTool('pointer');
       setTouchRightClickMode(false);
+      setIsScreenshotMode(false);
       setRemotePointer(null);
       setSelfPointer(null);
       setRipples([]);
@@ -450,6 +467,9 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   useEffect(() => {
     return () => {
       const keyToEnd = sessionKeyRef.current;
+      if (screenshotTimerRef.current !== null) {
+        window.clearInterval(screenshotTimerRef.current);
+      }
       if (window.alAminDesktop?.setRemoteControlEnabled) {
         void window.alAminDesktop.setRemoteControlEnabled(false);
       }
@@ -590,45 +610,145 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     [handleIncomingData, supportsHostOsControl, sendDataMessage, syncHostControlCapability]
   );
 
-  const startHosting = async (targetShareMode: DeskShareMode) => {
+  const drawImageToCanvas = (canvas: HTMLCanvasElement, img: HTMLImageElement) => {
+    const maxEdge = 1280;
+    const w = img.naturalWidth || 1280;
+    const h = img.naturalHeight || 720;
+    const scale = Math.min(1, maxEdge / Math.max(w, h));
+    canvas.width = Math.max(320, Math.round(w * scale));
+    canvas.height = Math.max(240, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  };
+
+  const handleScreenshotFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('অনুগ্রহ করে একটি সঠিক স্ক্রিনশট বা ছবি (JPG/PNG) নির্বাচন করুন।');
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('ছবিটি লোড করা যায়নি।'));
+        img.src = objectUrl;
+      });
+      URL.revokeObjectURL(objectUrl);
+
+      // If already hosting in screenshot mode, redraw live without reconnecting!
+      if (modeRef.current === 'hosting' && isScreenshotMode && screenshotCanvasRef.current) {
+        screenshotImageRef.current = img;
+        drawImageToCanvas(screenshotCanvasRef.current, img);
+        setStatusNotice('নতুন স্ক্রিনশট লাইভ আপডেট হয়েছে।');
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      if (typeof canvas.captureStream !== 'function') {
+        setErrorMsg('এই ব্রাউজারে স্ক্রিনশট লাইভ স্ট্রিম সাপোর্ট নেই।');
+        return;
+      }
+      drawImageToCanvas(canvas, img);
+      screenshotCanvasRef.current = canvas;
+      screenshotImageRef.current = img;
+      const stream = canvas.captureStream(10);
+
+      // Subtle periodic repaint so WebRTC keeps sending crisp frames across mobile networks
+      if (screenshotTimerRef.current !== null) {
+        window.clearInterval(screenshotTimerRef.current);
+      }
+      screenshotTimerRef.current = window.setInterval(() => {
+        if (screenshotCanvasRef.current && screenshotImageRef.current) {
+          const ctx = screenshotCanvasRef.current.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(
+              screenshotImageRef.current,
+              0,
+              0,
+              screenshotCanvasRef.current.width,
+              screenshotCanvasRef.current.height
+            );
+          }
+        }
+      }, 1000);
+
+      setMobileShareModalOpen(false);
+      setIsScreenshotMode(true);
+      await startHosting('camera', stream);
+    } catch {
+      URL.revokeObjectURL(objectUrl);
+      setErrorMsg('স্ক্রিনশট লোড করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।');
+    }
+  };
+
+  const startHosting = async (
+    targetShareMode: DeskShareMode,
+    prebuiltStream?: MediaStream
+  ) => {
     setErrorMsg('');
     setStatusNotice('');
     setChatMessages([]);
     setStrokes([]);
     setShareMode(targetShareMode);
+    if (!prebuiltStream) {
+      setIsScreenshotMode(false);
+    }
 
-    if (targetShareMode === 'screen' && !screenSupported) {
-      setErrorMsg(
-        'আপনার এই মোবাইল ব্রাউজারে সরাসরি স্ক্রিন শেয়ার সাপোর্ট করে না। অনুগ্রহ করে “ক্যামেরা শেয়ার করুন” বাটন ব্যবহার করুন।'
-      );
+    if (!prebuiltStream && targetShareMode === 'screen' && !screenSupported) {
+      setMobileShareModalOpen(true);
       return;
     }
-    if (targetShareMode === 'camera' && !cameraSupported) {
+    if (!prebuiltStream && targetShareMode === 'camera' && !cameraSupported) {
       setErrorMsg('এই ডিভাইসে ক্যামেরা অ্যাক্সেস সাপোর্ট করে না।');
       return;
     }
 
     setPhase('starting');
-    let stream: MediaStream | null = null;
+    let stream: MediaStream | null = prebuiltStream || null;
     try {
-      if (targetShareMode === 'screen') {
-        stream = await navigator.mediaDevices.getDisplayMedia({
-          video: {
-            width: { ideal: 1920, max: 1920 },
-            height: { ideal: 1080, max: 1080 },
-            frameRate: { ideal: 30, max: 30 },
-          },
-          audio: false,
-        });
-      } else {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: cameraFacing },
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-          },
-          audio: false,
-        });
+      if (!stream) {
+        if (targetShareMode === 'screen') {
+          try {
+            stream = await navigator.mediaDevices.getDisplayMedia({
+              video: {
+                width: { ideal: 1920, max: 1920 },
+                height: { ideal: 1080, max: 1080 },
+                frameRate: { ideal: 30, max: 30 },
+              },
+              audio: false,
+            });
+          } catch (screenErr) {
+            const name = screenErr instanceof Error ? screenErr.name : '';
+            if (name === 'OverconstrainedError' || name === 'TypeError' || name === 'NotReadableError') {
+              // Retry with minimal universal constraint for broader browser compatibility
+              stream = await navigator.mediaDevices.getDisplayMedia({
+                video: true,
+                audio: false,
+              });
+            } else {
+              throw screenErr;
+            }
+          }
+        } else {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: cameraFacing },
+              width: { ideal: 1280, max: 1920 },
+              height: { ideal: 720, max: 1080 },
+            },
+            audio: false,
+          });
+        }
       }
 
       if (shareMic && cameraSupported) {
@@ -775,12 +895,25 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
       }
+      if (screenshotTimerRef.current !== null) {
+        window.clearInterval(screenshotTimerRef.current);
+        screenshotTimerRef.current = null;
+      }
+      screenshotCanvasRef.current = null;
+      screenshotImageRef.current = null;
+      setIsScreenshotMode(false);
       localStreamRef.current = null;
       setPhase('idle');
       setMode('idle');
       const errName = err instanceof Error ? err.name : '';
       if (errName === 'NotAllowedError' || errName === 'AbortError') {
-        setErrorMsg('আপনি স্ক্রিন বা ক্যামেরা শেয়ারের অনুমতি দেননি।');
+        if (targetShareMode === 'screen' && deviceType === 'mobile') {
+          setMobileShareModalOpen(true);
+        } else {
+          setErrorMsg('আপনি স্ক্রিন বা ক্যামেরা শেয়ারের অনুমতি দেননি।');
+        }
+      } else if (errName === 'NotSupportedError' && targetShareMode === 'screen') {
+        setMobileShareModalOpen(true);
       } else {
         setErrorMsg(
           err instanceof Error
@@ -1295,9 +1428,11 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-xs sm:text-sm font-bold tracking-tight truncate">
                     {mode === 'hosting'
-                      ? shareMode === 'camera'
-                        ? 'ক্যামেরা শেয়ার চলছে'
-                        : 'স্ক্রিন শেয়ার চলছে'
+                      ? isScreenshotMode
+                        ? 'স্ক্রিনশট লাইভ শেয়ার চলছে'
+                        : shareMode === 'camera'
+                          ? 'ক্যামেরা শেয়ার চলছে'
+                          : 'স্ক্রিন শেয়ার চলছে'
                       : hostCanBeControlled
                         ? 'ফুল মাউস ও কিবোর্ড কন্ট্রোল'
                         : 'রিমোট ভিউ সেশন'}
@@ -1456,7 +1591,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 </button>
               )}
 
-              {mode === 'hosting' && shareMode === 'camera' && (
+              {mode === 'hosting' && shareMode === 'camera' && !isScreenshotMode && (
                 <button
                   type="button"
                   onClick={() => void handleSwitchCamera()}
@@ -1464,6 +1599,18 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
                 >
                   <SwitchCamera className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {mode === 'hosting' && isScreenshotMode && (
+                <button
+                  type="button"
+                  onClick={() => screenshotInputRef.current?.click()}
+                  title="নতুন স্ক্রিনশট দিন"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">ছবি বদলান</span>
                 </button>
               )}
 
@@ -1857,6 +2004,15 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             {errorMsg || statusNotice}
           </div>
         )}
+
+        {/* Hidden image picker kept mounted during active session for live screenshot swap */}
+        <input
+          ref={screenshotInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void handleScreenshotFileSelected(e)}
+        />
       </section>
     );
   }
@@ -2049,33 +2205,47 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             </div>
 
             <div className="pt-2 mt-auto space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
-                  disabled={phase === 'starting' || !screenSupported}
+                  disabled={phase === 'starting'}
                   onClick={() => void startHosting('screen')}
-                  className="min-h-[48px] px-4 py-3 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="min-h-[48px] px-3.5 py-3 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   {phase === 'starting' && shareMode === 'screen' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <MonitorUp className="w-4 h-4" />
+                    <MonitorUp className="w-4 h-4 shrink-0" />
                   )}
-                  <span>স্ক্রিন শেয়ার করুন</span>
+                  <span>স্ক্রিন শেয়ার</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={phase === 'starting' || !cameraSupported}
                   onClick={() => void startHosting('camera')}
-                  className="min-h-[48px] px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="min-h-[48px] px-3.5 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  {phase === 'starting' && shareMode === 'camera' ? (
+                  {phase === 'starting' && shareMode === 'camera' && !isScreenshotMode ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Camera className="w-4 h-4" />
+                    <Camera className="w-4 h-4 shrink-0" />
                   )}
-                  <span>ক্যামেরা শেয়ার করুন</span>
+                  <span>ক্যামেরা শেয়ার</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={phase === 'starting'}
+                  onClick={() => screenshotInputRef.current?.click()}
+                  className="min-h-[48px] px-3.5 py-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {phase === 'starting' && isScreenshotMode ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>স্ক্রিনশট শেয়ার</span>
                 </button>
               </div>
 
@@ -2083,8 +2253,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 flex items-start gap-2">
                   <Smartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <span>
-                    এই মোবাইল ব্রাউজারে ফুল স্ক্রিন শেয়ার বন্ধ আছে। মাদারবোর্ড বা কাজের লাইভ
-                    ছবি দেখাতে <strong>“ক্যামেরা শেয়ার করুন”</strong> বাটন ব্যবহার করুন।
+                    এই মোবাইল ব্রাউজারে ফুল স্ক্রিন শেয়ার বন্ধ আছে। তাই <strong>“ক্যামেরা শেয়ার”</strong> অথবা{' '}
+                    <strong>“স্ক্রিনশট শেয়ার”</strong> দিয়ে সরাসরি লাইভ দেখিয়ে গাইড নিন।
                   </span>
                 </p>
               )}
@@ -2260,6 +2430,104 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
           </a>
         )}
       </div>
+
+      {/* Hidden image picker for universal mobile screenshot canvas streaming */}
+      <input
+        ref={screenshotInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => void handleScreenshotFileSelected(e)}
+      />
+
+      {/* Mobile Browser Screen-Share Options Modal */}
+      {mobileShareModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] bg-slate-950/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="মোবাইলে স্ক্রিন শেয়ার অপশন"
+            onClick={() => setMobileShareModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-slate-900"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 bg-[#0B1F4D] text-white flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-emerald-300 font-bold">
+                    Mobile Browser Guide
+                  </p>
+                  <h3 className="text-base font-bold mt-0.5">
+                    মোবাইলে সরাসরি স্ক্রিন শেয়ার যেভাবে করবেন
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileShareModalOpen(false)}
+                  aria-label="বন্ধ করুন"
+                  className="p-1.5 rounded-lg text-blue-100 hover:bg-white/15 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5 text-xs text-slate-700 leading-relaxed">
+                <p>
+                  Chrome, Edge ও Firefox-এর মোবাইল ভার্সনে কোনো ওয়েবসাইটকে ফোনের
+                  ব্যাকগ্রাউন্ড ফুল স্ক্রিন শেয়ার করার অনুমতি Android দেয় না (পুরো
+                  ফোনের লাইভ স্ক্রিন শেয়ার করতে শুধু Android-এর নিজস্ব{' '}
+                  <strong>MediaProjection APK</strong> লাগে)। তবে এখনই নিচের
+                  যেকোনো উপায়ে শেয়ার চালু করতে পারবেন:
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileShareModalOpen(false);
+                    screenshotInputRef.current?.click();
+                  }}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ImagePlus className="w-4 h-4 shrink-0" />
+                  <span>স্ক্রিনশট / ছবি লাইভ শেয়ার করুন</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileShareModalOpen(false);
+                    void startHosting('camera');
+                  }}
+                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4 shrink-0" />
+                  <span>লাইভ ক্যামেরা শেয়ার করুন</span>
+                </button>
+
+                {apkDownloadUrl && /^https?:\/\//i.test(apkDownloadUrl) && (
+                  <a
+                    href={apkDownloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-900 text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4 text-[#0B1F4D]" />
+                    <span>আমাদের Android অ্যাপ (APK) ডাউনলোড</span>
+                  </a>
+                )}
+
+                <p className="text-[11px] text-slate-500 pt-1">
+                  স্ক্রিনশট শেয়ার করলে পার্টনার আপনার ছবি লাইভ দেখবেন এবং তার ওপর
+                  লেজার পয়েন্টার, ক্লিক মার্ক ও এঁকে আপনাকে ধাপে ধাপে দেখিয়ে দিতে পারবেন।
+                </p>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

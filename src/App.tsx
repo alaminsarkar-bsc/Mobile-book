@@ -2710,6 +2710,7 @@ function AppShell() {
           <RemoteDeskView
             initialPartnerDeskId={initialDeskId}
             exeDownloadUrl={settings.exeDownloadUrl}
+            apkDownloadUrl={settings.apkDownloadUrl}
             referrerUid={user?.uid}
             onBackToRemoteServices={() => setActiveView('remote')}
           />
