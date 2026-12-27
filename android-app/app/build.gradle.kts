@@ -3,11 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 105
+val appVersionCode = (project.findProperty("appVersionCode") as String?)?.toIntOrNull() ?: 108
 val appVersionName = (project.findProperty("appVersionName") as String?)
     ?.trim()
     ?.removePrefix("v")
-    ?.takeIf { it.isNotEmpty() } ?: "5.0.0"
+    ?.takeIf { it.isNotEmpty() } ?: "5.0.8"
 val academyAppUrl = (project.findProperty("academyAppUrl") as String?)
     ?.trim()
     ?.takeIf { it.startsWith("https://") }

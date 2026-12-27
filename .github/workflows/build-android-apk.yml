@@ -15,8 +15,6 @@ on:
     branches:
       - main
       - master
-    tags:
-      - 'android-v*'
 
 permissions:
   contents: write
@@ -30,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -47,17 +47,74 @@ jobs:
         env:
           INPUT_VERSION: ${{ github.event.inputs.app_version }}
           RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          VERSION_CODE=$((100 + RUN_NUMBER))
+          BASE_MAJOR=5
+          BASE_MINOR=0
+          MAX_PATCH=0
+
+          # 1. Include existing git tags (android-v5.0.X)
+          git fetch --tags --force > /dev/null 2>&1 || true
+          while IFS= read -r tag; do
+            if echo "$tag" | grep -Eq "^android-v${BASE_MAJOR}\.${BASE_MINOR}\.[0-9]+$"; then
+              p=$(echo "$tag" | sed "s/^android-v${BASE_MAJOR}\.${BASE_MINOR}\.//")
+              if [ "$p" -gt "$MAX_PATCH" ]; then
+                MAX_PATCH="$p"
+              fi
+            fi
+          done < <(git tag -l "android-v*")
+
+          # 2. Include published GitHub Releases (handles android-latest title/body & android-v* releases)
+          RELEASE_PATCH=$(curl -sS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/releases?per_page=30" | python3 -c "
+          import sys, json, re
+          try:
+              releases = json.load(sys.stdin)
+          except Exception:
+              print(0); sys.exit(0)
+          if not isinstance(releases, list):
+              print(0); sys.exit(0)
+          best = 0
+          pat = re.compile(r'v?${BASE_MAJOR}\.${BASE_MINOR}\.(\d+)')
+          for r in releases:
+              tag = str(r.get('tag_name', ''))
+              if not (tag.startswith('android-v') or tag == 'android-latest'):
+                  continue
+              for txt in (tag, str(r.get('name', '')), str(r.get('body', ''))):
+                  for m in pat.findall(txt):
+                      v = int(m)
+                      if v > best:
+                          best = v
+          print(best)
+          " 2>/dev/null || echo "0")
+          if [ -n "$RELEASE_PATCH" ] && [ "$RELEASE_PATCH" -gt "$MAX_PATCH" ] 2>/dev/null; then
+            MAX_PATCH="$RELEASE_PATCH"
+          fi
+
+          NEXT_PATCH=$((MAX_PATCH + 1))
+          if [ "$RUN_NUMBER" -gt "$NEXT_PATCH" ]; then
+            NEXT_PATCH="$RUN_NUMBER"
+          fi
+
           CLEAN_INPUT=$(echo "$INPUT_VERSION" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^v//')
           if [ -n "$CLEAN_INPUT" ]; then
             VERSION_NAME="$CLEAN_INPUT"
+            CUSTOM_PATCH=$(echo "$CLEAN_INPUT" | awk -F. '{print $NF}')
+            if echo "$CUSTOM_PATCH" | grep -Eq '^[0-9]+$' && [ "$CUSTOM_PATCH" -gt "$NEXT_PATCH" ]; then
+              NEXT_PATCH="$CUSTOM_PATCH"
+            fi
           else
-            VERSION_NAME="5.0.${RUN_NUMBER}"
+            VERSION_NAME="${BASE_MAJOR}.${BASE_MINOR}.${NEXT_PATCH}"
           fi
+
+          VERSION_CODE=$((100 + NEXT_PATCH))
+          RELEASE_TAG="android-v${VERSION_NAME}"
+
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Building Android APK versionName=${VERSION_NAME} (versionCode=${VERSION_CODE})"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Building Android APK versionName=${VERSION_NAME} (versionCode=${VERSION_CODE}, tag=${RELEASE_TAG})"
 
       - name: Accept Android SDK Licenses
         shell: bash
@@ -106,7 +163,7 @@ jobs:
         if: always()
         run: rm -f release-keystore.jks
 
-      - name: Prepare Versioned APK Artifact & Direct Release Asset
+      - name: Prepare Versioned APK Artifact & Release Assets
         env:
           VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
           VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
@@ -120,7 +177,8 @@ jobs:
           OUT_APK="dist-apk/Al-Amin-Hardware-Academy-v${VERSION_NAME}.apk"
           cp "$SRC_APK" "$OUT_APK"
           cp "$SRC_APK" "dist-release/Al-Amin-Hardware-Academy.apk"
-          ls -lh "$OUT_APK" "dist-release/Al-Amin-Hardware-Academy.apk"
+          cp "$SRC_APK" "dist-release/Al-Amin-Hardware-Academy-v${VERSION_NAME}.apk"
+          ls -lh dist-release/*.apk
           echo "Prepared ${OUT_APK} (versionCode=${VERSION_CODE})"
 
       - name: Upload Android .APK Artifact
@@ -130,18 +188,21 @@ jobs:
           path: android-app/dist-apk/*.apk
           if-no-files-found: error
 
-      - name: Publish Direct Download Release (android-latest)
+      - name: Publish Versioned GitHub Release (Immutable-Safe)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-latest
+          tag_name: ${{ steps.set_version.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
           name: Al Amin Hardware Academy Android APK (v${{ steps.set_version.outputs.version_name }})
           body: |
             সরাসরি Android ফোনে ডাউনলোড ও ইনস্টল করুন (No ZIP required)।
             - Version Name: `v${{ steps.set_version.outputs.version_name }}`
             - Version Code: `${{ steps.set_version.outputs.version_code }}`
+            - Release Tag: `${{ steps.set_version.outputs.release_tag }}`
             - Signing Mode: `${{ steps.build_apk.outputs.signed_mode }}`
-            - Includes Native Android `MediaProjection` Screen Sharing
-          files: android-app/dist-release/Al-Amin-Hardware-Academy.apk
+            - Commit: `${{ github.sha }}`
+            - Includes Native Android `MediaProjection` Screen Sharing & Google Login Popup Support
+          files: android-app/dist-release/*.apk
           prerelease: false
           make_latest: "false"
 
@@ -150,14 +211,21 @@ jobs:
           REPO: ${{ github.repository }}
           VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
           VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
+          RELEASE_TAG: ${{ steps.set_version.outputs.release_tag }}
           SIGNED_MODE: ${{ steps.build_apk.outputs.signed_mode }}
         run: |
-          DIRECT_URL="https://github.com/${REPO}/releases/download/android-latest/Al-Amin-Hardware-Academy.apk"
+          DIRECT_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}/Al-Amin-Hardware-Academy.apk"
+          VERSIONED_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}/Al-Amin-Hardware-Academy-v${VERSION_NAME}.apk"
           {
             echo "### Direct Android .APK Download (v${VERSION_NAME} / code ${VERSION_CODE})"
             echo ""
-            echo "Permanent download URL:"
+            echo "Release Tag: \`${RELEASE_TAG}\` (new immutable-safe release created every build)"
+            echo ""
+            echo "Download URL:"
             echo "\`${DIRECT_URL}\`"
+            echo ""
+            echo "Versioned Filename URL:"
+            echo "\`${VERSIONED_URL}\`"
             echo ""
             echo "Signing mode: **${SIGNED_MODE}**"
             if [ "$SIGNED_MODE" != "release" ]; then

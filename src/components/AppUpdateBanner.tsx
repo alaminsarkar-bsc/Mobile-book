@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpCircle, Download, X } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import {
+  GITHUB_REPO,
+  compareVersions,
+  fetchLatestAppRelease,
+  type AppReleasePlatform,
+} from '../services/appReleaseService';
 
 interface AppUpdateBannerProps {
   apkDownloadUrl?: string;
@@ -8,23 +14,13 @@ interface AppUpdateBannerProps {
 }
 
 type DetectedApp = {
-  platform: 'android' | 'windows';
+  platform: AppReleasePlatform;
   version: string;
-  releaseTag: 'android-latest' | 'windows-latest';
   assetName: string;
   fallbackUrl: string;
 };
 
-type CachedCheck = {
-  checkedAt: number;
-  latestVersion: string;
-  downloadUrl: string;
-};
-
-const GITHUB_REPO = 'alaminsarkar-bsc/Mobile-book';
-const CHECK_TTL_MS = 30 * 60 * 1000;
-const CACHE_KEY_PREFIX = 'unlocka2z_app_update_cache_v1_';
-const DISMISS_KEY_PREFIX = 'unlocka2z_app_update_dismiss_v1_';
+const DISMISS_KEY_PREFIX = 'unlocka2z_app_update_dismiss_v2_';
 
 function detectInstalledNativeApp(
   apkDownloadUrl: string,
@@ -38,7 +34,6 @@ function detectInstalledNativeApp(
     return {
       platform: 'android',
       version: androidMatch[1],
-      releaseTag: 'android-latest',
       assetName: 'Al-Amin-Hardware-Academy.apk',
       fallbackUrl:
         apkDownloadUrl ||
@@ -53,7 +48,6 @@ function detectInstalledNativeApp(
     return {
       platform: 'windows',
       version: desktopMatch[1],
-      releaseTag: 'windows-latest',
       assetName: 'Al-Amin-Hardware-Academy-Setup.exe',
       fallbackUrl:
         exeDownloadUrl ||
@@ -64,39 +58,13 @@ function detectInstalledNativeApp(
   return null;
 }
 
-function compareVersions(a: string, b: string): number {
-  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
-  const maxLen = Math.max(pa.length, pb.length);
-  for (let i = 0; i < maxLen; i += 1) {
-    const va = pa[i] ?? 0;
-    const vb = pb[i] ?? 0;
-    if (va > vb) return 1;
-    if (va < vb) return -1;
-  }
-  return 0;
-}
-
-function extractVersionFromRelease(name: string, body: string): string {
-  const parenMatch = name.match(/\(v?([0-9]+(?:\.[0-9]+){1,3})\)/i);
-  if (parenMatch?.[1]) return parenMatch[1];
-
-  const titleMatch = name.match(/\bv([0-9]+(?:\.[0-9]+){1,3})\b/i);
-  if (titleMatch?.[1]) return titleMatch[1];
-
-  const bodyMatch = body.match(/Version(?:\s+Name)?:\s*`?v?([0-9]+(?:\.[0-9]+){1,3})`?/i);
-  if (bodyMatch?.[1]) return bodyMatch[1];
-
-  return '';
-}
-
 export function AppUpdateBanner({
   apkDownloadUrl = '',
   exeDownloadUrl = '',
 }: AppUpdateBannerProps) {
   const { t } = useLanguage();
   const [updateInfo, setUpdateInfo] = useState<{
-    platform: 'android' | 'windows';
+    platform: AppReleasePlatform;
     currentVersion: string;
     latestVersion: string;
     downloadUrl: string;
@@ -111,101 +79,27 @@ export function AppUpdateBanner({
     if (!detected) return;
 
     let cancelled = false;
-    const cacheKey = `${CACHE_KEY_PREFIX}${detected.platform}`;
     const dismissKey = `${DISMISS_KEY_PREFIX}${detected.platform}`;
 
-    const applyResult = (latestVersion: string, downloadUrl: string) => {
-      if (cancelled || !latestVersion) return;
-      if (compareVersions(latestVersion, detected.version) <= 0) return;
+    void fetchLatestAppRelease(detected.platform).then((release) => {
+      if (cancelled || !release) return;
+      if (compareVersions(release.version, detected.version) <= 0) return;
       try {
-        if (window.sessionStorage.getItem(dismissKey) === latestVersion) return;
+        if (window.sessionStorage.getItem(dismissKey) === release.version) return;
       } catch {
         // Ignore storage error
       }
       setUpdateInfo({
         platform: detected.platform,
         currentVersion: detected.version,
-        latestVersion,
-        downloadUrl: downloadUrl.startsWith('https://')
-          ? downloadUrl
-          : detected.fallbackUrl,
-        fileName: detected.assetName,
+        latestVersion: release.version,
+        downloadUrl: release.downloadUrl || detected.fallbackUrl,
+        fileName: release.fileName || detected.assetName,
       });
-    };
-
-    try {
-      const rawCache = window.sessionStorage.getItem(cacheKey);
-      if (rawCache) {
-        const parsed = JSON.parse(rawCache) as Partial<CachedCheck>;
-        if (
-          typeof parsed.checkedAt === 'number' &&
-          Date.now() - parsed.checkedAt < CHECK_TTL_MS &&
-          typeof parsed.latestVersion === 'string' &&
-          typeof parsed.downloadUrl === 'string'
-        ) {
-          applyResult(parsed.latestVersion, parsed.downloadUrl);
-          return;
-        }
-      }
-    } catch {
-      // Ignore cache read error
-    }
-
-    const controller = new AbortController();
-    const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/releases/tags/${detected.releaseTag}`;
-
-    void fetch(apiUrl, {
-      signal: controller.signal,
-      headers: { Accept: 'application/vnd.github+json' },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((release: {
-        name?: unknown;
-        body?: unknown;
-        assets?: Array<{ name?: unknown; browser_download_url?: unknown }>;
-      } | null) => {
-        if (!release || cancelled) return;
-        const latestVersion = extractVersionFromRelease(
-          String(release.name ?? ''),
-          String(release.body ?? '')
-        );
-        if (!latestVersion) return;
-
-        const matchingAsset = Array.isArray(release.assets)
-          ? release.assets.find(
-              (a) =>
-                typeof a?.name === 'string' &&
-                a.name.toLowerCase() === detected.assetName.toLowerCase() &&
-                typeof a?.browser_download_url === 'string' &&
-                a.browser_download_url.startsWith('https://')
-            )
-          : undefined;
-
-        const downloadUrl =
-          typeof matchingAsset?.browser_download_url === 'string'
-            ? matchingAsset.browser_download_url
-            : detected.fallbackUrl;
-
-        try {
-          const cachePayload: CachedCheck = {
-            checkedAt: Date.now(),
-            latestVersion,
-            downloadUrl,
-          };
-          window.sessionStorage.setItem(cacheKey, JSON.stringify(cachePayload));
-        } catch {
-          // Ignore storage write error
-        }
-
-        applyResult(latestVersion, downloadUrl);
-      })
-      .catch(() => {
-        // Silent failure when offline or rate-limited
-      });
+    });
 
     return () => {
       cancelled = true;
-      controller.abort();
     };
   }, [apkDownloadUrl, exeDownloadUrl]);
 

@@ -15,8 +15,6 @@ on:
     branches:
       - main
       - master
-    tags:
-      - 'desktop-v*'
 
 permissions:
   contents: write
@@ -30,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -42,21 +42,63 @@ jobs:
         env:
           INPUT_VERSION: ${{ github.event.inputs.app_version }}
           RUN_NUMBER: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $parts = $pkg.version.Split('.')
+          $major = if ($parts.Length -ge 1) { [int]$parts[0] } else { 5 }
+          $minor = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+          $maxPatch = 0
+
+          git fetch --tags --force | Out-Null
+          $tags = git tag -l "desktop-v*"
+          $pat = "^desktop-v$major\.$minor\.(\d+)$"
+          foreach ($t in $tags) {
+            if ($t -match $pat) {
+              $val = [int]$matches[1]
+              if ($val -gt $maxPatch) { $maxPatch = $val }
+            }
+          }
+
+          try {
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+            }
+            $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:REPO/releases?per_page=30" -Headers $headers -ErrorAction Stop
+            $rPat = "v?$major\.$minor\.(\d+)"
+            foreach ($r in $releases) {
+              $tag = [string]$r.tag_name
+              if ($tag.StartsWith("desktop-v") -or $tag -eq "windows-latest") {
+                $combined = "$tag $($r.name) $($r.body)"
+                foreach ($m in [regex]::Matches($combined, $rPat)) {
+                  $val = [int]$m.Groups[1].Value
+                  if ($val -gt $maxPatch) { $maxPatch = $val }
+                }
+              }
+            }
+          } catch {
+            Write-Host "Could not query existing releases: $_"
+          }
+
+          $nextPatch = $maxPatch + 1
+          $runNum = [int]$env:RUN_NUMBER
+          if ($runNum -gt $nextPatch) { $nextPatch = $runNum }
+
           $manual = "$env:INPUT_VERSION".Trim()
           if ($manual -ne "") {
             $newVer = $manual -replace '^v', ''
           } else {
-            $parts = $pkg.version.Split('.')
-            $major = if ($parts.Length -ge 1) { $parts[0] } else { '5' }
-            $minor = if ($parts.Length -ge 2) { $parts[1] } else { '0' }
-            $newVer = "$major.$minor.$env:RUN_NUMBER"
+            $newVer = "$major.$minor.$nextPatch"
           }
+
+          $releaseTag = "desktop-v$newVer"
           $pkg.version = $newVer
           $pkg | ConvertTo-Json -Depth 10 | Set-Content package.json -Encoding UTF8
           "version=$newVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Building Windows EXE version: $newVer"
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building Windows EXE version: $newVer (tag=$releaseTag)"
 
       - name: Optionally override Academy App URL
         if: ${{ github.event.inputs.app_url != '' }}
@@ -64,7 +106,7 @@ jobs:
         env:
           INPUT_APP_URL: ${{ github.event.inputs.app_url }}
         run: |
-          $cfg = Get-Content academy-config.json | ConvertFrom-Json
+          $cfg = Get-Content academy-config.json -Raw | ConvertFrom-Json
           $cfg.appUrl = "$env:INPUT_APP_URL".Trim()
           $cfg | ConvertTo-Json | Set-Content academy-config.json -Encoding UTF8
 
@@ -82,7 +124,7 @@ jobs:
             desktop-app/dist-win/*.exe
           if-no-files-found: error
 
-      - name: Prepare Stable Windows Release Assets
+      - name: Prepare Versioned Windows Release Assets
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
@@ -92,14 +134,17 @@ jobs:
           if ($portable) { Copy-Item $portable.FullName "dist-release/Al-Amin-Hardware-Academy-Portable.exe" -Force }
           Get-ChildItem dist-release | Format-Table Name, Length
 
-      - name: Publish Direct Download Release (windows-latest)
+      - name: Publish Versioned GitHub Release (Immutable-Safe)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: windows-latest
+          tag_name: ${{ steps.set_version.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
           name: Al Amin Hardware Academy Windows PC (v${{ steps.set_version.outputs.version }})
           body: |
             সরাসরি Windows PC-তে ডাউনলোড ও ইনস্টল করুন (No ZIP required)।
             - Version: `v${{ steps.set_version.outputs.version }}`
+            - Release Tag: `${{ steps.set_version.outputs.release_tag }}`
+            - Commit: `${{ github.sha }}`
           files: desktop-app/dist-release/*.exe
           prerelease: false
           make_latest: "false"
@@ -109,6 +154,15 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           VERSION: ${{ steps.set_version.outputs.version }}
+          RELEASE_TAG: ${{ steps.set_version.outputs.release_tag }}
         run: |
-          $url = "https://github.com/$env:REPO/releases/download/windows-latest/Al-Amin-Hardware-Academy-Setup.exe"
-          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Direct Windows .EXE Download (v$env:VERSION)`n`nCopy this permanent link into **Admin Panel → Direct Windows PC (.EXE) URL**:`n`n``$url``"
+          $url = "https://github.com/$env:REPO/releases/download/$env:RELEASE_TAG/Al-Amin-Hardware-Academy-Setup.exe"
+          $summary = @(
+            "### Direct Windows .EXE Download (v$env:VERSION)"
+            ""
+            "Release Tag: ``$env:RELEASE_TAG``"
+            ""
+            "Download URL:"
+            "``$url``"
+          ) -join "`n"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary

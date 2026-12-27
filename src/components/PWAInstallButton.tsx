@@ -10,6 +10,10 @@ import {
   X,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import {
+  fetchLatestAppRelease,
+  isManagedGitHubReleaseUrl,
+} from '../services/appReleaseService';
 
 interface PWAInstallButtonProps {
   variant?: 'compact' | 'banner' | 'menuItem';
@@ -34,6 +38,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     promptInstall,
   } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
+  const [resolvedApkUrl, setResolvedApkUrl] = useState('');
+  const [resolvedExeUrl, setResolvedExeUrl] = useState('');
 
   const isRunningDesktopExe =
     typeof window !== 'undefined' &&
@@ -41,6 +47,36 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       (window as unknown as { alAminDesktop?: { isDesktopExe?: boolean } })
         .alAminDesktop?.isDesktopExe
     );
+
+  useEffect(() => {
+    let cancelled = false;
+    const rawApk = apkDownloadUrl.trim();
+    const rawExe = exeDownloadUrl.trim();
+
+    if (isManagedGitHubReleaseUrl(rawApk)) {
+      void fetchLatestAppRelease('android').then((release) => {
+        if (!cancelled && release?.downloadUrl) {
+          setResolvedApkUrl(release.downloadUrl);
+        }
+      });
+    } else {
+      setResolvedApkUrl('');
+    }
+
+    if (isManagedGitHubReleaseUrl(rawExe)) {
+      void fetchLatestAppRelease('windows').then((release) => {
+        if (!cancelled && release?.downloadUrl) {
+          setResolvedExeUrl(release.downloadUrl);
+        }
+      });
+    } else {
+      setResolvedExeUrl('');
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apkDownloadUrl, exeDownloadUrl]);
 
   useEffect(() => {
     if (!showGuideModal) return;
@@ -53,11 +89,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showGuideModal]);
 
-  const cleanApkUrl = apkDownloadUrl.trim();
+  const cleanApkUrl = (resolvedApkUrl || apkDownloadUrl).trim();
   const hasDirectApk = /^https:\/\//i.test(cleanApkUrl);
   const preferDirectApk = hasDirectApk && isAndroid;
 
-  const cleanExeUrl = exeDownloadUrl.trim();
+  const cleanExeUrl = (resolvedExeUrl || exeDownloadUrl).trim();
   const hasDirectExe = /^https:\/\//i.test(cleanExeUrl);
   const preferDirectExe = hasDirectExe && isDesktop;
 

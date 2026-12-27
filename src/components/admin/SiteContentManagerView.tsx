@@ -817,14 +817,12 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                       GitHub Direct .APK Auto-Update (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
                     </p>
                     <p>
-                      GitHub-এ কোড পুশ করলেই{' '}
-                      <strong>Releases → android-latest</strong>-এ সরাসরি{' '}
-                      <strong>Al-Amin-Hardware-Academy.apk</strong> তৈরি হয়ে যায় (কোনো
-                      ZIP লাগে না)। Actions Summary থেকে সেই স্থায়ী{' '}
-                      <span className="font-mono">
-                        .../releases/download/android-latest/Al-Amin-Hardware-Academy.apk
-                      </span>{' '}
-                      লিংকটি এখানে বসালেই ওয়েবসাইটের বাটন থেকে ১ ট্যাপে সরাসরি .APK ডাউনলোড হবে।
+                      GitHub-এ কোড পুশ করলেই প্রতিবার নতুন ভার্সন ট্যাগসহ{' '}
+                      <strong>Releases → android-v5.0.x</strong>-এ সরাসরি{' '}
+                      <strong>Al-Amin-Hardware-Academy.apk</strong> তৈরি হয় (Immutable
+                      Release-এও আর পুরোনো ফাইল আটকে থাকবে না)। ওয়েবসাইটের ডাউনলোড
+                      বাটন ও ইন-অ্যাপ আপডেট ব্যানার স্বয়ংক্রিয়ভাবে সর্বশেষ ভার্সনটিই
+                      ডাউনলোড করাবে।
                     </p>
                   </div>
                 </div>
