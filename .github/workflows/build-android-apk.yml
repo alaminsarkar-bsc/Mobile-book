@@ -19,7 +19,7 @@ on:
       - 'android-v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-android-apk:
@@ -84,12 +84,12 @@ jobs:
           fi
           gradle "${GRADLE_ARGS[@]}"
 
-      - name: Prepare Versioned APK Artifact
+      - name: Prepare Versioned APK Artifact & Direct Release Asset
         env:
           VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
           VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
         run: |
-          mkdir -p dist-apk
+          mkdir -p dist-apk dist-release
           SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$SRC_APK" ]; then
             echo "Expected APK not found at $SRC_APK"
@@ -97,7 +97,8 @@ jobs:
           fi
           OUT_APK="dist-apk/Al-Amin-Hardware-Academy-v${VERSION_NAME}.apk"
           cp "$SRC_APK" "$OUT_APK"
-          ls -lh "$OUT_APK"
+          cp "$SRC_APK" "dist-release/Al-Amin-Hardware-Academy.apk"
+          ls -lh "$OUT_APK" "dist-release/Al-Amin-Hardware-Academy.apk"
           echo "Prepared ${OUT_APK} (versionCode=${VERSION_CODE})"
 
       - name: Upload Android .APK Artifact
@@ -106,3 +107,32 @@ jobs:
           name: Al-Amin-Hardware-Academy-Android-APK-v${{ steps.set_version.outputs.version_name }}
           path: android-app/dist-apk/*.apk
           if-no-files-found: error
+
+      - name: Publish Direct Download Release (android-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Al Amin Hardware Academy Android APK (v${{ steps.set_version.outputs.version_name }})
+          body: |
+            সরাসরি Android ফোনে ডাউনলোড ও ইনস্টল করুন (No ZIP required)।
+            - Version Name: `v${{ steps.set_version.outputs.version_name }}`
+            - Version Code: `${{ steps.set_version.outputs.version_code }}`
+            - Includes Native Android `MediaProjection` Screen Sharing
+          files: android-app/dist-release/Al-Amin-Hardware-Academy.apk
+          prerelease: false
+          make_latest: "false"
+
+      - name: Write Direct APK Download URL to Summary
+        env:
+          REPO: ${{ github.repository }}
+          VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
+        run: |
+          DIRECT_URL="https://github.com/${REPO}/releases/download/android-latest/Al-Amin-Hardware-Academy.apk"
+          {
+            echo "### Direct Android .APK Download (v${VERSION_NAME} / code ${VERSION_CODE})"
+            echo ""
+            echo "Copy this permanent link into **Admin Panel → Direct Android .APK URL**:"
+            echo ""
+            echo "\`${DIRECT_URL}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

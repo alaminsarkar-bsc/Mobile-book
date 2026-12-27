@@ -81,3 +81,34 @@ jobs:
           path: |
             desktop-app/dist-win/*.exe
           if-no-files-found: error
+
+      - name: Prepare Stable Windows Release Assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $setup = Get-ChildItem -Path dist-win -Filter "*Setup*.exe" | Select-Object -First 1
+          $portable = Get-ChildItem -Path dist-win -Filter "*Portable*.exe" | Select-Object -First 1
+          if ($setup) { Copy-Item $setup.FullName "dist-release/Al-Amin-Hardware-Academy-Setup.exe" -Force }
+          if ($portable) { Copy-Item $portable.FullName "dist-release/Al-Amin-Hardware-Academy-Portable.exe" -Force }
+          Get-ChildItem dist-release | Format-Table Name, Length
+
+      - name: Publish Direct Download Release (windows-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: Al Amin Hardware Academy Windows PC (v${{ steps.set_version.outputs.version }})
+          body: |
+            সরাসরি Windows PC-তে ডাউনলোড ও ইনস্টল করুন (No ZIP required)।
+            - Version: `v${{ steps.set_version.outputs.version }}`
+          files: desktop-app/dist-release/*.exe
+          prerelease: false
+          make_latest: "false"
+
+      - name: Write Direct EXE Download URL to Summary
+        shell: pwsh
+        env:
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.set_version.outputs.version }}
+        run: |
+          $url = "https://github.com/$env:REPO/releases/download/windows-latest/Al-Amin-Hardware-Academy-Setup.exe"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Direct Windows .EXE Download (v$env:VERSION)`n`nCopy this permanent link into **Admin Panel → Direct Windows PC (.EXE) URL**:`n`n``$url``"
