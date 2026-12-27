@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
+  fetchLatestAppRelease,
+  isManagedGitHubReleaseUrl,
+} from '../services/appReleaseService';
+import {
   AppWindow,
   Camera,
   Check,
@@ -2217,8 +2221,51 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     }
   };
 
+  const [resolvedApkUrl, setResolvedApkUrl] = useState('');
+  const [resolvedApkFileName, setResolvedApkFileName] = useState(
+    'Al-Amin-Hardware-Academy-v5.0.8.apk'
+  );
+  const [resolvedExeUrl, setResolvedExeUrl] = useState('');
+  const [resolvedExeFileName, setResolvedExeFileName] = useState(
+    'Al-Amin-Hardware-Academy-Setup.exe'
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (isManagedGitHubReleaseUrl(apkDownloadUrl)) {
+      void fetchLatestAppRelease('android').then((release) => {
+        if (!cancelled && release?.downloadUrl) {
+          setResolvedApkUrl(release.downloadUrl);
+          setResolvedApkFileName(release.fileName);
+        }
+      });
+    } else {
+      setResolvedApkUrl('');
+      setResolvedApkFileName('Al-Amin-Hardware-Academy.apk');
+    }
+    if (isManagedGitHubReleaseUrl(exeDownloadUrl)) {
+      void fetchLatestAppRelease('windows').then((release) => {
+        if (!cancelled && release?.downloadUrl) {
+          setResolvedExeUrl(release.downloadUrl);
+          setResolvedExeFileName(release.fileName);
+        }
+      });
+    } else {
+      setResolvedExeUrl('');
+      setResolvedExeFileName('Al-Amin-Hardware-Academy-Setup.exe');
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [apkDownloadUrl, exeDownloadUrl]);
+
+  const effectiveApkDownloadUrl = (resolvedApkUrl || apkDownloadUrl).trim();
+  const effectiveExeDownloadUrl = (resolvedExeUrl || exeDownloadUrl).trim();
+
   const hasLocalMic = Boolean(localStreamRef.current?.getAudioTracks().length);
-  const hasOwnExeDownload = Boolean(exeDownloadUrl && /^https?:\/\//i.test(exeDownloadUrl));
+  const hasOwnExeDownload = Boolean(
+    effectiveExeDownloadUrl && /^https?:\/\//i.test(effectiveExeDownloadUrl)
+  );
 
   // Active Live Session View
   if (mode !== 'idle') {
@@ -3532,7 +3579,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
         {!supportsHostOsControl && hasOwnExeDownload && (
           <a
-            href={exeDownloadUrl}
+            href={effectiveExeDownloadUrl}
+            download={resolvedExeFileName}
             target="_blank"
             rel="noopener noreferrer"
             className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
@@ -3836,11 +3884,13 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   <span>লাইভ ক্যামেরা শেয়ার করুন</span>
                 </button>
 
-                {apkDownloadUrl && /^https?:\/\//i.test(apkDownloadUrl) && (
-                  <a
-                    href={apkDownloadUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                {effectiveApkDownloadUrl &&
+                  /^https?:\/\//i.test(effectiveApkDownloadUrl) && (
+                    <a
+                      href={effectiveApkDownloadUrl}
+                      download={resolvedApkFileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
                     className="w-full min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-900 text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <Download className="w-4 h-4 text-[#0B1F4D]" />

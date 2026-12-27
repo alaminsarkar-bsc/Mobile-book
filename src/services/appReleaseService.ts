@@ -32,7 +32,7 @@ type CachedReleases = {
 
 export const GITHUB_REPO = 'alaminsarkar-bsc/Mobile-book';
 const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
-const CACHE_KEY = 'unlocka2z_github_releases_v2';
+const CACHE_KEY = 'unlocka2z_github_releases_v3';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 let inFlightPromise: Promise<CachedReleases | null> | null = null;
@@ -89,11 +89,16 @@ function pickBestAsset(
   if (valid.length === 0) return null;
 
   if (platform === 'android') {
+    const versioned = valid.find(
+      (a) =>
+        a.name.toLowerCase().endsWith('.apk') &&
+        /-v[0-9]+(?:\.[0-9]+)+/i.test(a.name)
+    );
     const stable = valid.find(
       (a) => a.name.toLowerCase() === 'al-amin-hardware-academy.apk'
     );
     const anyApk = valid.find((a) => a.name.toLowerCase().endsWith('.apk'));
-    const picked = stable ?? anyApk;
+    const picked = versioned ?? stable ?? anyApk;
     return picked
       ? { downloadUrl: picked.browser_download_url, fileName: picked.name }
       : null;

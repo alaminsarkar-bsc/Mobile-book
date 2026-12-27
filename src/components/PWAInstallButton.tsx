@@ -39,7 +39,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [resolvedApkUrl, setResolvedApkUrl] = useState('');
+  const [resolvedApkFileName, setResolvedApkFileName] = useState(
+    'Al-Amin-Hardware-Academy-v5.0.8.apk'
+  );
   const [resolvedExeUrl, setResolvedExeUrl] = useState('');
+  const [resolvedExeFileName, setResolvedExeFileName] = useState(
+    'Al-Amin-Hardware-Academy-Setup.exe'
+  );
 
   const isRunningDesktopExe =
     typeof window !== 'undefined' &&
@@ -57,20 +63,24 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       void fetchLatestAppRelease('android').then((release) => {
         if (!cancelled && release?.downloadUrl) {
           setResolvedApkUrl(release.downloadUrl);
+          setResolvedApkFileName(release.fileName);
         }
       });
     } else {
       setResolvedApkUrl('');
+      setResolvedApkFileName('Al-Amin-Hardware-Academy.apk');
     }
 
     if (isManagedGitHubReleaseUrl(rawExe)) {
       void fetchLatestAppRelease('windows').then((release) => {
         if (!cancelled && release?.downloadUrl) {
           setResolvedExeUrl(release.downloadUrl);
+          setResolvedExeFileName(release.fileName);
         }
       });
     } else {
       setResolvedExeUrl('');
+      setResolvedExeFileName('Al-Amin-Hardware-Academy-Setup.exe');
     }
 
     return () => {
@@ -115,15 +125,34 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const handleAction = async () => {
     // 1. On Windows/Desktop, if a hosted PC .exe installer is configured by Admin, download it directly
     if (preferDirectExe) {
-      triggerDirectFileDownload(
-        cleanExeUrl,
-        'Al-Amin-Hardware-Academy-Setup.exe'
-      );
+      let targetUrl = cleanExeUrl;
+      let targetFile = resolvedExeFileName;
+      if (!resolvedExeUrl && isManagedGitHubReleaseUrl(exeDownloadUrl)) {
+        const latest = await fetchLatestAppRelease('windows');
+        if (latest?.downloadUrl) {
+          targetUrl = latest.downloadUrl;
+          targetFile = latest.fileName;
+          setResolvedExeUrl(latest.downloadUrl);
+          setResolvedExeFileName(latest.fileName);
+        }
+      }
+      triggerDirectFileDownload(targetUrl, targetFile);
       return;
     }
     // 2. On Android phones, if a hosted .apk is configured by Admin, offer direct .apk download
     if (preferDirectApk) {
-      triggerDirectFileDownload(cleanApkUrl, 'Al-Amin-Academy.apk');
+      let targetUrl = cleanApkUrl;
+      let targetFile = resolvedApkFileName;
+      if (!resolvedApkUrl && isManagedGitHubReleaseUrl(apkDownloadUrl)) {
+        const latest = await fetchLatestAppRelease('android');
+        if (latest?.downloadUrl) {
+          targetUrl = latest.downloadUrl;
+          targetFile = latest.fileName;
+          setResolvedApkUrl(latest.downloadUrl);
+          setResolvedApkFileName(latest.fileName);
+        }
+      }
+      triggerDirectFileDownload(targetUrl, targetFile);
       return;
     }
     // 3. Trigger Chrome/Edge native 1-click PWA install prompt (Desktop & Android)
@@ -205,7 +234,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     </div>
                     <a
                       href={cleanExeUrl}
-                      download="Al-Amin-Hardware-Academy-Setup.exe"
+                      download={resolvedExeFileName}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-bold rounded-md shrink-0"
@@ -313,7 +342,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <div className="pt-2 border-t border-slate-200">
                       <a
                         href={cleanApkUrl}
-                        download="Al-Amin-Academy.apk"
+                        download={resolvedApkFileName}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-md"
@@ -379,7 +408,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               {preferDirectExe && (
                 <a
                   href={cleanExeUrl}
-                  download="Al-Amin-Hardware-Academy-Setup.exe"
+                  download={resolvedExeFileName}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold rounded-md transition-colors whitespace-nowrap"
@@ -391,7 +420,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               {preferDirectApk && (
                 <a
                   href={cleanApkUrl}
-                  download="Al-Amin-Academy.apk"
+                  download={resolvedApkFileName}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold rounded-md transition-colors whitespace-nowrap"
