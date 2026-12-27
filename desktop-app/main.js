@@ -1,4 +1,4 @@
-const { app, BrowserWindow, desktopCapturer, ipcMain, Menu, screen, shell, session } = require('electron');
+const { app, BrowserWindow, clipboard, desktopCapturer, ipcMain, Menu, screen, shell, session } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -381,6 +381,43 @@ function registerRemoteDeskIpc() {
     }
 
     return { ok: true, enabled: isMiniWindow };
+  });
+
+  ipcMain.handle('desk:focus-window', (event) => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) {
+      return false;
+    }
+    try {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+      if (typeof mainWindow.flashFrame === 'function') {
+        mainWindow.flashFrame(true);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('desk:read-clipboard', (event) => {
+    if (!isTrustedSender(event)) return { ok: false, text: '' };
+    try {
+      const text = String(clipboard.readText() || '').slice(0, 8000);
+      return { ok: true, text };
+    } catch {
+      return { ok: false, text: '' };
+    }
+  });
+
+  ipcMain.handle('desk:write-clipboard', (event, text) => {
+    if (!isTrustedSender(event)) return false;
+    try {
+      clipboard.writeText(String(text ?? '').slice(0, 8000));
+      return true;
+    } catch {
+      return false;
+    }
   });
 }
 

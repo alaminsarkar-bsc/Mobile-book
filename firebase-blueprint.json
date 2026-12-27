@@ -1016,7 +1016,7 @@
       "type": "object",
       "properties": {
         "deskId": { "type": "string", "minLength": 9, "maxLength": 9, "pattern": "^[0-9]{9}$" },
-        "status": { "type": "string", "enum": ["waiting", "connecting", "connected", "ended"] },
+        "status": { "type": "string", "enum": ["standby", "ringing", "waiting", "connecting", "connected", "ended"] },
         "shareMode": { "type": "string", "enum": ["screen", "camera"] },
         "hostDeviceType": { "type": "string", "enum": ["desktop", "mobile"] },
         "viewerDeviceType": { "type": "string", "enum": ["", "desktop", "mobile"] },

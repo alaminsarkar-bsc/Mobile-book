@@ -9,7 +9,13 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 
-export type DeskSessionStatus = 'waiting' | 'connecting' | 'connected' | 'ended';
+export type DeskSessionStatus =
+  | 'standby'
+  | 'ringing'
+  | 'waiting'
+  | 'connecting'
+  | 'connected'
+  | 'ended';
 export type DeskShareMode = 'screen' | 'camera';
 export type DeskDeviceType = 'desktop' | 'mobile';
 
@@ -50,6 +56,17 @@ export type DeskMouseAction =
 
 export type DeskMouseButton = 'left' | 'right' | 'middle';
 
+export interface DeskSessionLogEntry {
+  id: string;
+  partnerDeskId: string;
+  direction: 'outgoing' | 'incoming';
+  deviceType: DeskDeviceType;
+  shareMode: DeskShareMode | 'screenshot';
+  startedAt: number;
+  durationSec: number;
+  outcome: 'connected' | 'declined' | 'missed' | 'cancelled';
+}
+
 export type DeskDataMessage =
   | { t: 'ptr'; x: number; y: number }
   | { t: 'clk'; x: number; y: number; id: string }
@@ -66,12 +83,30 @@ export type DeskDataMessage =
       dy?: number;
     }
   | { t: 'key'; key: string; ctrl?: boolean; alt?: boolean; shift?: boolean }
+  | { t: 'clip'; text: string; sender: 'host' | 'viewer'; ts: number }
+  | {
+      t: 'f_meta';
+      id: string;
+      name: string;
+      size: number;
+      mime: string;
+      totalChunks: number;
+      sender: 'host' | 'viewer';
+    }
+  | { t: 'f_chunk'; id: string; idx: number; data: string }
+  | { t: 'f_done'; id: string }
+  | { t: 'f_cancel'; id: string }
   | { t: 'bye' };
 
 export const DESK_COLLECTION = 'remoteDeskSessions';
 const HOST_ID_STORAGE_KEY = 'unlocka2z_desk_id_v1';
 const HOST_TOKEN_STORAGE_KEY = 'unlocka2z_desk_host_token_v1';
 const RECENT_DESKS_STORAGE_KEY = 'unlocka2z_recent_desks_v1';
+const SESSION_LOGS_STORAGE_KEY = 'unlocka2z_desk_logs_v1';
+
+export const MAX_FILE_TRANSFER_BYTES = 10 * 1024 * 1024;
+export const FILE_CHUNK_BYTES = 16 * 1024;
+export const MAX_CLIPBOARD_CHARS = 8000;
 
 export const RTC_ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -245,6 +280,77 @@ export function removeRecentDesk(deskId: string): RecentDeskEntry[] {
   return next;
 }
 
+export function getDeskSessionLogs(): DeskSessionLogEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SESSION_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is DeskSessionLogEntry =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          typeof item.partnerDeskId === 'string' &&
+          (item.direction === 'incoming' || item.direction === 'outgoing') &&
+          typeof item.startedAt === 'number'
+      )
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
+export function appendDeskSessionLog(
+  entry: Omit<DeskSessionLogEntry, 'id'>
+): DeskSessionLogEntry[] {
+  const cleanPartner = sanitizeDeskId(entry.partnerDeskId) || '000000000';
+  const nextEntry: DeskSessionLogEntry = {
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    partnerDeskId: cleanPartner,
+    direction: entry.direction,
+    deviceType: entry.deviceType === 'mobile' ? 'mobile' : 'desktop',
+    shareMode:
+      entry.shareMode === 'camera' || entry.shareMode === 'screenshot'
+        ? entry.shareMode
+        : 'screen',
+    startedAt: entry.startedAt,
+    durationSec: Math.max(0, Math.round(entry.durationSec || 0)),
+    outcome: entry.outcome,
+  };
+  const next = [nextEntry, ...getDeskSessionLogs()].slice(0, 20);
+  try {
+    window.localStorage.setItem(SESSION_LOGS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function clearDeskSessionLogs(): DeskSessionLogEntry[] {
+  try {
+    window.localStorage.removeItem(SESSION_LOGS_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  return [];
+}
+
+export function sanitizeTransferFileName(raw: string): string {
+  const base = String(raw || 'file')
+    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, '_')
+    .trim()
+    .slice(0, 120);
+  return base || 'shared-file';
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 // Pure-JS SHA-256 fallback only used if crypto.subtle is unavailable (e.g. insecure LAN HTTP)
 function sha256HexFallback(input: string): string {
   const rightRotate = (value: number, amount: number) =>
@@ -378,7 +484,9 @@ export async function openHostDeskSession(params: {
   hostToken: string;
   shareMode: DeskShareMode;
   hostDeviceType: DeskDeviceType;
+  initialStatus?: 'standby' | 'waiting';
 }): Promise<{ sessionKey: string; hostToken: string }> {
+  const targetStatus = params.initialStatus || 'waiting';
   const sessionKey = await computeDeskSessionKey(params.deskId, params.pin);
   const ref = doc(db, DESK_COLLECTION, sessionKey);
   try {
@@ -387,7 +495,7 @@ export async function openHostDeskSession(params: {
       const existingData = existingSnap.data() as Partial<RemoteDeskSessionDoc>;
       if (existingData.hostToken === params.hostToken) {
         await updateDoc(ref, {
-          status: 'waiting',
+          status: targetStatus,
           shareMode: params.shareMode,
           viewerDeviceType: '',
           viewerToken: '',
@@ -403,7 +511,7 @@ export async function openHostDeskSession(params: {
 
     await setDoc(ref, {
       deskId: sanitizeDeskId(params.deskId),
-      status: 'waiting',
+      status: targetStatus,
       shareMode: params.shareMode,
       hostDeviceType: params.hostDeviceType,
       viewerDeviceType: '',
@@ -420,6 +528,78 @@ export async function openHostDeskSession(params: {
       throw err;
     }
     handleFirestoreError(err, OperationType.WRITE, `${DESK_COLLECTION}/${sessionKey}`);
+  }
+}
+
+export async function hostAcceptIncomingCall(
+  sessionKey: string,
+  shareMode: DeskShareMode
+): Promise<void> {
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'waiting',
+      shareMode,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `${DESK_COLLECTION}/${sessionKey}`);
+  }
+}
+
+export async function resetHostSessionToStandby(
+  sessionKey: string,
+  shareMode: DeskShareMode = 'screen'
+): Promise<void> {
+  if (!sessionKey) return;
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'standby',
+      shareMode,
+      viewerDeviceType: '',
+      viewerToken: '',
+      offerSdp: '',
+      answerSdp: '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best effort reset
+  }
+}
+
+export async function viewerRingStandbyHost(params: {
+  sessionKey: string;
+  viewerToken: string;
+  viewerDeviceType: DeskDeviceType;
+}): Promise<void> {
+  const ref = doc(db, DESK_COLLECTION, params.sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'ringing',
+      viewerToken: params.viewerToken,
+      viewerDeviceType: params.viewerDeviceType,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `${DESK_COLLECTION}/${params.sessionKey}`);
+  }
+}
+
+export async function viewerCancelRinging(sessionKey: string): Promise<void> {
+  if (!sessionKey) return;
+  const ref = doc(db, DESK_COLLECTION, sessionKey);
+  try {
+    await updateDoc(ref, {
+      status: 'standby',
+      viewerDeviceType: '',
+      viewerToken: '',
+      offerSdp: '',
+      answerSdp: '',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Best effort cancel
   }
 }
 
@@ -487,18 +667,18 @@ export async function fetchWaitingDeskSession(
     const snap = await getDoc(ref);
     if (!snap.exists()) {
       throw new Error(
-        'ভুল আইডি অথবা পিন/পাসওয়ার্ড! অথবা পার্টনার এখনও স্ক্রিন/ক্যামেরা শেয়ার চালু করেননি।'
+        'ভুল আইডি অথবা পিন/পাসওয়ার্ড! পার্টনারকে Remote Desk পেজটি খোলা রাখতে বলুন।'
       );
     }
     const data = snap.data() as RemoteDeskSessionDoc;
     if (data.status === 'ended') {
       throw new Error(
-        'এই সেশনটি ইতিমধ্যে শেষ হয়ে গেছে। পার্টনারকে আবার শেয়ার চালু করতে বলুন।'
+        'এই সেশনটি ইতিমধ্যে শেষ হয়ে গেছে। পার্টনারকে পেজটি রিলোড বা আবার চালু করতে বলুন।'
       );
     }
-    if (data.status !== 'waiting') {
+    if (data.status !== 'standby' && data.status !== 'waiting') {
       throw new Error(
-        'এই আইডিতে ইতিমধ্যে অন্য একটি ডিভাইস যুক্ত আছে। পার্টনারকে নতুন সেশন খুলতে বলুন।'
+        'এই আইডিতে ইতিমধ্যে অন্য একটি কল বা ডিভাইস যুক্ত আছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
       );
     }
     return { sessionKey, session: data };
@@ -507,7 +687,7 @@ export async function fetchWaitingDeskSession(
       err instanceof Error &&
       (err.message.includes('ভুল আইডি') ||
         err.message.includes('সেশনটি') ||
-        err.message.includes('অন্য একটি ডিভাইস'))
+        err.message.includes('অন্য একটি'))
     ) {
       throw err;
     }

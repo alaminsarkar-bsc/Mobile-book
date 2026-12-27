@@ -1974,7 +1974,7 @@ service cloud.firestore {
         'createdAt', 'updatedAt'
       ]) &&
       data.deskId is string && data.deskId.size() == 9 && data.deskId.matches('^[0-9]{9}$') &&
-      data.status in ['waiting', 'connecting', 'connected', 'ended'] &&
+      data.status in ['standby', 'ringing', 'waiting', 'connecting', 'connected', 'ended'] &&
       data.shareMode in ['screen', 'camera'] &&
       data.hostDeviceType in ['desktop', 'mobile'] &&
       data.viewerDeviceType in ['', 'desktop', 'mobile'] &&
@@ -1994,7 +1994,7 @@ service cloud.firestore {
       allow create: if isValidDeskSessionKey(sessionKey) &&
         isValidRemoteDeskSession(incoming()) &&
         sessionKey.matches('^' + incoming().deskId + '_[a-f0-9]{64}$') &&
-        incoming().status == 'waiting' &&
+        incoming().status in ['standby', 'waiting'] &&
         incoming().offerSdp == '' &&
         incoming().answerSdp == '' &&
         incoming().viewerToken == '' &&
@@ -2007,10 +2007,31 @@ service cloud.firestore {
         incoming().hostToken == existing().hostToken &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Viewer joins a waiting session by posting a WebRTC SDP Offer
+          // Viewer rings a standby host (incoming connection request, no SDP yet)
+          (existing().status == 'standby' &&
+            incoming().status == 'ringing' &&
+            incoming().viewerToken.size() >= 16 &&
+            incoming().viewerDeviceType in ['desktop', 'mobile'] &&
+            incoming().offerSdp == '' &&
+            incoming().answerSdp == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'viewerDeviceType', 'viewerToken', 'updatedAt'
+            ])) ||
+          // Host accepts a ringing call (moves to waiting, locking in accepted viewerToken)
+          (existing().status == 'ringing' &&
+            incoming().status == 'waiting' &&
+            incoming().viewerToken == existing().viewerToken &&
+            incoming().viewerDeviceType == existing().viewerDeviceType &&
+            incoming().offerSdp == '' &&
+            incoming().answerSdp == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'shareMode', 'updatedAt'
+            ])) ||
+          // Viewer joins a waiting session by posting a WebRTC SDP Offer (prevents hijacking accepted calls)
           (existing().status == 'waiting' &&
             incoming().status == 'connecting' &&
             incoming().viewerToken.size() >= 16 &&
+            (existing().viewerToken == '' || incoming().viewerToken == existing().viewerToken) &&
             incoming().offerSdp.size() >= 20 &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'viewerDeviceType', 'viewerToken', 'offerSdp', 'updatedAt'
@@ -2022,8 +2043,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'answerSdp', 'updatedAt'
             ])) ||
-          // Host resets a session back to waiting (or switches share mode) clearing SDP
-          (incoming().status == 'waiting' &&
+          // Host resets a session to standby/waiting, declines a call, or viewer cancels ringing
+          (incoming().status in ['standby', 'waiting'] &&
             incoming().offerSdp == '' &&
             incoming().answerSdp == '' &&
             incoming().viewerToken == '' &&

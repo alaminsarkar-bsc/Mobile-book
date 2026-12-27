@@ -4,11 +4,14 @@ import {
   AppWindow,
   Camera,
   Check,
+  Clipboard,
+  ClipboardPaste,
   Copy,
   Download,
   Eraser,
   Eye,
   EyeOff,
+  FileUp,
   History,
   ImagePlus,
   KeyRound,
@@ -22,7 +25,10 @@ import {
   MonitorUp,
   MousePointer,
   MousePointer2,
+  Paperclip,
   PenLine,
+  PhoneCall,
+  PhoneIncoming,
   PhoneOff,
   PictureInPicture2,
   RefreshCw,
@@ -39,31 +45,45 @@ import {
   X,
 } from 'lucide-react';
 import {
+  appendDeskSessionLog,
   canShareCamera,
   canShareDisplayScreen,
+  clearDeskSessionLogs,
   detectDeskDeviceType,
   endDeskSession,
   fetchWaitingDeskSession,
+  FILE_CHUNK_BYTES,
   formatDeskId,
+  formatFileSize,
   generateDeskPin,
   generateSessionToken,
+  getDeskSessionLogs,
   getRecentDesks,
+  hostAcceptIncomingCall,
   hostSubmitAnswerSdp,
   loadOrCreateHostToken,
   loadOrCreateMyDeskId,
+  MAX_CLIPBOARD_CHARS,
+  MAX_FILE_TRANSFER_BYTES,
   MAX_SDP_LENGTH,
   openHostDeskSession,
   regenerateMyDeskId,
   removeRecentDesk,
+  resetHostSessionToStandby,
   RTC_ICE_SERVERS,
   sanitizeDeskId,
+  sanitizeTransferFileName,
   saveRecentDesk,
   subscribeDeskSession,
+  viewerCancelRinging,
+  viewerRingStandbyHost,
   viewerSubmitOfferSdp,
   waitForIceGathering,
   type DeskChatMessage,
   type DeskDataMessage,
+  type DeskDeviceType,
   type DeskMouseButton,
+  type DeskSessionLogEntry,
   type DeskShareMode,
   type RecentDeskEntry,
 } from '../services/remoteDeskService';
@@ -79,13 +99,59 @@ declare global {
       setRemoteControlEnabled?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
       setMiniWindowMode?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
       sendRemoteInput?: (payload: DeskDataMessage) => Promise<boolean>;
+      focusWindow?: () => Promise<boolean>;
+      readClipboard?: () => Promise<{ ok: boolean; text: string }>;
+      writeClipboard?: (text: string) => Promise<boolean>;
     };
   }
 }
 
 type DeskMode = 'idle' | 'hosting' | 'viewing';
 type DeskTool = 'control' | 'pointer' | 'click' | 'draw';
-type ConnectionPhase = 'idle' | 'starting' | 'waiting' | 'connecting' | 'connected';
+type ConnectionPhase =
+  | 'idle'
+  | 'starting'
+  | 'ringing'
+  | 'waiting'
+  | 'connecting'
+  | 'connected';
+type DrawerTab = 'chat' | 'files';
+
+interface IncomingCallRequest {
+  sessionKey: string;
+  viewerToken: string;
+  viewerDeviceType: DeskDeviceType;
+  receivedAt: number;
+}
+
+interface FileTransferItem {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  direction: 'sent' | 'received';
+  progress: number;
+  status: 'transferring' | 'done' | 'error';
+  blobUrl?: string;
+  ts: number;
+}
+
+interface ClipboardSyncItem {
+  id: string;
+  text: string;
+  sender: 'host' | 'viewer';
+  ts: number;
+}
+
+interface IncomingFileBuffer {
+  id: string;
+  name: string;
+  size: number;
+  mime: string;
+  totalChunks: number;
+  chunks: string[];
+  received: number;
+}
 
 interface ClickRipple {
   id: string;
@@ -99,6 +165,56 @@ interface DrawStroke {
   id: string;
   color: string;
   points: Array<{ x: number; y: number }>;
+}
+
+function arrayBufferToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function playIncomingRingTone(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const tones = [
+      { start: 0, dur: 0.16, freq: 784 },
+      { start: 0.2, dur: 0.22, freq: 988 },
+    ];
+    tones.forEach((t) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(t.freq, now + t.start);
+      gain.gain.setValueAtTime(0.0001, now + t.start);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + t.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + t.start + t.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + t.start);
+      osc.stop(now + t.start + t.dur + 0.03);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => undefined), 900);
+  } catch {
+    // Ignore autoplay restriction errors
+  }
 }
 
 interface RemoteDeskViewProps {
@@ -220,11 +336,31 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const [mobileShareModalOpen, setMobileShareModalOpen] = useState(false);
   const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
+  const [unreadFiles, setUnreadFiles] = useState(0);
   const [chatMessages, setChatMessages] = useState<DeskChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
+  const [transferItems, setTransferItems] = useState<FileTransferItem[]>([]);
+  const [clipboardItems, setClipboardItems] = useState<ClipboardSyncItem[]>([]);
+  const [clipboardDraft, setClipboardDraft] = useState('');
+  const [showClipboardBox, setShowClipboardBox] = useState(false);
+  const [copiedClipId, setCopiedClipId] = useState('');
   const [dataChannelOpen, setDataChannelOpen] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+
+  // Incoming call standby & local session history state
+  const [standbyStatus, setStandbyStatus] = useState<'connecting' | 'online' | 'error'>(
+    'connecting'
+  );
+  const [incomingCall, setIncomingCall] = useState<IncomingCallRequest | null>(null);
+  const [acceptShareMode, setAcceptShareMode] = useState<'screen' | 'camera' | 'screenshot'>(
+    () => (canShareDisplayScreen() ? 'screen' : 'camera')
+  );
+  const [acceptingCall, setAcceptingCall] = useState(false);
+  const [sessionLogs, setSessionLogs] = useState<DeskSessionLogEntry[]>(() =>
+    getDeskSessionLogs()
+  );
 
   const screenSupported = useMemo(() => canShareDisplayScreen(), []);
   const cameraSupported = useMemo(() => canShareCamera(), []);
@@ -232,7 +368,12 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
   // Refs for WebRTC & cleanup
   const hostTokenRef = useRef<string>(loadOrCreateHostToken());
+  const viewerTokenRef = useRef<string>('');
   const sessionKeyRef = useRef<string>('');
+  const standbySessionKeyRef = useRef<string>('');
+  const standbyUnsubRef = useRef<(() => void) | null>(null);
+  const lastRungTokenRef = useRef<string>('');
+  const acceptingIncomingCallRef = useRef<IncomingCallRequest | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -242,6 +383,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
   const screenshotInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const screenshotCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const screenshotImageRef = useRef<HTMLImageElement | null>(null);
   const screenshotTimerRef = useRef<number | null>(null);
@@ -251,14 +393,134 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const remotePointerTimerRef = useRef<number | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatOpenRef = useRef(false);
+  const drawerTabRef = useRef<DrawerTab>('chat');
   const modeRef = useRef<DeskMode>('idle');
+  const phaseRef = useRef<ConnectionPhase>('idle');
   const allowRemoteControlRef = useRef<boolean>(allowRemoteControl);
   const isMouseDraggingRef = useRef(false);
+  const incomingFilesRef = useRef<Map<string, IncomingFileBuffer>>(new Map());
+  const transferItemsRef = useRef<FileTransferItem[]>([]);
+  const activeLogMetaRef = useRef<{
+    partnerDeskId: string;
+    direction: 'incoming' | 'outgoing';
+    deviceType: DeskDeviceType;
+    shareMode: DeskShareMode | 'screenshot';
+    connectedAt: number | null;
+    logged: boolean;
+  } | null>(null);
 
   useEffect(() => {
     chatOpenRef.current = chatOpen;
-    if (chatOpen) setUnreadChat(0);
+    if (chatOpen) {
+      if (drawerTabRef.current === 'chat') setUnreadChat(0);
+      if (drawerTabRef.current === 'files') setUnreadFiles(0);
+    }
   }, [chatOpen]);
+
+  useEffect(() => {
+    drawerTabRef.current = drawerTab;
+    if (chatOpenRef.current) {
+      if (drawerTab === 'chat') setUnreadChat(0);
+      if (drawerTab === 'files') setUnreadFiles(0);
+    }
+  }, [drawerTab]);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
+    transferItemsRef.current = transferItems;
+  }, [transferItems]);
+
+  // Auto-open standby signaling session so partners can dial this ID & PIN and send an Accept request
+  useEffect(() => {
+    if (mode !== 'idle') {
+      if (standbyUnsubRef.current) {
+        standbyUnsubRef.current();
+        standbyUnsubRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    setStandbyStatus('connecting');
+    setIncomingCall(null);
+
+    const startStandby = async () => {
+      try {
+        let activePin = myPin;
+        let res: { sessionKey: string; hostToken: string } | null = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (cancelled) return;
+          try {
+            res = await openHostDeskSession({
+              deskId: myDeskId,
+              pin: activePin,
+              hostToken: hostTokenRef.current,
+              shareMode: screenSupported ? 'screen' : 'camera',
+              hostDeviceType: deviceType,
+              initialStatus: 'standby',
+            });
+            break;
+          } catch (err) {
+            if (err instanceof Error && err.message === 'PIN_COLLISION') {
+              activePin = generateDeskPin();
+              if (!cancelled) setMyPin(activePin);
+              continue;
+            }
+            throw err;
+          }
+        }
+        if (cancelled || !res) return;
+
+        standbySessionKeyRef.current = res.sessionKey;
+        setStandbyStatus('online');
+
+        standbyUnsubRef.current = subscribeDeskSession(
+          res.sessionKey,
+          (session) => {
+            if (cancelled || !session) return;
+            if (session.status === 'ringing' && session.viewerToken) {
+              const req: IncomingCallRequest = {
+                sessionKey: res.sessionKey,
+                viewerToken: session.viewerToken,
+                viewerDeviceType:
+                  session.viewerDeviceType === 'mobile' ? 'mobile' : 'desktop',
+                receivedAt: Date.now(),
+              };
+              setIncomingCall(req);
+              if (lastRungTokenRef.current !== session.viewerToken) {
+                lastRungTokenRef.current = session.viewerToken;
+                playIncomingRingTone();
+                if (desktopBridge?.focusWindow) {
+                  void desktopBridge.focusWindow();
+                }
+              }
+            } else if (session.status === 'standby' || session.status === 'ended') {
+              lastRungTokenRef.current = '';
+              setIncomingCall(null);
+            }
+          },
+          () => {
+            if (!cancelled) setStandbyStatus('error');
+          }
+        );
+      } catch {
+        if (!cancelled) setStandbyStatus('error');
+      }
+    };
+
+    void startStandby();
+
+    return () => {
+      cancelled = true;
+      if (standbyUnsubRef.current) {
+        standbyUnsubRef.current();
+        standbyUnsubRef.current = null;
+      }
+    };
+  }, [mode, myDeskId, myPin, deviceType, screenSupported, desktopBridge]);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -378,9 +640,39 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     }, 1100);
   }, []);
 
+  const flushSessionLog = useCallback((fallbackOutcome?: DeskSessionLogEntry['outcome']) => {
+    const meta = activeLogMetaRef.current;
+    if (!meta || meta.logged) return;
+    meta.logged = true;
+    const durationSec = meta.connectedAt
+      ? Math.max(1, Math.round((Date.now() - meta.connectedAt) / 1000))
+      : 0;
+    const outcome = meta.connectedAt
+      ? 'connected'
+      : fallbackOutcome || 'cancelled';
+    setSessionLogs(
+      appendDeskSessionLog({
+        partnerDeskId: meta.partnerDeskId,
+        direction: meta.direction,
+        deviceType: meta.deviceType,
+        shareMode: meta.shareMode,
+        startedAt: meta.connectedAt || Date.now(),
+        durationSec,
+        outcome,
+      })
+    );
+    activeLogMetaRef.current = null;
+  }, []);
+
   const cleanupConnection = useCallback(
     async (notifyFirestore: boolean, noticeText = '') => {
-      if (notifyFirestore) {
+      const prevMode = modeRef.current;
+      const prevPhase = phaseRef.current;
+      const keyToEnd = sessionKeyRef.current;
+
+      flushSessionLog(prevPhase === 'ringing' ? 'cancelled' : undefined);
+
+      if (notifyFirestore && prevPhase !== 'ringing') {
         sendDataMessage({ t: 'bye' });
       }
       if (supportsHostOsControl && desktopBridge?.setRemoteControlEnabled) {
@@ -430,14 +722,22 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       }
       screenshotImageRef.current = null;
       screenshotCanvasRef.current = null;
-      const keyToEnd = sessionKeyRef.current;
+      transferItemsRef.current.forEach((item) => {
+        if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+      });
+      incomingFilesRef.current.clear();
+
       sessionKeyRef.current = '';
+      viewerTokenRef.current = '';
+      acceptingIncomingCallRef.current = null;
       answeredOfferRef.current = '';
       appliedAnswerRef.current = '';
       isMouseDraggingRef.current = false;
 
       setMode('idle');
       setPhase('idle');
+      setAcceptingCall(false);
+      setIncomingCall(null);
       setDataChannelOpen(false);
       setHostCanBeControlled(false);
       setActiveTool('pointer');
@@ -453,20 +753,47 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       setIsPipActive(false);
       setIsMiniWindow(false);
       setChatOpen(false);
+      setDrawerTab('chat');
       setUnreadChat(0);
+      setUnreadFiles(0);
+      setTransferItems([]);
+      setClipboardItems([]);
+      setShowClipboardBox(false);
       if (noticeText) setStatusNotice(noticeText);
 
       if (notifyFirestore && keyToEnd) {
-        await endDeskSession(keyToEnd);
+        if (prevMode === 'viewing' && prevPhase === 'ringing') {
+          await viewerCancelRinging(keyToEnd);
+        } else if (prevMode === 'hosting') {
+          await resetHostSessionToStandby(keyToEnd, screenSupported ? 'screen' : 'camera');
+        } else {
+          await endDeskSession(keyToEnd);
+        }
       }
     },
-    [sendDataMessage, supportsHostOsControl, desktopBridge]
+    [sendDataMessage, supportsHostOsControl, desktopBridge, flushSessionLog, screenSupported]
   );
 
   // Best-effort cleanup on unmount
   useEffect(() => {
     return () => {
       const keyToEnd = sessionKeyRef.current;
+      const meta = activeLogMetaRef.current;
+      if (meta && !meta.logged && meta.connectedAt) {
+        meta.logged = true;
+        appendDeskSessionLog({
+          partnerDeskId: meta.partnerDeskId,
+          direction: meta.direction,
+          deviceType: meta.deviceType,
+          shareMode: meta.shareMode,
+          startedAt: meta.connectedAt,
+          durationSec: Math.max(1, Math.round((Date.now() - meta.connectedAt) / 1000)),
+          outcome: 'connected',
+        });
+      }
+      transferItemsRef.current.forEach((item) => {
+        if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+      });
       if (screenshotTimerRef.current !== null) {
         window.clearInterval(screenshotTimerRef.current);
       }
@@ -479,6 +806,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       if (typeof document !== 'undefined' && document.pictureInPictureElement) {
         void document.exitPictureInPicture().catch(() => undefined);
       }
+      if (standbyUnsubRef.current) standbyUnsubRef.current();
       if (unsubRef.current) unsubRef.current();
       if (dcRef.current) dcRef.current.close();
       if (pcRef.current) pcRef.current.close();
@@ -486,7 +814,11 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         localStreamRef.current.getTracks().forEach((t) => t.stop());
       }
       if (keyToEnd) {
-        void endDeskSession(keyToEnd);
+        if (modeRef.current === 'viewing' && phaseRef.current === 'ringing') {
+          void viewerCancelRinging(keyToEnd);
+        } else {
+          void endDeskSession(keyToEnd);
+        }
       }
     };
   }, []);
@@ -566,10 +898,122 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   ts: typeof msg.ts === 'number' ? msg.ts : Date.now(),
                 },
               ]);
-              if (!chatOpenRef.current) {
+              if (!chatOpenRef.current || drawerTabRef.current !== 'chat') {
                 setUnreadChat((n) => n + 1);
               }
             }
+            break;
+          case 'clip':
+            if (typeof msg.text === 'string' && msg.text.length > 0) {
+              const clipped = msg.text.slice(0, MAX_CLIPBOARD_CHARS);
+              setClipboardItems((prev) => [
+                {
+                  id: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  text: clipped,
+                  sender: msg.sender === 'host' ? 'host' : 'viewer',
+                  ts: typeof msg.ts === 'number' ? msg.ts : Date.now(),
+                },
+                ...prev.slice(0, 14),
+              ]);
+              setStatusNotice('পার্টনার নতুন ক্লিপবোর্ড টেক্সট পাঠিয়েছেন (ফাইল ও ক্লিপ ট্যাবে দেখুন)।');
+              if (!chatOpenRef.current || drawerTabRef.current !== 'files') {
+                setUnreadFiles((n) => n + 1);
+              }
+            }
+            break;
+          case 'f_meta':
+            if (
+              typeof msg.id === 'string' &&
+              typeof msg.name === 'string' &&
+              typeof msg.size === 'number' &&
+              msg.size >= 0 &&
+              msg.size <= MAX_FILE_TRANSFER_BYTES &&
+              typeof msg.totalChunks === 'number' &&
+              msg.totalChunks >= 1 &&
+              msg.totalChunks <= Math.ceil(MAX_FILE_TRANSFER_BYTES / FILE_CHUNK_BYTES) + 2
+            ) {
+              const safeName = sanitizeTransferFileName(msg.name);
+              incomingFilesRef.current.set(msg.id, {
+                id: msg.id,
+                name: safeName,
+                size: msg.size,
+                mime: typeof msg.mime === 'string' ? msg.mime.slice(0, 100) : 'application/octet-stream',
+                totalChunks: msg.totalChunks,
+                chunks: new Array(msg.totalChunks).fill(''),
+                received: 0,
+              });
+              setTransferItems((prev) => [
+                {
+                  id: msg.id,
+                  name: safeName,
+                  size: msg.size,
+                  mime: typeof msg.mime === 'string' ? msg.mime.slice(0, 100) : 'application/octet-stream',
+                  direction: 'received',
+                  progress: 0,
+                  status: 'transferring',
+                  ts: Date.now(),
+                },
+                ...prev.slice(0, 19),
+              ]);
+              if (!chatOpenRef.current || drawerTabRef.current !== 'files') {
+                setUnreadFiles((n) => n + 1);
+              }
+            }
+            break;
+          case 'f_chunk': {
+            const buf = incomingFilesRef.current.get(msg.id);
+            if (!buf || typeof msg.idx !== 'number' || typeof msg.data !== 'string') break;
+            if (msg.idx >= 0 && msg.idx < buf.totalChunks && !buf.chunks[msg.idx]) {
+              buf.chunks[msg.idx] = msg.data;
+              buf.received += 1;
+              const pct = Math.min(99, Math.round((buf.received / buf.totalChunks) * 100));
+              setTransferItems((prev) =>
+                prev.map((it) => (it.id === msg.id ? { ...it, progress: pct } : it))
+              );
+            }
+            break;
+          }
+          case 'f_done': {
+            const buf = incomingFilesRef.current.get(msg.id);
+            if (!buf) break;
+            incomingFilesRef.current.delete(msg.id);
+            try {
+              const byteParts = buf.chunks
+                .filter(Boolean)
+                .map((b64) => base64ToUint8Array(b64));
+              const totalLen = byteParts.reduce((sum, part) => sum + part.byteLength, 0);
+              const merged = new Uint8Array(totalLen);
+              let offset = 0;
+              byteParts.forEach((part) => {
+                merged.set(part, offset);
+                offset += part.byteLength;
+              });
+              const blob = new Blob([merged], {
+                type: buf.mime || 'application/octet-stream',
+              });
+              const blobUrl = URL.createObjectURL(blob);
+              setTransferItems((prev) =>
+                prev.map((it) =>
+                  it.id === msg.id
+                    ? { ...it, progress: 100, status: 'done', blobUrl }
+                    : it
+                )
+              );
+              setStatusNotice(`নতুন ফাইল পাওয়া গেছে: ${buf.name} (ফাইল ও ক্লিপ ট্যাব খুলুন)`);
+            } catch {
+              setTransferItems((prev) =>
+                prev.map((it) =>
+                  it.id === msg.id ? { ...it, status: 'error' } : it
+                )
+              );
+            }
+            break;
+          }
+          case 'f_cancel':
+            incomingFilesRef.current.delete(msg.id);
+            setTransferItems((prev) =>
+              prev.map((it) => (it.id === msg.id ? { ...it, status: 'error' } : it))
+            );
             break;
           case 'bye':
             void cleanupConnection(
@@ -682,18 +1126,174 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         }
       }, 1000);
 
+      const acceptedCall = acceptingIncomingCallRef.current || undefined;
+      acceptingIncomingCallRef.current = null;
       setMobileShareModalOpen(false);
       setIsScreenshotMode(true);
-      await startHosting('camera', stream);
+      await startHosting('camera', stream, acceptedCall);
     } catch {
       URL.revokeObjectURL(objectUrl);
       setErrorMsg('স্ক্রিনশট লোড করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।');
     }
   };
 
+  const handleSendFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dc = dcRef.current;
+    if (!dc || dc.readyState !== 'open') {
+      setStatusNotice('কানেক্ট হওয়ার পর ফাইল পাঠাতে পারবেন।');
+      return;
+    }
+    if (file.size > MAX_FILE_TRANSFER_BYTES) {
+      setStatusNotice('একবারে সর্বোচ্চ ১০ MB পর্যন্ত ফাইল পাঠানো যাবে।');
+      return;
+    }
+    if (file.size === 0) {
+      setStatusNotice('খালি ফাইল পাঠানো যাবে না।');
+      return;
+    }
+
+    const transferId = `file_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const safeName = sanitizeTransferFileName(file.name);
+    const totalChunks = Math.max(1, Math.ceil(file.size / FILE_CHUNK_BYTES));
+    const mime = file.type || 'application/octet-stream';
+
+    setTransferItems((prev) => [
+      {
+        id: transferId,
+        name: safeName,
+        size: file.size,
+        mime,
+        direction: 'sent',
+        progress: 0,
+        status: 'transferring',
+        ts: Date.now(),
+      },
+      ...prev.slice(0, 19),
+    ]);
+
+    try {
+      sendDataMessage({
+        t: 'f_meta',
+        id: transferId,
+        name: safeName,
+        size: file.size,
+        mime,
+        totalChunks,
+        sender: modeRef.current === 'hosting' ? 'host' : 'viewer',
+      });
+
+      const buffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+
+      for (let idx = 0; idx < totalChunks; idx += 1) {
+        if (!dcRef.current || dcRef.current.readyState !== 'open') {
+          throw new Error('disconnected');
+        }
+        // Backpressure guard so large files never crash mobile DataChannel buffers
+        while (dcRef.current && dcRef.current.bufferedAmount > 256 * 1024) {
+          await new Promise((r) => window.setTimeout(r, 25));
+        }
+        const start = idx * FILE_CHUNK_BYTES;
+        const chunk = bytes.subarray(start, Math.min(bytes.length, start + FILE_CHUNK_BYTES));
+        sendDataMessage({
+          t: 'f_chunk',
+          id: transferId,
+          idx,
+          data: arrayBufferToBase64(chunk),
+        });
+        const pct = Math.min(99, Math.round(((idx + 1) / totalChunks) * 100));
+        if (idx % 4 === 0 || idx === totalChunks - 1) {
+          setTransferItems((prev) =>
+            prev.map((it) => (it.id === transferId ? { ...it, progress: pct } : it))
+          );
+        }
+      }
+
+      sendDataMessage({ t: 'f_done', id: transferId });
+      setTransferItems((prev) =>
+        prev.map((it) =>
+          it.id === transferId ? { ...it, progress: 100, status: 'done' } : it
+        )
+      );
+      setStatusNotice(`ফাইল পাঠানো হয়েছে: ${safeName}`);
+    } catch {
+      sendDataMessage({ t: 'f_cancel', id: transferId });
+      setTransferItems((prev) =>
+        prev.map((it) =>
+          it.id === transferId ? { ...it, status: 'error' } : it
+        )
+      );
+      setStatusNotice('ফাইল পাঠানো যায়নি। সংযোগ চালু রেখে আবার চেষ্টা করুন।');
+    }
+  };
+
+  const pushClipboardText = (rawText: string) => {
+    const text = rawText.slice(0, MAX_CLIPBOARD_CHARS);
+    if (!text) return;
+    if (!dcRef.current || dcRef.current.readyState !== 'open') {
+      setStatusNotice('কানেক্ট হওয়ার পর ক্লিপবোর্ড পাঠাতে পারবেন।');
+      return;
+    }
+    const sender = modeRef.current === 'hosting' ? 'host' : 'viewer';
+    sendDataMessage({ t: 'clip', text, sender, ts: Date.now() });
+    setClipboardItems((prev) => [
+      {
+        id: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        text,
+        sender,
+        ts: Date.now(),
+      },
+      ...prev.slice(0, 14),
+    ]);
+    setClipboardDraft('');
+    setShowClipboardBox(false);
+    setStatusNotice('ক্লিপবোর্ড টেক্সট পার্টনারকে পাঠানো হয়েছে।');
+  };
+
+  const handleSendLocalClipboard = async () => {
+    try {
+      if (desktopBridge?.readClipboard) {
+        const res = await desktopBridge.readClipboard();
+        if (res?.ok && res.text) {
+          pushClipboardText(res.text);
+          return;
+        }
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          pushClipboardText(text);
+          return;
+        }
+      }
+    } catch {
+      // Permission blocked or unsupported — open manual paste box below
+    }
+    setShowClipboardBox(true);
+    setStatusNotice('ব্রাউজার সরাসরি ক্লিপবোর্ড পড়তে দেয়নি—নিচের ঘরে পেস্ট করে পাঠান।');
+  };
+
+  const handleCopySyncedClip = async (item: ClipboardSyncItem) => {
+    let ok = false;
+    if (desktopBridge?.writeClipboard) {
+      ok = await desktopBridge.writeClipboard(item.text);
+    }
+    if (!ok) {
+      ok = await copyText(item.text);
+    }
+    if (ok) {
+      setCopiedClipId(item.id);
+      window.setTimeout(() => setCopiedClipId(''), 1800);
+    }
+  };
+
   const startHosting = async (
     targetShareMode: DeskShareMode,
-    prebuiltStream?: MediaStream
+    prebuiltStream?: MediaStream,
+    acceptedCall?: IncomingCallRequest
   ) => {
     setErrorMsg('');
     setStatusNotice('');
@@ -777,35 +1377,66 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         };
       }
 
-      let activePin = myPin;
-      let sessionResult: { sessionKey: string; hostToken: string } | null = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          sessionResult = await openHostDeskSession({
-            deskId: myDeskId,
-            pin: activePin,
-            hostToken: hostTokenRef.current,
-            shareMode: targetShareMode,
-            hostDeviceType: deviceType,
-          });
-          break;
-        } catch (err) {
-          if (err instanceof Error && err.message === 'PIN_COLLISION') {
-            activePin = generateDeskPin();
-            setMyPin(activePin);
-            continue;
-          }
-          throw err;
+      let sessionKeyToUse = '';
+      if (acceptedCall) {
+        // Stop standby listener cleanly before claiming session as active host
+        if (standbyUnsubRef.current) {
+          standbyUnsubRef.current();
+          standbyUnsubRef.current = null;
         }
+        await hostAcceptIncomingCall(acceptedCall.sessionKey, targetShareMode);
+        sessionKeyToUse = acceptedCall.sessionKey;
+        activeLogMetaRef.current = {
+          partnerDeskId: myDeskId,
+          direction: 'incoming',
+          deviceType: acceptedCall.viewerDeviceType,
+          shareMode: prebuiltStream ? 'screenshot' : targetShareMode,
+          connectedAt: null,
+          logged: false,
+        };
+      } else {
+        let activePin = myPin;
+        let sessionResult: { sessionKey: string; hostToken: string } | null = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            sessionResult = await openHostDeskSession({
+              deskId: myDeskId,
+              pin: activePin,
+              hostToken: hostTokenRef.current,
+              shareMode: targetShareMode,
+              hostDeviceType: deviceType,
+              initialStatus: 'waiting',
+            });
+            break;
+          } catch (err) {
+            if (err instanceof Error && err.message === 'PIN_COLLISION') {
+              activePin = generateDeskPin();
+              setMyPin(activePin);
+              continue;
+            }
+            throw err;
+          }
+        }
+
+        if (!sessionResult) {
+          throw new Error('নতুন সেশন তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        }
+        sessionKeyToUse = sessionResult.sessionKey;
+        activeLogMetaRef.current = {
+          partnerDeskId: myDeskId,
+          direction: 'incoming',
+          deviceType: 'desktop',
+          shareMode: prebuiltStream ? 'screenshot' : targetShareMode,
+          connectedAt: null,
+          logged: false,
+        };
       }
 
-      if (!sessionResult) {
-        throw new Error('নতুন সেশন তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
-      }
-
-      sessionKeyRef.current = sessionResult.sessionKey;
+      sessionKeyRef.current = sessionKeyToUse;
+      setIncomingCall(null);
+      setAcceptingCall(false);
       setMode('hosting');
-      setPhase('waiting');
+      setPhase(acceptedCall ? 'connecting' : 'waiting');
       attachStreamToVideo(stream, true);
 
       if (supportsHostOsControl && allowRemoteControlRef.current) {
@@ -813,7 +1444,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       }
 
       unsubRef.current = subscribeDeskSession(
-        sessionResult.sessionKey,
+        sessionKeyToUse,
         async (session) => {
           if (!session) return;
           if (session.status === 'ended' && modeRef.current === 'hosting') {
@@ -827,6 +1458,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             localStreamRef.current
           ) {
             answeredOfferRef.current = session.offerSdp;
+            if (activeLogMetaRef.current && session.viewerDeviceType) {
+              activeLogMetaRef.current.deviceType =
+                session.viewerDeviceType === 'mobile' ? 'mobile' : 'desktop';
+            }
             setPhase('connecting');
             try {
               const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
@@ -855,6 +1490,9 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               pc.onconnectionstatechange = () => {
                 if (pc.connectionState === 'connected') {
                   setPhase('connected');
+                  if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
+                    activeLogMetaRef.current.connectedAt = Date.now();
+                  }
                 } else if (
                   pc.connectionState === 'disconnected' ||
                   pc.connectionState === 'failed' ||
@@ -875,8 +1513,11 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               const finalAnswerSdp = compactSdpIfNeeded(
                 pc.localDescription?.sdp || answer.sdp || ''
               );
-              await hostSubmitAnswerSdp(sessionResult!.sessionKey, finalAnswerSdp);
+              await hostSubmitAnswerSdp(sessionKeyToUse, finalAnswerSdp);
               setPhase('connected');
+              if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
+                activeLogMetaRef.current.connectedAt = Date.now();
+              }
             } catch (err) {
               setErrorMsg(
                 err instanceof Error
@@ -924,11 +1565,195 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     }
   };
 
+  const handleAcceptIncomingCall = async () => {
+    if (!incomingCall || acceptingCall) return;
+    setAcceptingCall(true);
+    setErrorMsg('');
+
+    if (acceptShareMode === 'screenshot') {
+      acceptingIncomingCallRef.current = incomingCall;
+      setAcceptingCall(false);
+      screenshotInputRef.current?.click();
+      return;
+    }
+
+    const chosenMode: DeskShareMode =
+      acceptShareMode === 'screen' && !screenSupported ? 'camera' : acceptShareMode;
+    try {
+      await startHosting(chosenMode, undefined, incomingCall);
+    } finally {
+      setAcceptingCall(false);
+    }
+  };
+
+  const handleDeclineIncomingCall = async () => {
+    if (!incomingCall) return;
+    const req = incomingCall;
+    setIncomingCall(null);
+    lastRungTokenRef.current = '';
+    setSessionLogs(
+      appendDeskSessionLog({
+        partnerDeskId: myDeskId,
+        direction: 'incoming',
+        deviceType: req.viewerDeviceType,
+        shareMode: 'screen',
+        startedAt: Date.now(),
+        durationSec: 0,
+        outcome: 'declined',
+      })
+    );
+    await resetHostSessionToStandby(req.sessionKey, screenSupported ? 'screen' : 'camera');
+    setStatusNotice('ইনকামিং রিকোয়েস্টটি প্রত্যাখ্যান করা হয়েছে।');
+  };
+
+  const startViewerWebRtcOffer = async (
+    sessionKey: string,
+    viewerToken: string,
+    cleanId: string,
+    hostDeviceType: DeskDeviceType = 'desktop',
+    hostShareMode: DeskShareMode = 'screen'
+  ) => {
+    if (unsubRef.current) {
+      unsubRef.current();
+      unsubRef.current = null;
+    }
+    setPhase('connecting');
+    activeLogMetaRef.current = {
+      partnerDeskId: cleanId,
+      direction: 'outgoing',
+      deviceType: hostDeviceType,
+      shareMode: hostShareMode,
+      connectedAt: null,
+      logged: false,
+    };
+
+    const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+    pcRef.current = pc;
+
+    const dc = pc.createDataChannel('desk-control', { ordered: true });
+    wireDataChannel(dc);
+
+    const remoteStream = new MediaStream();
+    remoteStreamRef.current = remoteStream;
+
+    pc.ontrack = (event) => {
+      if (event.streams && event.streams[0]) {
+        event.streams[0].getTracks().forEach((t) => {
+          if (!remoteStream.getTracks().some((ex) => ex.id === t.id)) {
+            remoteStream.addTrack(t);
+          }
+        });
+      } else {
+        remoteStream.addTrack(event.track);
+      }
+      attachStreamToVideo(remoteStream, remoteAudioMuted);
+    };
+
+    pc.addTransceiver('video', { direction: 'recvonly' });
+
+    if (shareMic && cameraSupported) {
+      try {
+        const micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+          },
+          video: false,
+        });
+        localStreamRef.current = micStream;
+        micStream.getAudioTracks().forEach((track) => pc.addTrack(track, micStream));
+      } catch {
+        pc.addTransceiver('audio', { direction: 'recvonly' });
+      }
+    } else {
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+    }
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        setPhase('connected');
+        setRecentDesks(saveRecentDesk(cleanId));
+        if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
+          activeLogMetaRef.current.connectedAt = Date.now();
+        }
+      } else if (
+        pc.connectionState === 'disconnected' ||
+        pc.connectionState === 'failed' ||
+        pc.connectionState === 'closed'
+      ) {
+        if (modeRef.current === 'viewing') {
+          setErrorMsg('পার্টনারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
+          void cleanupConnection(false);
+        }
+      }
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitForIceGathering(pc, 2800);
+
+    const finalOfferSdp = compactSdpIfNeeded(
+      pc.localDescription?.sdp || offer.sdp || ''
+    );
+
+    await viewerSubmitOfferSdp({
+      sessionKey,
+      viewerToken,
+      viewerDeviceType: deviceType,
+      offerSdp: finalOfferSdp,
+    });
+
+    unsubRef.current = subscribeDeskSession(
+      sessionKey,
+      async (session) => {
+        if (!session) return;
+        if (
+          (session.status === 'ended' || session.status === 'standby') &&
+          modeRef.current === 'viewing' &&
+          appliedAnswerRef.current
+        ) {
+          void cleanupConnection(false, 'পার্টনার সেশনটি শেষ করেছেন।');
+          return;
+        }
+        if (
+          session.answerSdp &&
+          session.answerSdp !== appliedAnswerRef.current &&
+          pcRef.current
+        ) {
+          appliedAnswerRef.current = session.answerSdp;
+          try {
+            await pcRef.current.setRemoteDescription({
+              type: 'answer',
+              sdp: session.answerSdp,
+            });
+            setRecentDesks(saveRecentDesk(cleanId));
+            setPhase('connected');
+            if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
+              activeLogMetaRef.current.connectedAt = Date.now();
+            }
+          } catch (err) {
+            setErrorMsg(
+              err instanceof Error
+                ? `সিগন্যাল গ্রহণ করা যায়নি: ${err.message}`
+                : 'পার্টনারের সিগন্যাল গ্রহণ করা যায়নি।'
+            );
+            await cleanupConnection(false);
+          }
+        }
+      },
+      () => {
+        setErrorMsg('সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
+      }
+    );
+  };
+
   const handleConnectToPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setStatusNotice('');
     setChatMessages([]);
+    setTransferItems([]);
+    setClipboardItems([]);
     setStrokes([]);
 
     const cleanId = sanitizeDeskId(partnerIdInput);
@@ -946,116 +1771,84 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     setPhase('connecting');
 
     try {
-      const { sessionKey } = await fetchWaitingDeskSession(cleanId, cleanPin);
+      const { sessionKey, session } = await fetchWaitingDeskSession(cleanId, cleanPin);
       sessionKeyRef.current = sessionKey;
+      const myViewerToken = generateSessionToken();
+      viewerTokenRef.current = myViewerToken;
 
-      const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
-      pcRef.current = pc;
+      if (session.status === 'standby') {
+        // Ring the host PC first — host clicks Accept & screen shares automatically!
+        await viewerRingStandbyHost({
+          sessionKey,
+          viewerToken: myViewerToken,
+          viewerDeviceType: deviceType,
+        });
+        setPhase('ringing');
+        activeLogMetaRef.current = {
+          partnerDeskId: cleanId,
+          direction: 'outgoing',
+          deviceType: session.hostDeviceType === 'mobile' ? 'mobile' : 'desktop',
+          shareMode: session.shareMode || 'screen',
+          connectedAt: null,
+          logged: false,
+        };
 
-      const dc = pc.createDataChannel('desk-control', { ordered: true });
-      wireDataChannel(dc);
-
-      const remoteStream = new MediaStream();
-      remoteStreamRef.current = remoteStream;
-
-      pc.ontrack = (event) => {
-        if (event.streams && event.streams[0]) {
-          event.streams[0].getTracks().forEach((t) => {
-            if (!remoteStream.getTracks().some((ex) => ex.id === t.id)) {
-              remoteStream.addTrack(t);
+        let offerStarted = false;
+        unsubRef.current = subscribeDeskSession(
+          sessionKey,
+          async (nextSession) => {
+            if (!nextSession || modeRef.current !== 'viewing') return;
+            if (
+              !offerStarted &&
+              nextSession.status === 'waiting' &&
+              nextSession.viewerToken === myViewerToken
+            ) {
+              offerStarted = true;
+              try {
+                await startViewerWebRtcOffer(
+                  sessionKey,
+                  myViewerToken,
+                  cleanId,
+                  nextSession.hostDeviceType,
+                  nextSession.shareMode
+                );
+              } catch (offerErr) {
+                await cleanupConnection(false);
+                setErrorMsg(
+                  offerErr instanceof Error
+                    ? offerErr.message
+                    : 'কানেক্ট করা যায়নি। আবার চেষ্টা করুন।'
+                );
+              }
+            } else if (
+              !offerStarted &&
+              nextSession.status === 'standby' &&
+              nextSession.viewerToken === ''
+            ) {
+              flushSessionLog('declined');
+              await cleanupConnection(
+                false,
+                'পার্টনার আপনার রিকোয়েস্টটি প্রত্যাখ্যান করেছেন।'
+              );
+            } else if (!offerStarted && nextSession.status === 'ended') {
+              flushSessionLog('missed');
+              await cleanupConnection(false, 'পার্টনার অফলাইনে চলে গেছেন।');
             }
-          });
-        } else {
-          remoteStream.addTrack(event.track);
-        }
-        attachStreamToVideo(remoteStream, remoteAudioMuted);
-      };
-
-      pc.addTransceiver('video', { direction: 'recvonly' });
-
-      if (shareMic && cameraSupported) {
-        try {
-          const micStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-            },
-            video: false,
-          });
-          localStreamRef.current = micStream;
-          micStream.getAudioTracks().forEach((track) => pc.addTrack(track, micStream));
-        } catch {
-          pc.addTransceiver('audio', { direction: 'recvonly' });
-        }
-      } else {
-        pc.addTransceiver('audio', { direction: 'recvonly' });
+          },
+          () => {
+            setErrorMsg('সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
+          }
+        );
+        return;
       }
 
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') {
-          setPhase('connected');
-          setRecentDesks(saveRecentDesk(cleanId));
-        } else if (
-          pc.connectionState === 'disconnected' ||
-          pc.connectionState === 'failed' ||
-          pc.connectionState === 'closed'
-        ) {
-          if (modeRef.current === 'viewing') {
-            setErrorMsg('পার্টনারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
-            void cleanupConnection(false);
-          }
-        }
-      };
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await waitForIceGathering(pc, 2800);
-
-      const finalOfferSdp = compactSdpIfNeeded(
-        pc.localDescription?.sdp || offer.sdp || ''
-      );
-
-      await viewerSubmitOfferSdp({
+      // Direct connect when host manually pre-started screen/camera share
+      await startViewerWebRtcOffer(
         sessionKey,
-        viewerToken: generateSessionToken(),
-        viewerDeviceType: deviceType,
-        offerSdp: finalOfferSdp,
-      });
-
-      unsubRef.current = subscribeDeskSession(
-        sessionKey,
-        async (session) => {
-          if (!session) return;
-          if (session.status === 'ended' && modeRef.current === 'viewing') {
-            void cleanupConnection(false, 'পার্টনার সেশনটি শেষ করেছেন।');
-            return;
-          }
-          if (
-            session.answerSdp &&
-            session.answerSdp !== appliedAnswerRef.current &&
-            pcRef.current
-          ) {
-            appliedAnswerRef.current = session.answerSdp;
-            try {
-              await pcRef.current.setRemoteDescription({
-                type: 'answer',
-                sdp: session.answerSdp,
-              });
-              setRecentDesks(saveRecentDesk(cleanId));
-              setPhase('connected');
-            } catch (err) {
-              setErrorMsg(
-                err instanceof Error
-                  ? `সিগন্যাল গ্রহণ করা যায়নি: ${err.message}`
-                  : 'পার্টনারের সিগন্যাল গ্রহণ করা যায়নি।'
-              );
-              await cleanupConnection(false);
-            }
-          }
-        },
-        () => {
-          setErrorMsg('সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
-        }
+        myViewerToken,
+        cleanId,
+        session.hostDeviceType,
+        session.shareMode
       );
     } catch (err) {
       await cleanupConnection(false);
@@ -1680,10 +2473,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">চ্যাট</span>
-                {unreadChat > 0 && (
+                <span className="hidden sm:inline">চ্যাট ও ফাইল</span>
+                {unreadChat + unreadFiles > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none tabular-nums">
-                    {unreadChat}
+                    {unreadChat + unreadFiles}
                   </span>
                 )}
               </button>
@@ -1794,23 +2587,37 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 )}
               </div>
 
-              {/* Waiting / Connecting Overlay */}
-              {(phase === 'waiting' || phase === 'connecting') && (
+              {/* Waiting / Ringing / Connecting Overlay */}
+              {(phase === 'ringing' || phase === 'waiting' || phase === 'connecting') && (
                 <div className="absolute inset-0 z-20 bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4">
                   <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl p-6 text-center space-y-4 shadow-2xl">
-                    <div className="w-12 h-12 rounded-full bg-blue-600/20 border border-blue-500/40 mx-auto flex items-center justify-center">
-                      <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
+                    <div
+                      className={`w-12 h-12 rounded-full mx-auto flex items-center justify-center border ${
+                        phase === 'ringing'
+                          ? 'bg-emerald-500/20 border-emerald-400/50'
+                          : 'bg-blue-600/20 border-blue-500/40'
+                      }`}
+                    >
+                      {phase === 'ringing' ? (
+                        <PhoneCall className="w-6 h-6 text-emerald-400 animate-pulse" />
+                      ) : (
+                        <Loader2 className="w-6 h-6 text-blue-400 animate-spin" />
+                      )}
                     </div>
                     <div className="space-y-1">
                       <h2 className="text-lg font-bold text-white">
-                        {phase === 'waiting'
-                          ? 'পার্টনার কানেক্ট হওয়ার অপেক্ষায়'
-                          : 'P2P সংযোগ তৈরি হচ্ছে...'}
+                        {phase === 'ringing'
+                          ? 'পার্টনারের অনুমতির অপেক্ষায়…'
+                          : phase === 'waiting'
+                            ? 'পার্টনার কানেক্ট হওয়ার অপেক্ষায়'
+                            : 'P2P সংযোগ তৈরি হচ্ছে...'}
                       </h2>
                       <p className="text-xs text-slate-300 leading-relaxed">
-                        {phase === 'waiting'
-                          ? 'নিচের ৯ সংখ্যার আইডি এবং ৬ সংখ্যার পিন আপনার পার্টনারকে দিন—কানেক্ট করলেই সরাসরি লাইভ দেখা ও কন্ট্রোল করা যাবে।'
-                          : 'দয়া করে কয়েক সেকেন্ড অপেক্ষা করুন...'}
+                        {phase === 'ringing'
+                          ? 'পার্টনারের স্ক্রিনে এক্সেপ্ট রিকোয়েস্ট পাঠানো হয়েছে। তিনি Accept ক্লিক করলেই অটোমেটিক স্ক্রিন শেয়ার ও কানেকশন চালু হবে।'
+                          : phase === 'waiting'
+                            ? 'নিচের ৯ সংখ্যার আইডি এবং ৬ সংখ্যার পিন আপনার পার্টনারকে দিন—কানেক্ট করলেই সরাসরি লাইভ দেখা ও কন্ট্রোল করা যাবে।'
+                            : 'দয়া করে কয়েক সেকেন্ড অপেক্ষা করুন...'}
                       </p>
                     </div>
 
@@ -1907,87 +2714,289 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               )}
             </div>
 
-            {/* Collapsible Live Chat Sidebar */}
+            {/* Collapsible Live Chat / File Transfer / Clipboard Sync Drawer */}
             {chatOpen && (
-              <aside className="w-full lg:w-80 bg-[#0F172A] border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col max-h-[42vh] lg:max-h-none shrink-0 z-30">
-                <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-blue-400" />
-                    <span className="text-xs font-bold text-white">লাইভ সেশন চ্যাট</span>
+              <aside className="w-full lg:w-80 bg-[#0F172A] border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col max-h-[46vh] lg:max-h-none shrink-0 z-30">
+                <div className="px-2 py-2 border-b border-slate-800 flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1 flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab('chat')}
+                      className={`flex-1 min-h-[32px] px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        drawerTab === 'chat'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>চ্যাট</span>
+                      {unreadChat > 0 && drawerTab !== 'chat' && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-none tabular-nums">
+                          {unreadChat}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab('files')}
+                      className={`flex-1 min-h-[32px] px-2 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        drawerTab === 'files'
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Paperclip className="w-3.5 h-3.5" />
+                      <span>ফাইল ও ক্লিপ</span>
+                      {unreadFiles > 0 && drawerTab !== 'files' && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-none tabular-nums">
+                          {unreadFiles}
+                        </span>
+                      )}
+                    </button>
                   </div>
                   <button
                     type="button"
                     onClick={() => setChatOpen(false)}
-                    aria-label="চ্যাট বন্ধ করুন"
-                    className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+                    aria-label="প্যানেল বন্ধ করুন"
+                    className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div
-                  ref={chatScrollRef}
-                  className="flex-1 overflow-y-auto p-3 space-y-2 min-h-[140px]"
-                >
-                  {chatMessages.length === 0 ? (
-                    <p className="text-xs text-slate-500 text-center py-6">
-                      সেশনে দ্রুত নির্দেশনা বা লিংক পাঠাতে মেসেজ লিখুন।
-                    </p>
-                  ) : (
-                    chatMessages.map((msg) => {
-                      const isSelf =
-                        (mode === 'hosting' && msg.sender === 'host') ||
-                        (mode === 'viewing' && msg.sender === 'viewer');
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
-                        >
-                          <div
-                            className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed break-words ${
-                              isSelf
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-slate-800 text-slate-100 border border-slate-700'
-                            }`}
-                          >
-                            {msg.text}
-                          </div>
-                          <span className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
-                            {isSelf ? 'আপনি' : 'পার্টনার'} ·{' '}
-                            {new Date(msg.ts).toLocaleTimeString([], {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+                {drawerTab === 'chat' ? (
+                  <>
+                    <div
+                      ref={chatScrollRef}
+                      className="flex-1 overflow-y-auto p-3 space-y-2 min-h-[140px]"
+                    >
+                      {chatMessages.length === 0 ? (
+                        <p className="text-xs text-slate-500 text-center py-6">
+                          সেশনে দ্রুত নির্দেশনা বা লিংক পাঠাতে মেসেজ লিখুন।
+                        </p>
+                      ) : (
+                        chatMessages.map((msg) => {
+                          const isSelf =
+                            (mode === 'hosting' && msg.sender === 'host') ||
+                            (mode === 'viewing' && msg.sender === 'viewer');
+                          return (
+                            <div
+                              key={msg.id}
+                              className={`flex flex-col ${isSelf ? 'items-end' : 'items-start'}`}
+                            >
+                              <div
+                                className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed break-words ${
+                                  isSelf
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-slate-800 text-slate-100 border border-slate-700'
+                                }`}
+                              >
+                                {msg.text}
+                              </div>
+                              <span className="text-[10px] text-slate-500 mt-0.5 tabular-nums">
+                                {isSelf ? 'আপনি' : 'পার্টনার'} ·{' '}
+                                {new Date(msg.ts).toLocaleTimeString([], {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
 
-                <form
-                  onSubmit={handleSendChat}
-                  className="p-2.5 border-t border-slate-800 flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    placeholder={
-                      dataChannelOpen ? 'মেসেজ লিখুন...' : 'কানেক্ট হলে চ্যাট চালু হবে'
-                    }
-                    disabled={!dataChannelOpen}
-                    className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-blue-500 disabled:opacity-50"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!dataChannelOpen || !chatInput.trim()}
-                    aria-label="মেসেজ পাঠান"
-                    className="min-h-[36px] min-w-[36px] rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white inline-flex items-center justify-center cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </form>
+                    <form
+                      onSubmit={handleSendChat}
+                      className="p-2.5 border-t border-slate-800 flex items-center gap-1.5"
+                    >
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        placeholder={
+                          dataChannelOpen ? 'মেসেজ লিখুন...' : 'কানেক্ট হলে চ্যাট চালু হবে'
+                        }
+                        disabled={!dataChannelOpen}
+                        className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-blue-500 disabled:opacity-50"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!dataChannelOpen || !chatInput.trim()}
+                        aria-label="মেসেজ পাঠান"
+                        className="min-h-[36px] min-w-[36px] rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    </form>
+                  </>
+                ) : (
+                  <div className="flex-1 overflow-y-auto p-3 space-y-4 min-h-[160px]">
+                    {/* File Transfer Section */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                          ফাইল ট্রান্সফার (সর্বোচ্চ ১০ MB)
+                        </span>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          className="hidden"
+                          onChange={(e) => void handleSendFile(e)}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!dataChannelOpen}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full min-h-[38px] px-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <FileUp className="w-3.5 h-3.5" />
+                        <span>ফাইল বেছে নিয়ে পাঠান</span>
+                      </button>
+
+                      {transferItems.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {transferItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="bg-slate-900 border border-slate-700 rounded-lg p-2.5 space-y-1.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-semibold text-white truncate">
+                                    {item.name}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400">
+                                    {item.direction === 'sent' ? 'পাঠানো' : 'প্রাপ্ত'} ·{' '}
+                                    {formatFileSize(item.size)}
+                                  </p>
+                                </div>
+                                {item.status === 'done' && item.blobUrl && (
+                                  <a
+                                    href={item.blobUrl}
+                                    download={item.name}
+                                    className="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[10px] font-bold inline-flex items-center gap-1 shrink-0"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>সেভ</span>
+                                  </a>
+                                )}
+                              </div>
+                              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full transition-all ${
+                                    item.status === 'error'
+                                      ? 'bg-rose-500'
+                                      : item.status === 'done'
+                                        ? 'bg-emerald-500'
+                                        : 'bg-blue-500'
+                                  }`}
+                                  style={{ width: `${item.progress}%` }}
+                                />
+                              </div>
+                              {item.status === 'error' && (
+                                <p className="text-[10px] text-rose-400">ট্রান্সফার ব্যর্থ হয়েছে</p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Clipboard Sync Section */}
+                    <div className="space-y-2 pt-3 border-t border-slate-800">
+                      <span className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                        ক্লিপবোর্ড কপি-পেস্ট সিঙ্ক
+                      </span>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!dataChannelOpen}
+                          onClick={() => void handleSendLocalClipboard()}
+                          className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <ClipboardPaste className="w-3.5 h-3.5" />
+                          <span>ক্লিপবোর্ড পাঠান</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!dataChannelOpen}
+                          onClick={() => setShowClipboardBox((v) => !v)}
+                          className="min-h-[36px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 disabled:opacity-40 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                        >
+                          লিখুন
+                        </button>
+                      </div>
+
+                      {showClipboardBox && (
+                        <div className="space-y-1.5">
+                          <textarea
+                            rows={2}
+                            value={clipboardDraft}
+                            onChange={(e) => setClipboardDraft(e.target.value)}
+                            placeholder="টেক্সট বা লিংক এখানে পেস্ট করুন..."
+                            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-emerald-500 resize-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={!clipboardDraft.trim() || !dataChannelOpen}
+                            onClick={() => pushClipboardText(clipboardDraft)}
+                            className="w-full min-h-[32px] rounded-md bg-emerald-700 hover:bg-emerald-600 disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            পার্টনারকে পাঠান
+                          </button>
+                        </div>
+                      )}
+
+                      {clipboardItems.length === 0 ? (
+                        <p className="text-[11px] text-slate-500">
+                          কপি করা টেক্সট, সিরিয়াল বা লিংক সরাসরি দুই ডিভাইসে আদান-প্রদান করুন।
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {clipboardItems.map((clip) => {
+                            const isSelf =
+                              (mode === 'hosting' && clip.sender === 'host') ||
+                              (mode === 'viewing' && clip.sender === 'viewer');
+                            return (
+                              <div
+                                key={clip.id}
+                                className="bg-slate-900 border border-slate-700 rounded-lg p-2.5 space-y-1.5"
+                              >
+                                <p className="text-[11px] text-slate-100 whitespace-pre-wrap break-words max-h-24 overflow-y-auto font-mono">
+                                  {clip.text}
+                                </p>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] text-slate-500">
+                                    {isSelf ? 'আপনি পাঠিয়েছেন' : 'পার্টনার পাঠিয়েছেন'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopySyncedClip(clip)}
+                                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-100 inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    {copiedClipId === clip.id ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-emerald-400" />
+                                        <span>কপি হয়েছে</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Clipboard className="w-3 h-3" />
+                                        <span>কপি করুন</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </aside>
             )}
           </div>
@@ -2098,9 +3107,29 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider shrink-0">
-              {isInsideDesktopExe ? 'WIN EXE' : deviceType === 'mobile' ? 'Mobile' : 'Browser'}
-            </span>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className="text-[11px] font-mono font-bold text-emerald-300 uppercase tracking-wider">
+                {isInsideDesktopExe ? 'WIN EXE' : deviceType === 'mobile' ? 'Mobile' : 'Browser'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-blue-100">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    standbyStatus === 'online'
+                      ? 'bg-emerald-400 animate-pulse'
+                      : standbyStatus === 'connecting'
+                        ? 'bg-amber-400'
+                        : 'bg-slate-400'
+                  }`}
+                />
+                <span>
+                  {standbyStatus === 'online'
+                    ? 'অনলাইন · রিকোয়েস্টের অপেক্ষায়'
+                    : standbyStatus === 'connecting'
+                      ? 'রেডি হচ্ছে...'
+                      : 'ম্যানুয়াল শেয়ার'}
+                </span>
+              </span>
+            </div>
           </div>
 
           <div className="p-5 sm:p-6 space-y-5 flex-1 flex flex-col">
@@ -2431,6 +3460,100 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         )}
       </div>
 
+      {/* Local Browser Session History Log (Stored locally, zero PINs saved) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-[#0B1F4D]" />
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900">
+              সাম্প্রতিক সেশন লগ (শুধু এই ব্রাউজারে)
+            </h3>
+          </div>
+          {sessionLogs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSessionLogs(clearDeskSessionLogs())}
+              className="text-[11px] font-semibold text-rose-700 hover:text-rose-900 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>লগ মুছুন</span>
+            </button>
+          )}
+        </div>
+
+        {sessionLogs.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            কোনো সেশন কানেক্ট হলে কার সাথে, কখন এবং কতক্ষণ যুক্ত ছিলেন তার অস্থায়ী তালিকা এখানে শুধু আপনার ডিভাইসেই জমা থাকবে (কোনো পিন সেভ হয় না)।
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                  <th className="py-2 pr-3">দিক</th>
+                  <th className="py-2 pr-3">আইডি</th>
+                  <th className="py-2 pr-3">ডিভাইস / মোড</th>
+                  <th className="py-2 pr-3">সময়</th>
+                  <th className="py-2 pr-3">স্থায়িত্ব</th>
+                  <th className="py-2 text-right">অবস্থা</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {sessionLogs.slice(0, 8).map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50">
+                    <td className="py-2 pr-3 whitespace-nowrap font-semibold text-slate-700">
+                      {log.direction === 'incoming' ? '↙ ইনকামিং' : '↗ আউটগোয়িং'}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap font-mono font-bold text-[#0B1F4D] tabular-nums">
+                      {log.direction === 'outgoing' ? (
+                        <button
+                          type="button"
+                          onClick={() => setPartnerIdInput(log.partnerDeskId)}
+                          className="hover:underline cursor-pointer"
+                          title="আইডি বসান"
+                        >
+                          {formatDeskId(log.partnerDeskId)}
+                        </button>
+                      ) : (
+                        formatDeskId(log.partnerDeskId)
+                      )}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-slate-600">
+                      {log.deviceType === 'mobile' ? 'মোবাইল' : 'ডেস্কটপ'} ·{' '}
+                      {log.shareMode === 'screenshot'
+                        ? 'স্ক্রিনশট'
+                        : log.shareMode === 'camera'
+                          ? 'ক্যামেরা'
+                          : 'স্ক্রিন'}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-slate-500 tabular-nums">
+                      {new Date(log.startedAt).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-slate-700 font-mono tabular-nums">
+                      {log.durationSec > 0 ? formatDuration(log.durationSec) : '—'}
+                    </td>
+                    <td className="py-2 whitespace-nowrap text-right font-semibold">
+                      {log.outcome === 'connected' ? (
+                        <span className="text-emerald-700">সম্পন্ন</span>
+                      ) : log.outcome === 'declined' ? (
+                        <span className="text-rose-700">প্রত্যাখ্যাত</span>
+                      ) : (
+                        <span className="text-amber-700">বাতিল</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* Hidden image picker for universal mobile screenshot canvas streaming */}
       <input
         ref={screenshotInputRef}
@@ -2439,6 +3562,129 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         className="hidden"
         onChange={(e) => void handleScreenshotFileSelected(e)}
       />
+
+      {/* Incoming Connection Request Modal (Accept / Decline) */}
+      {incomingCall &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[95] bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="নতুন কানেকশন রিকোয়েস্ট"
+          >
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-slate-900">
+              <div className="px-5 py-4 bg-[#0B1F4D] text-white flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center shrink-0">
+                  <PhoneIncoming className="w-5 h-5 text-emerald-300 animate-pulse" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-emerald-300 font-bold">
+                    Incoming Request
+                  </p>
+                  <h3 className="text-base font-bold leading-tight">
+                    কেউ আপনার ডিভাইসে কানেক্ট হতে চাইছেন
+                  </h3>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs text-slate-700">
+                <p className="leading-relaxed">
+                  একটি{' '}
+                  <strong className="text-slate-900">
+                    {incomingCall.viewerDeviceType === 'mobile'
+                      ? 'মোবাইল ডিভাইস'
+                      : 'ডেস্কটপ PC'}
+                  </strong>{' '}
+                  আপনার সঠিক আইডি ও পিন দিয়ে কানেকশন রিকোয়েস্ট পাঠিয়েছে।
+                </p>
+
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-bold text-slate-700">
+                    কী শেয়ার করবেন বেছে নিন:
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAcceptShareMode('screen')}
+                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                        acceptShareMode === 'screen'
+                          ? 'bg-[#0B1F4D] border-[#0B1F4D] text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <MonitorUp className="w-3.5 h-3.5" />
+                      <span>স্ক্রিন</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAcceptShareMode('camera')}
+                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                        acceptShareMode === 'camera'
+                          ? 'bg-emerald-700 border-emerald-700 text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>ক্যামেরা</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAcceptShareMode('screenshot')}
+                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                        acceptShareMode === 'screenshot'
+                          ? 'bg-blue-700 border-blue-700 text-white'
+                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>স্ক্রিনশট</span>
+                    </button>
+                  </div>
+                </div>
+
+                {supportsHostOsControl && (
+                  <label className="flex items-center gap-2.5 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allowRemoteControl}
+                      onChange={(e) => setAllowRemoteControl(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-700"
+                    />
+                    <MousePointer className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>মাউস ও কিবোর্ড কন্ট্রোলের অনুমতি দিন</span>
+                  </label>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={acceptingCall}
+                    onClick={() => void handleDeclineIncomingCall()}
+                    className="min-h-[46px] px-4 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <PhoneOff className="w-4 h-4" />
+                    <span>প্রত্যাখ্যান</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={acceptingCall}
+                    onClick={() => void handleAcceptIncomingCall()}
+                    className="min-h-[46px] px-4 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {acceptingCall ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Check className="w-4 h-4" />
+                    )}
+                    <span>এক্সেপ্ট ও শেয়ার</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Mobile Browser Screen-Share Options Modal */}
       {mobileShareModalOpen &&
