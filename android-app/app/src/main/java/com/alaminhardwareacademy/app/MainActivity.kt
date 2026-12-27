@@ -9,6 +9,8 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -19,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -28,7 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private var popupWebView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private val appUrl: String = BuildConfig.ACADEMY_APP_URL
@@ -107,11 +112,36 @@ class MainActivity : AppCompatActivity() {
         val h = host.lowercase()
         return h == appHost ||
             h == "accounts.google.com" ||
+            h == "accounts.youtube.com" ||
             h.endsWith(".google.com") ||
+            h.endsWith(".googleapis.com") ||
+            h.endsWith(".googleusercontent.com") ||
+            h.endsWith(".gstatic.com") ||
             h.endsWith(".firebaseapp.com") ||
             h.endsWith(".web.app") ||
             h.endsWith(".run.app") ||
             h.endsWith(".pages.dev")
+    }
+
+    private fun buildAuthCompatibleUserAgent(baseUa: String): String {
+        val cleaned = baseUa
+            .replace("; wv", "")
+            .replace(Regex("\\s+Version/\\d+(?:\\.\\d+)*"), "")
+            .trim()
+        return "$cleaned AlAminAcademyAndroid/${BuildConfig.VERSION_NAME}"
+    }
+
+    private fun closePopupWebView() {
+        val popup = popupWebView ?: return
+        popupWebView = null
+        try {
+            rootContainer.removeView(popup)
+            popup.stopLoading()
+            popup.loadUrl("about:blank")
+            popup.destroy()
+        } catch (_: Exception) {
+            // Ignore cleanup error
+        }
     }
 
     private fun isTrustedCaptureOrigin(): Boolean {
@@ -211,9 +241,19 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(0xFF06112C.toInt())
+        }
         webView = WebView(this)
         webView.setBackgroundColor(0xFF06112C.toInt())
-        setContentView(webView)
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(rootContainer)
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -227,9 +267,11 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = true
             setSupportZoom(false)
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             loadWithOverviewMode = true
             useWideViewPort = true
-            userAgentString = "$userAgentString AlAminAcademyAndroid/${BuildConfig.VERSION_NAME}"
+            userAgentString = buildAuthCompatibleUserAgent(userAgentString)
         }
 
         webView.addJavascriptInterface(AndroidScreenCaptureBridge(), "AndroidScreenCapture")
@@ -347,11 +389,85 @@ class MainActivity : AppCompatActivity() {
                     runtimePermissionLauncher.launch(needed.toTypedArray())
                 }
             }
+            @SuppressLint("SetJavaScriptEnabled")
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                closePopupWebView()
+
+                val newPopup = WebView(this@MainActivity).apply {
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = true
+                        databaseEnabled = true
+                        javaScriptCanOpenWindowsAutomatically = true
+                        setSupportMultipleWindows(false)
+                        loadWithOverviewMode = true
+                        useWideViewPort = true
+                        userAgentString = buildAuthCompatibleUserAgent(userAgentString)
+                    }
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            v: WebView?,
+                            request: WebResourceRequest?
+                        ): Boolean {
+                            val uri = request?.url ?: return false
+                            val scheme = uri.scheme?.lowercase().orEmpty()
+                            if (scheme == "http" || scheme == "https") {
+                                val host = uri.host.orEmpty()
+                                if (isInternalOrAuthHost(host)) {
+                                    return false
+                                }
+                            }
+                            return try {
+                                startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                true
+                            } catch (_: Exception) {
+                                true
+                            }
+                        }
+                    }
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onCloseWindow(window: WebView?) {
+                            runOnUiThread { closePopupWebView() }
+                        }
+                    }
+                }
+
+                CookieManager.getInstance().setAcceptThirdPartyCookies(newPopup, true)
+                popupWebView = newPopup
+                rootContainer.addView(
+                    newPopup,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                transport.webView = newPopup
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                runOnUiThread { closePopupWebView() }
+            }
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
+                val activePopup = popupWebView
+                if (activePopup != null) {
+                    if (activePopup.canGoBack()) {
+                        activePopup.goBack()
+                    } else {
+                        closePopupWebView()
+                    }
+                } else if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
                     isEnabled = false
@@ -384,6 +500,7 @@ class MainActivity : AppCompatActivity() {
         filePathCallback = null
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
+        closePopupWebView()
         webView.destroy()
         super.onDestroy()
     }
