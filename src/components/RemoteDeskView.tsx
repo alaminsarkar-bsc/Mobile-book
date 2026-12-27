@@ -351,6 +351,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const [copiedClipId, setCopiedClipId] = useState('');
   const [dataChannelOpen, setDataChannelOpen] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [showHostScreenPreview, setShowHostScreenPreview] = useState(false);
 
   // Incoming call standby & local session history state
   const [standbyStatus, setStandbyStatus] = useState<'connecting' | 'online' | 'error'>(
@@ -602,13 +603,23 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     []
   );
 
+  const suppressSelfMirror =
+    mode === 'hosting' &&
+    shareMode === 'screen' &&
+    !isScreenshotMode &&
+    !showHostScreenPreview;
+
   useEffect(() => {
     if (mode === 'hosting' && localStreamRef.current) {
-      attachStreamToVideo(localStreamRef.current, true);
+      if (suppressSelfMirror) {
+        attachStreamToVideo(null, true);
+      } else {
+        attachStreamToVideo(localStreamRef.current, true);
+      }
     } else if (mode === 'viewing' && remoteStreamRef.current) {
       attachStreamToVideo(remoteStreamRef.current, remoteAudioMuted);
     }
-  }, [mode, phase, remoteAudioMuted, attachStreamToVideo]);
+  }, [mode, phase, remoteAudioMuted, suppressSelfMirror, attachStreamToVideo]);
 
   const sendDataMessage = useCallback((msg: DeskDataMessage) => {
     const dc = dcRef.current;
@@ -754,6 +765,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       setActiveStroke(null);
       setMicMuted(false);
       setAutoplayBlocked(false);
+      setShowHostScreenPreview(false);
       setIsPipActive(false);
       setIsMiniWindow(false);
       setChatOpen(false);
@@ -2510,8 +2522,68 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 playsInline
                 className={`w-full h-full ${
                   videoFit === 'contain' ? 'object-contain' : 'object-cover'
-                } ${mode === 'hosting' && shareMode === 'camera' && cameraFacing === 'user' ? 'scale-x-[-1]' : ''}`}
+                } ${suppressSelfMirror ? 'hidden' : ''} ${
+                  mode === 'hosting' && shareMode === 'camera' && cameraFacing === 'user'
+                    ? 'scale-x-[-1]'
+                    : ''
+                }`}
               />
+
+              {suppressSelfMirror && (
+                <div className="relative z-20 flex flex-col items-center justify-center text-center px-6 py-10 max-w-md mx-auto">
+                  <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center mb-4">
+                    <MonitorUp className="w-8 h-8 text-emerald-400" />
+                  </div>
+                  <h3 className="text-lg font-bold text-white">
+                    আপনার স্ক্রিন সরাসরি শেয়ার হচ্ছে
+                  </h3>
+                  <p className="mt-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    ডাবল স্ক্রিন (ইনফিনিটি মিরর) বন্ধ রাখতে এই উইন্ডোতে আপনার নিজের
+                    স্ক্রিনের প্রিভিউ লুকানো রাখা হয়েছে। এখন আপনি অন্য অ্যাপ বা
+                    উইন্ডোতে স্বাভাবিকভাবে কাজ করুন — পার্টনার সব পরিষ্কার দেখতে পাবে।
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowHostScreenPreview(true)}
+                      className="min-h-[38px] px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>প্রিভিউ দেখান</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChatOpen(true);
+                        setDrawerTab('chat');
+                      }}
+                      className="min-h-[38px] px-3.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] border border-blue-500/50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>চ্যাট ও ফাইল</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void cleanupConnection(true, 'স্ক্রিন শেয়ার বন্ধ করা হয়েছে।')}
+                      className="min-h-[38px] px-3.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <PhoneOff className="w-3.5 h-3.5" />
+                      <span>শেয়ার বন্ধ করুন</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'hosting' && shareMode === 'screen' && !isScreenshotMode && showHostScreenPreview && (
+                <button
+                  type="button"
+                  onClick={() => setShowHostScreenPreview(false)}
+                  className="absolute top-3 left-3 z-30 min-h-[32px] px-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                  <span>প্রিভিউ লুকান</span>
+                </button>
+              )}
 
               {/* Interactive Input & Drawing Overlay */}
               <div
@@ -2527,6 +2599,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 onKeyDown={handleOverlayKeyDown}
                 onPointerLeave={() => setSelfPointer(null)}
                 className={`absolute inset-0 z-10 outline-none ${
+                  suppressSelfMirror ? 'pointer-events-none' : ''
+                } ${
                   isRealControlActive
                     ? 'cursor-crosshair touch-none'
                     : activeTool === 'draw'
