@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   AppWindow,
   Camera,
@@ -284,6 +285,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   referrerUid,
   onBackToRemoteServices,
 }) => {
+  const { t } = useLanguage();
   const desktopBridge =
     typeof window !== 'undefined' ? window.alAminDesktop : undefined;
   const supportsHostOsControl = Boolean(desktopBridge?.supportsRemoteControl);
@@ -2535,12 +2537,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     <MonitorUp className="w-8 h-8 text-emerald-400" />
                   </div>
                   <h3 className="text-lg font-bold text-white">
-                    আপনার স্ক্রিন সরাসরি শেয়ার হচ্ছে
+                    {t.desk.sharingTitle}
                   </h3>
                   <p className="mt-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    ডাবল স্ক্রিন (ইনফিনিটি মিরর) বন্ধ রাখতে এই উইন্ডোতে আপনার নিজের
-                    স্ক্রিনের প্রিভিউ লুকানো রাখা হয়েছে। এখন আপনি অন্য অ্যাপ বা
-                    উইন্ডোতে স্বাভাবিকভাবে কাজ করুন — পার্টনার সব পরিষ্কার দেখতে পাবে।
+                    {t.desk.sharingDesc}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                     <button
@@ -2549,7 +2549,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                       className="min-h-[38px] px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
-                      <span>প্রিভিউ দেখান</span>
+                      <span>{t.desk.showPreview}</span>
                     </button>
                     <button
                       type="button"
@@ -2560,7 +2560,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                       className="min-h-[38px] px-3.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] border border-blue-500/50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>চ্যাট ও ফাইল</span>
+                      <span>{t.desk.chatAndFiles}</span>
                     </button>
                     <button
                       type="button"
@@ -2568,7 +2568,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                       className="min-h-[38px] px-3.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <PhoneOff className="w-3.5 h-3.5" />
-                      <span>শেয়ার বন্ধ করুন</span>
+                      <span>{t.desk.stopSharing}</span>
                     </button>
                   </div>
                 </div>
@@ -2581,7 +2581,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="absolute top-3 left-3 z-30 min-h-[32px] px-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-600 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>প্রিভিউ লুকান</span>
+                  <span>{t.desk.hidePreview}</span>
                 </button>
               )}
 

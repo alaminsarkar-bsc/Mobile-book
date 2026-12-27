@@ -13,8 +13,8 @@ export interface LanguageOption {
 export const LANGUAGE_STORAGE_KEY = 'alamin_app_lang_v1';
 
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
-  { code: 'bn', nativeLabel: 'বাংলা', shortLabel: 'বাং', englishName: 'Bangla', dir: 'ltr' },
   { code: 'en', nativeLabel: 'English', shortLabel: 'EN', englishName: 'English', dir: 'ltr' },
+  { code: 'bn', nativeLabel: 'বাংলা', shortLabel: 'বাং', englishName: 'Bangla', dir: 'ltr' },
   { code: 'hi', nativeLabel: 'हिन्दी', shortLabel: 'हिं', englishName: 'Hindi', dir: 'ltr' },
   { code: 'ur', nativeLabel: 'اردو', shortLabel: 'اردو', englishName: 'Urdu', dir: 'rtl' },
 ];
@@ -163,6 +163,25 @@ export interface TranslationStrings {
     loadingAcademy: string;
     loadingTagline: string;
   };
+  offline: {
+    bannerText: string;
+  };
+  updateBanner: {
+    androidApp: string;
+    windowsApp: string;
+    availablePrefix: string;
+    currentVersion: string;
+    updateBtn: string;
+    dismissLabel: string;
+  };
+  desk: {
+    sharingTitle: string;
+    sharingDesc: string;
+    showPreview: string;
+    hidePreview: string;
+    chatAndFiles: string;
+    stopSharing: string;
+  };
 }
 
 export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
@@ -310,6 +329,27 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       loadingAcademy: 'লোড হচ্ছে... অনুগ্রহ করে অপেক্ষা করুন',
       loadingTagline: 'বই · সফটওয়্যার টুলস · লাইভ ট্রেনিং · রিমোট সার্ভিস',
     },
+    offline: {
+      bannerText:
+        'আপনি এখন অফলাইনে আছেন — ক্যাশ করা পেজ দেখা যাচ্ছে, অর্ডার বা লাইভ চ্যাটের জন্য ইন্টারনেট চালু করুন।',
+    },
+    updateBanner: {
+      androidApp: 'Android অ্যাপ',
+      windowsApp: 'Windows PC অ্যাপ',
+      availablePrefix: 'নতুন আপডেট পাওয়া গেছে',
+      currentVersion: 'বর্তমান ভার্সন',
+      updateBtn: 'আপডেট করুন',
+      dismissLabel: 'আপডেট বার্তা বন্ধ করুন',
+    },
+    desk: {
+      sharingTitle: 'আপনার স্ক্রিন সরাসরি শেয়ার হচ্ছে',
+      sharingDesc:
+        'ডাবল স্ক্রিন (ইনফিনিটি মিরর) বন্ধ রাখতে এই উইন্ডোতে আপনার নিজের স্ক্রিনের প্রিভিউ লুকানো রাখা হয়েছে। এখন আপনি অন্য অ্যাপ বা উইন্ডোতে স্বাভাবিকভাবে কাজ করুন — পার্টনার সব পরিষ্কার দেখতে পাবে।',
+      showPreview: 'প্রিভিউ দেখান',
+      hidePreview: 'প্রিভিউ লুকান',
+      chatAndFiles: 'চ্যাট ও ফাইল',
+      stopSharing: 'শেয়ার বন্ধ করুন',
+    },
   },
   en: {
     nav: {
@@ -454,6 +494,27 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       antiCopyHint: 'Content Protected',
       loadingAcademy: 'Loading academy... please wait',
       loadingTagline: 'Books · Software Tools · Live Training · Remote Service',
+    },
+    offline: {
+      bannerText:
+        'You are offline — showing cached pages. Turn on internet for orders or live chat.',
+    },
+    updateBanner: {
+      androidApp: 'Android App',
+      windowsApp: 'Windows PC App',
+      availablePrefix: 'New update available',
+      currentVersion: 'Current version',
+      updateBtn: 'Update Now',
+      dismissLabel: 'Dismiss update notice',
+    },
+    desk: {
+      sharingTitle: 'Your screen is being shared live',
+      sharingDesc:
+        'To prevent an infinite mirror loop, your local preview is hidden here. Switch to any other app or window normally — your partner can see your screen clearly.',
+      showPreview: 'Show Preview',
+      hidePreview: 'Hide Preview',
+      chatAndFiles: 'Chat & Files',
+      stopSharing: 'Stop Sharing',
     },
   },
   hi: {
@@ -600,6 +661,27 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       loadingAcademy: 'लोड हो रहा है... कृपया प्रतीक्षा करें',
       loadingTagline: 'बुक्स · सॉफ्टवेयर टूल्स · लाइव ट्रेनिंग · रिमोट सर्विस',
     },
+    offline: {
+      bannerText:
+        'आप अभी ऑफ़लाइन हैं — कैश किए गए पेज दिख रहे हैं। ऑर्डर या लाइव चैट के लिए इंटरनेट चालू करें।',
+    },
+    updateBanner: {
+      androidApp: 'Android ऐप',
+      windowsApp: 'Windows PC ऐप',
+      availablePrefix: 'नया अपडेट उपलब्ध है',
+      currentVersion: 'मौजूदा वर्ज़न',
+      updateBtn: 'अपडेट करें',
+      dismissLabel: 'अपडेट संदेश बंद करें',
+    },
+    desk: {
+      sharingTitle: 'आपकी स्क्रीन लाइव शेयर हो रही है',
+      sharingDesc:
+        'डबल स्क्रीन (इन्फिनिटी मिरर) रोकने के लिए यहां आपका प्रीव्यू छिपाया गया है। अब आप किसी भी अन्य ऐप या विंडो में काम करें — पार्टनर को आपकी स्क्रीन साफ दिखाई देगी।',
+      showPreview: 'प्रीव्यू दिखाएं',
+      hidePreview: 'प्रीव्यू छिपाएं',
+      chatAndFiles: 'चैट और फ़ाइलें',
+      stopSharing: 'शेयर बंद करें',
+    },
   },
   ur: {
     nav: {
@@ -745,11 +827,32 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       loadingAcademy: 'لوڈ ہو رہا ہے... براہ کرم انتظار کریں',
       loadingTagline: 'کتابیں · سافٹ ویئر ٹولز · لائیو ٹریننگ · ریموٹ سروس',
     },
+    offline: {
+      bannerText:
+        'آپ ابھی آف لائن ہیں — محفوظ صفحات دکھائے جا رہے ہیں۔ آرڈر یا لائیو چیٹ کے لیے انٹرنیٹ آن کریں۔',
+    },
+    updateBanner: {
+      androidApp: 'Android ایپ',
+      windowsApp: 'Windows PC ایپ',
+      availablePrefix: 'نئی اپ ڈیٹ دستیاب ہے',
+      currentVersion: 'موجودہ ورژن',
+      updateBtn: 'اپ ڈیٹ کریں',
+      dismissLabel: 'اپ ڈیٹ نوٹس بند کریں',
+    },
+    desk: {
+      sharingTitle: 'آپ کی اسکرین لائیو شیئر ہو رہی ہے',
+      sharingDesc:
+        'ڈبل اسکرین (انفینٹی مرر) روکنے کے لیے یہاں آپ کا پریویو چھپایا گیا ہے۔ اب کسی بھی دوسری ایپ یا ونڈو میں کام کریں — پارٹنر کو اسکرین صاف نظر آئے گی۔',
+      showPreview: 'پریویو دکھائیں',
+      hidePreview: 'پریویو چھپائیں',
+      chatAndFiles: 'چیٹ اور فائلیں',
+      stopSharing: 'شیئر بند کریں',
+    },
   },
 };
 
 function readInitialLanguage(): AppLanguage {
-  if (typeof window === 'undefined') return 'bn';
+  if (typeof window === 'undefined') return 'en';
   try {
     const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
     if (saved === 'bn' || saved === 'en' || saved === 'hi' || saved === 'ur') {
@@ -758,7 +861,7 @@ function readInitialLanguage(): AppLanguage {
   } catch {
     // Ignore storage read failures (e.g., private browsing)
   }
-  return 'bn';
+  return 'en';
 }
 
 interface LanguageContextValue {

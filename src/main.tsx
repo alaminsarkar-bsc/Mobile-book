@@ -3,6 +3,7 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import type {BeforeInstallPromptEvent} from './hooks/usePWAInstall.ts';
 import {LanguageProvider} from './i18n/LanguageContext.tsx';
+import {StaticUiTranslator} from './i18n/StaticUiTranslator.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined') {
@@ -115,6 +116,7 @@ if (typeof window !== 'undefined') {
 
 createRoot(document.getElementById('root')!).render(
   <LanguageProvider>
+    <StaticUiTranslator />
     <App />
   </LanguageProvider>
 );

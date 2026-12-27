@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export const OfflineIndicator: React.FC = () => {
+  const { t } = useLanguage();
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -25,10 +27,7 @@ export const OfflineIndicator: React.FC = () => {
       className="bg-amber-600 text-white px-4 py-1.5 text-xs font-medium flex items-center justify-center gap-2"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
-      <span>
-        আপনি এখন অফলাইনে আছেন — ক্যাশ করা পেজ দেখা যাচ্ছে, অর্ডার বা লাইভ চ্যাটের
-        জন্য ইন্টারনেট চালু করুন।
-      </span>
+      <span>{t.offline.bannerText}</span>
     </div>
   );
 };

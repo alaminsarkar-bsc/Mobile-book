@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpCircle, Download, X } from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
 
 interface AppUpdateBannerProps {
   apkDownloadUrl?: string;
@@ -93,6 +94,7 @@ export function AppUpdateBanner({
   apkDownloadUrl = '',
   exeDownloadUrl = '',
 }: AppUpdateBannerProps) {
+  const { t } = useLanguage();
   const [updateInfo, setUpdateInfo] = useState<{
     platform: 'android' | 'windows';
     currentVersion: string;
@@ -231,9 +233,15 @@ export function AppUpdateBanner({
         <div className="flex items-center gap-2 min-w-0">
           <ArrowUpCircle className="w-4 h-4 text-emerald-200 shrink-0" />
           <p className="font-medium leading-snug">
-            নতুন {updateInfo.platform === 'android' ? 'Android অ্যাপ' : 'Windows PC অ্যাপ'}{' '}
-            আপডেট পাওয়া গেছে (<strong>v{updateInfo.latestVersion}</strong>) — বর্তমান ভার্সন{' '}
-            <span className="font-mono text-emerald-100">v{updateInfo.currentVersion}</span>
+            {t.updateBanner.availablePrefix} (
+            {updateInfo.platform === 'android'
+              ? t.updateBanner.androidApp
+              : t.updateBanner.windowsApp}{' '}
+            <strong>v{updateInfo.latestVersion}</strong>) —{' '}
+            {t.updateBanner.currentVersion}{' '}
+            <span className="font-mono text-emerald-100">
+              v{updateInfo.currentVersion}
+            </span>
           </p>
         </div>
 
@@ -246,12 +254,12 @@ export function AppUpdateBanner({
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-white text-emerald-900 hover:bg-emerald-50 font-bold text-xs transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>আপডেট করুন</span>
+            <span>{t.updateBanner.updateBtn}</span>
           </a>
           <button
             type="button"
             onClick={handleDismiss}
-            aria-label="আপডেট বার্তা বন্ধ করুন"
+            aria-label={t.updateBanner.dismissLabel}
             className="p-1 rounded hover:bg-emerald-600/70 text-emerald-100 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
