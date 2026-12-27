@@ -1,17 +1,23 @@
-# Al Amin Hardware Academy — Windows PC (.EXE) Desktop Application
+# Al Amin Hardware Academy — Windows PC (.EXE) App Builder (v5.0.0)
 
-This folder builds a genuine standalone Windows Desktop application (`.exe` installer and portable `.exe`) for **Al Amin Hardware Academy** (no Chrome/Edge tabs, no address bar, persistent login session, native Windows Desktop & Start Menu icon).
+Version **5.0.0** includes:
+- Standalone Windows Desktop app (no browser address bar, persistent login)
+- Built-in Windows icon (`build/icon.ico` & `build/icon.png` already included!)
+- Built-in Remote Desk with **real Windows mouse, right-click, double-click, scroll & keyboard control** (zero external UltraViewer/AnyDesk needed)
+- **Incoming Call Accept/Decline popup** with auto window focus & ring chime
+- Seamless **auto screen sharing** inside the `.EXE` after clicking Accept
+- **Always-on-Top Mini Floating Window** mode & **Picture-in-Picture (PiP)**
+- Built-in **Clipboard read/write sync** & **P2P File Transfer** (up to 10 MB)
 
-## Option 1: Build Automatically in the Cloud (GitHub Actions — Zero Setup)
-1. Push/Sync this repository to GitHub.
-2. Open your repository on GitHub -> **Actions** tab -> **Build Windows PC (.EXE) App** -> **Run workflow**.
-3. Wait ~2 minutes and download `Al-Amin-Hardware-Academy-Windows-EXE` (contains both `Al-Amin-Hardware-Academy-nsis-Setup.exe` and `Al-Amin-Hardware-Academy-Portable.exe`).
-4. Upload the `.exe` (e.g., to GitHub Releases or Google Drive/Cloudflare R2) and paste the HTTPS download URL in **Admin Panel -> Direct Windows PC (.EXE) URL**.
+## Fresh Windows 10 / 11 PC Requirements & Build Steps
+1. **Install Node.js LTS** (one-time setup): download from `https://nodejs.org/` and install with default options.
+2. **Extract the ZIP completely**: Right-click `Al-Amin-Academy-PC-EXE-Builder.zip` -> **Extract All...** (Do NOT run inside the ZIP preview!).
+3. **Check `build\icon.ico`**: Make sure the `build` subfolder contains `icon.ico` and `icon.png` (already included in this ZIP).
+4. **Optional — Check live URL**: Open `academy-config.json` with Notepad if you want to change `appUrl` to a custom domain.
+5. **Run the Builder**: Double-click **`build-exe.bat`** (if Windows shows a symlink/winCodeSign error on a fresh PC, right-click `build-exe.bat` -> **Run as administrator** or enable **Developer Mode** in Windows Settings).
+6. **Wait 2–5 minutes** (needs internet). When finished, `dist-win\` opens automatically containing:
+   - `Al-Amin-Hardware-Academy-Setup-v5.0.0.exe` (Installer with Desktop & Start Menu icon)
+   - `Al-Amin-Hardware-Academy-Portable-v5.0.0.exe` (Portable — runs without installing)
 
-## Option 2: Build Locally on Windows 10 / 11 PC
-1. Install [Node.js LTS](https://nodejs.org/) once on your Windows PC.
-2. Open the `desktop-app` folder and double-click **`build-exe.bat`**.
-3. After ~2 minutes, your `.exe` installers appear in `desktop-app/dist-win/`.
-
-## Changing the Live Domain URL
-Edit `desktop-app/academy-config.json` (`appUrl`) before building if you attach a custom domain later.
+## Upload to Website
+Upload the `.exe` to GitHub Releases / Cloudflare R2 / Google Drive direct link, then paste the HTTPS link into **Admin Panel -> Direct Windows PC (.EXE) URL**.

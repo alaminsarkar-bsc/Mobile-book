@@ -1077,16 +1077,16 @@ export const PaymentSettingsView: React.FC<PaymentSettingsViewProps> = ({
                     exeDownloadUrl: e.target.value,
                   })
                 }
-                placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup.exe"
+                placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup-v5.0.0.exe"
                 className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
               />
               <a
-                href="./Al-Amin-Academy-PC-EXE-Builder.zip"
-                download="Al-Amin-Academy-PC-EXE-Builder.zip"
+                href="./Al-Amin-Academy-PC-EXE-Builder.zip?v=5.0.0"
+                download="Al-Amin-Academy-PC-EXE-Builder-v5.0.0.zip"
                 className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-[11px] font-semibold rounded"
               >
                 <Download className="w-3 h-3" />
-                <span>Download PC .EXE Builder (.ZIP)</span>
+                <span>Download PC .EXE Builder v5.0.0 (.ZIP)</span>
               </a>
             </div>
 

@@ -846,27 +846,27 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                         exeDownloadUrl: e.target.value,
                       })
                     }
-                    placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup.exe"
+                    placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup-v5.0.0.exe"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
                   />
                   <div className="mt-2 bg-blue-50/70 border border-blue-200 rounded-md p-3 text-[11px] text-slate-700 space-y-2">
                     <p className="font-semibold text-[#0B1F4D]">
-                      Admin PC .EXE Builder Kit (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
+                      Admin PC .EXE Builder Kit v5.0.0 (শুধুমাত্র অ্যাডমিন প্যানেলে দৃশ্যমান):
                     </p>
                     <p>
                       নিচের বাটন থেকে ফাইলটি ডাউনলোড করে Extract করুন এবং{' '}
-                      <strong>build-exe.bat</strong> ফাইলে ডাবল ক্লিক করলেই
-                      আপনার পিসিতে <strong>Setup.exe</strong> ও{' '}
-                      <strong>Portable.exe</strong> তৈরি হয়ে যাবে (Node.js LTS
+                      <strong>build-exe.bat</strong> ফাইলে ডাবল ক্লিক করলেই আইকনসহ{' '}
+                      <strong>Setup-v5.0.0.exe</strong> ও{' '}
+                      <strong>Portable-v5.0.0.exe</strong> তৈরি হয়ে যাবে (Node.js LTS
                       থাকলেই চলবে)।
                     </p>
                     <a
-                      href="./Al-Amin-Academy-PC-EXE-Builder.zip"
-                      download="Al-Amin-Academy-PC-EXE-Builder.zip"
+                      href="./Al-Amin-Academy-PC-EXE-Builder.zip?v=5.0.0"
+                      download="Al-Amin-Academy-PC-EXE-Builder-v5.0.0.zip"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold rounded-md"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Download PC .EXE Builder (.ZIP)</span>
+                      <span>Download PC .EXE Builder v5.0.0 (.ZIP)</span>
                     </a>
                   </div>
                 </div>

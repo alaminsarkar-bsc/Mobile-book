@@ -1,7 +1,7 @@
 {
   "name": "al-amin-hardware-academy-desktop",
-  "version": "1.0.0",
-  "description": "Official Windows PC Desktop Application for Al Amin Hardware Academy",
+  "version": "5.0.0",
+  "description": "Official Windows PC Desktop & Built-In Remote Desk Application for Al Amin Hardware Academy (v5.0.0)",
   "main": "main.js",
   "author": "MD Al Amin Sarkar",
   "license": "UNLICENSED",
@@ -43,7 +43,7 @@
       "icon": "build/icon.ico"
     },
     "nsis": {
-      "artifactName": "Al-Amin-Hardware-Academy-Setup.exe",
+      "artifactName": "Al-Amin-Hardware-Academy-Setup-v${version}.exe",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
@@ -55,7 +55,7 @@
       "shortcutName": "Al Amin Hardware Academy"
     },
     "portable": {
-      "artifactName": "Al-Amin-Hardware-Academy-Portable.exe"
+      "artifactName": "Al-Amin-Hardware-Academy-Portable-v${version}.exe"
     }
   }
 }

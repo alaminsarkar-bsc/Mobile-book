@@ -123,7 +123,203 @@ export function detectDeskDeviceType(): DeskDeviceType {
   return 'desktop';
 }
 
+export interface AndroidScreenCaptureBridge {
+  isSupported: () => boolean;
+  isCapturing: () => boolean;
+  startCapture: () => void;
+  stopCapture: () => void;
+}
+
+type AndroidCaptureWindow = Window & {
+  AndroidScreenCapture?: AndroidScreenCaptureBridge;
+  __onAndroidScreenCaptureEvent?: (type: string, message?: string) => void;
+  __onAndroidScreenCaptureFrame?: (base64Jpeg: string, width: number, height: number) => void;
+};
+
+let activeAndroidCaptureCleanup: (() => void) | null = null;
+
+export function getAndroidScreenCaptureBridge(): AndroidScreenCaptureBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as AndroidCaptureWindow).AndroidScreenCapture;
+  if (!bridge || typeof bridge.startCapture !== 'function' || typeof bridge.stopCapture !== 'function') {
+    return null;
+  }
+  try {
+    if (typeof bridge.isSupported === 'function' && !bridge.isSupported()) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return bridge;
+}
+
+export function stopAndroidMediaProjection(): void {
+  if (activeAndroidCaptureCleanup) {
+    const fn = activeAndroidCaptureCleanup;
+    activeAndroidCaptureCleanup = null;
+    fn();
+  }
+  const bridge = getAndroidScreenCaptureBridge();
+  if (bridge) {
+    try {
+      bridge.stopCapture();
+    } catch {
+      // Ignore bridge stop error
+    }
+  }
+}
+
+export function acquireAndroidMediaProjectionStream(
+  bridge: AndroidScreenCaptureBridge
+): Promise<MediaStream> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.reject(new DOMException('Display capture unavailable', 'NotSupportedError'));
+  }
+
+  stopAndroidMediaProjection();
+
+  const win = window as AndroidCaptureWindow;
+  const canvas = document.createElement('canvas');
+  canvas.width = 540;
+  canvas.height = 960;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof canvas.captureStream !== 'function') {
+    return Promise.reject(new DOMException('Canvas capture unavailable', 'NotSupportedError'));
+  }
+
+  ctx.fillStyle = '#0B1F4D';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  return new Promise<MediaStream>((resolve, reject) => {
+    let settled = false;
+    let closed = false;
+    let decoding = false;
+    let streamRef: MediaStream | null = null;
+    const frameImg = new Image();
+
+    const clearHandlers = () => {
+      win.__onAndroidScreenCaptureEvent = undefined;
+      win.__onAndroidScreenCaptureFrame = undefined;
+    };
+
+    const cleanupLocal = () => {
+      if (closed) return;
+      closed = true;
+      clearHandlers();
+      if (activeAndroidCaptureCleanup === cleanupLocal) {
+        activeAndroidCaptureCleanup = null;
+      }
+    };
+
+    activeAndroidCaptureCleanup = cleanupLocal;
+
+    const timeoutId = window.setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        cleanupLocal();
+        try {
+          bridge.stopCapture();
+        } catch {
+          // Ignore stop error
+        }
+        reject(new DOMException('Screen share permission timed out', 'AbortError'));
+      }
+    }, 60000);
+
+    frameImg.onload = () => {
+      decoding = false;
+      if (closed) return;
+      const w = frameImg.naturalWidth || canvas.width;
+      const h = frameImg.naturalHeight || canvas.height;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      ctx.drawImage(frameImg, 0, 0, canvas.width, canvas.height);
+    };
+
+    frameImg.onerror = () => {
+      decoding = false;
+    };
+
+    win.__onAndroidScreenCaptureFrame = (base64Jpeg: string, _width: number, _height: number) => {
+      if (closed || decoding || !base64Jpeg) return;
+      decoding = true;
+      frameImg.src = `data:image/jpeg;base64,${base64Jpeg}`;
+    };
+
+    win.__onAndroidScreenCaptureEvent = (type: string, message?: string) => {
+      if (type === 'started') {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
+        const stream = canvas.captureStream(10);
+        streamRef = stream;
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          const origStop = videoTrack.stop.bind(videoTrack);
+          videoTrack.stop = () => {
+            cleanupLocal();
+            try {
+              bridge.stopCapture();
+            } catch {
+              // Ignore stop error
+            }
+            origStop();
+          };
+        }
+        resolve(stream);
+      } else if (type === 'denied') {
+        window.clearTimeout(timeoutId);
+        cleanupLocal();
+        if (!settled) {
+          settled = true;
+          reject(new DOMException(message || 'Permission denied', 'NotAllowedError'));
+        }
+      } else if (type === 'error') {
+        window.clearTimeout(timeoutId);
+        cleanupLocal();
+        if (!settled) {
+          settled = true;
+          reject(new DOMException(message || 'Screen capture error', 'NotReadableError'));
+        } else if (streamRef) {
+          const videoTrack = streamRef.getVideoTracks()[0];
+          if (videoTrack && typeof videoTrack.onended === 'function') {
+            videoTrack.onended(new Event('ended'));
+          }
+        }
+      } else if (type === 'stopped') {
+        window.clearTimeout(timeoutId);
+        const hadSettled = settled;
+        cleanupLocal();
+        if (!hadSettled) {
+          settled = true;
+          reject(new DOMException('Screen capture stopped', 'AbortError'));
+        } else if (streamRef) {
+          const videoTrack = streamRef.getVideoTracks()[0];
+          if (videoTrack && typeof videoTrack.onended === 'function') {
+            videoTrack.onended(new Event('ended'));
+          }
+        }
+      }
+    };
+
+    try {
+      bridge.startCapture();
+    } catch (err) {
+      window.clearTimeout(timeoutId);
+      cleanupLocal();
+      if (!settled) {
+        settled = true;
+        reject(err instanceof Error ? err : new DOMException('Bridge start failed', 'NotReadableError'));
+      }
+    }
+  });
+}
+
 export function canShareDisplayScreen(): boolean {
+  if (getAndroidScreenCaptureBridge()) return true;
   return (
     typeof navigator !== 'undefined' &&
     Boolean(navigator.mediaDevices) &&

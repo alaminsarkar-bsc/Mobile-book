@@ -1,0 +1,108 @@
+name: Build Android (.APK) App
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'Live Academy HTTPS URL (optional override)'
+        required: false
+        default: ''
+      app_version:
+        description: 'Optional custom version name (e.g. 6.0.0). Leave empty for auto-bump.'
+        required: false
+        default: ''
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'android-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Auto-bump Android Version
+        id: set_version
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.app_version }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          VERSION_CODE=$((100 + RUN_NUMBER))
+          CLEAN_INPUT=$(echo "$INPUT_VERSION" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^v//')
+          if [ -n "$CLEAN_INPUT" ]; then
+            VERSION_NAME="$CLEAN_INPUT"
+          else
+            VERSION_NAME="5.0.${RUN_NUMBER}"
+          fi
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Building Android APK versionName=${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Build Android APK (Debug, Zero-Secret)
+        env:
+          VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
+          INPUT_APP_URL: ${{ github.event.inputs.app_url }}
+        run: |
+          GRADLE_ARGS=(
+            "assembleDebug"
+            "-PappVersionCode=${VERSION_CODE}"
+            "-PappVersionName=${VERSION_NAME}"
+            "--no-daemon"
+          )
+          TRIMMED_URL=$(echo "$INPUT_APP_URL" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          if [ -n "$TRIMMED_URL" ]; then
+            GRADLE_ARGS+=("-PacademyAppUrl=${TRIMMED_URL}")
+          fi
+          gradle "${GRADLE_ARGS[@]}"
+
+      - name: Prepare Versioned APK Artifact
+        env:
+          VERSION_NAME: ${{ steps.set_version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.set_version.outputs.version_code }}
+        run: |
+          mkdir -p dist-apk
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$SRC_APK" ]; then
+            echo "Expected APK not found at $SRC_APK"
+            exit 1
+          fi
+          OUT_APK="dist-apk/Al-Amin-Hardware-Academy-v${VERSION_NAME}.apk"
+          cp "$SRC_APK" "$OUT_APK"
+          ls -lh "$OUT_APK"
+          echo "Prepared ${OUT_APK} (versionCode=${VERSION_CODE})"
+
+      - name: Upload Android .APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Al-Amin-Hardware-Academy-Android-APK-v${{ steps.set_version.outputs.version_name }}
+          path: android-app/dist-apk/*.apk
+          if-no-files-found: error

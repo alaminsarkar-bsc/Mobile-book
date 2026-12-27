@@ -45,6 +45,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  acquireAndroidMediaProjectionStream,
   appendDeskSessionLog,
   canShareCamera,
   canShareDisplayScreen,
@@ -57,6 +58,7 @@ import {
   formatFileSize,
   generateDeskPin,
   generateSessionToken,
+  getAndroidScreenCaptureBridge,
   getDeskSessionLogs,
   getRecentDesks,
   hostAcceptIncomingCall,
@@ -73,6 +75,7 @@ import {
   RTC_ICE_SERVERS,
   sanitizeDeskId,
   sanitizeTransferFileName,
+  stopAndroidMediaProjection,
   saveRecentDesk,
   subscribeDeskSession,
   viewerCancelRinging,
@@ -708,6 +711,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
       }
+      stopAndroidMediaProjection();
       remoteStreamRef.current = null;
       if (videoRef.current) {
         videoRef.current.srcObject = null;
@@ -1318,25 +1322,30 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     try {
       if (!stream) {
         if (targetShareMode === 'screen') {
-          try {
-            stream = await navigator.mediaDevices.getDisplayMedia({
-              video: {
-                width: { ideal: 1920, max: 1920 },
-                height: { ideal: 1080, max: 1080 },
-                frameRate: { ideal: 30, max: 30 },
-              },
-              audio: false,
-            });
-          } catch (screenErr) {
-            const name = screenErr instanceof Error ? screenErr.name : '';
-            if (name === 'OverconstrainedError' || name === 'TypeError' || name === 'NotReadableError') {
-              // Retry with minimal universal constraint for broader browser compatibility
+          const androidCaptureBridge = getAndroidScreenCaptureBridge();
+          if (androidCaptureBridge) {
+            stream = await acquireAndroidMediaProjectionStream(androidCaptureBridge);
+          } else {
+            try {
               stream = await navigator.mediaDevices.getDisplayMedia({
-                video: true,
+                video: {
+                  width: { ideal: 1920, max: 1920 },
+                  height: { ideal: 1080, max: 1080 },
+                  frameRate: { ideal: 30, max: 30 },
+                },
                 audio: false,
               });
-            } else {
-              throw screenErr;
+            } catch (screenErr) {
+              const name = screenErr instanceof Error ? screenErr.name : '';
+              if (name === 'OverconstrainedError' || name === 'TypeError' || name === 'NotReadableError') {
+                // Retry with minimal universal constraint for broader browser compatibility
+                stream = await navigator.mediaDevices.getDisplayMedia({
+                  video: true,
+                  audio: false,
+                });
+              } else {
+                throw screenErr;
+              }
             }
           }
         } else {
