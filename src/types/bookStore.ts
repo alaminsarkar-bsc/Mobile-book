@@ -1158,8 +1158,10 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   announcementEnabled: false,
   announcementText: '',
   announcementTone: 'info',
-  apkDownloadUrl: '',
-  exeDownloadUrl: '',
+  apkDownloadUrl:
+    'https://github.com/alaminsarkar-bsc/Mobile-book/releases/download/android-latest/Al-Amin-Hardware-Academy.apk',
+  exeDownloadUrl:
+    'https://github.com/alaminsarkar-bsc/Mobile-book/releases/download/windows-latest/Al-Amin-Hardware-Academy-Setup.exe',
   referralBonusBdt: 50,
   videoAdEnabled: false,
   videoAdFreeOnly: true,

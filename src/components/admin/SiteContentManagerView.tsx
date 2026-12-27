@@ -809,7 +809,7 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                         apkDownloadUrl: e.target.value,
                       })
                     }
-                    placeholder="https://your-host.com/Al-Amin-Academy.apk"
+                    placeholder="https://github.com/alaminsarkar-bsc/Mobile-book/releases/download/android-latest/Al-Amin-Hardware-Academy.apk"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
                   />
                   <div className="mt-2 bg-emerald-50/70 border border-emerald-200 rounded-md p-2.5 text-[11px] text-slate-700 space-y-1">
@@ -843,7 +843,7 @@ export const SiteContentManagerView: React.FC<SiteContentManagerViewProps> = ({
                         exeDownloadUrl: e.target.value,
                       })
                     }
-                    placeholder="https://your-host.com/Al-Amin-Hardware-Academy-Setup-v5.0.0.exe"
+                    placeholder="https://github.com/alaminsarkar-bsc/Mobile-book/releases/download/windows-latest/Al-Amin-Hardware-Academy-Setup.exe"
                     className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-md"
                   />
                   <div className="mt-2 bg-blue-50/70 border border-blue-200 rounded-md p-3 text-[11px] text-slate-700 space-y-2">

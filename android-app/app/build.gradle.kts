@@ -13,6 +13,20 @@ val academyAppUrl = (project.findProperty("academyAppUrl") as String?)
     ?.takeIf { it.startsWith("https://") }
     ?: "https://ais-pre-gqsgtfg7s2nptk4kwjd2jg-986182791035.asia-northeast1.run.app"
 
+val keystoreFilePath = (project.findProperty("androidKeystoreFile") as String?)?.trim()
+    ?: System.getenv("ANDROID_KEYSTORE_FILE")?.trim()
+val keystorePassword = (project.findProperty("androidKeystorePassword") as String?)
+    ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val keyAliasValue = (project.findProperty("androidKeyAlias") as String?)
+    ?: System.getenv("ANDROID_KEY_ALIAS")
+val keyPasswordValue = (project.findProperty("androidKeyPassword") as String?)
+    ?: System.getenv("ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = !keystoreFilePath.isNullOrEmpty() &&
+    file(keystoreFilePath).exists() &&
+    !keystorePassword.isNullOrEmpty() &&
+    !keyAliasValue.isNullOrEmpty() &&
+    !keyPasswordValue.isNullOrEmpty()
+
 android {
     namespace = "com.alaminhardwareacademy.app"
     compileSdk = 34
@@ -30,12 +44,26 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreFilePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
         }
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

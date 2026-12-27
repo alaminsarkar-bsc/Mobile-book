@@ -27,6 +27,7 @@ import softwarePackImg from './assets/images/software_activations_pack_179732182
 import { AccountPanel, type AccountTab } from './components/AccountPanel';
 import { AdminDashboard, type AdminTab } from './components/AdminDashboard';
 import { AppLoadingScreen } from './components/AppLoadingScreen';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { AuthModal, type AuthModalTab } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CertificatePortalView } from './components/CertificatePortalView';
@@ -1860,6 +1861,10 @@ function AppShell() {
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-hidden">
       <AppLoadingScreen isReady={authReady} />
       <OfflineIndicator />
+      <AppUpdateBanner
+        apkDownloadUrl={settings.apkDownloadUrl}
+        exeDownloadUrl={settings.exeDownloadUrl}
+      />
       <Navbar
         activeView={activeView}
         onNavigate={(view) => {

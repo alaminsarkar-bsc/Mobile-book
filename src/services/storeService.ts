@@ -810,9 +810,13 @@ function mapStoreSettingsDoc(
   const announcementTone: AnnouncementTone =
     rawTone === 'emerald' || rawTone === 'amber' ? rawTone : 'info';
   const rawApkUrl = String(data.apkDownloadUrl ?? '').trim();
-  const apkDownloadUrl = rawApkUrl.startsWith('https://') ? rawApkUrl : '';
+  const apkDownloadUrl = rawApkUrl.startsWith('https://')
+    ? rawApkUrl
+    : fallback.apkDownloadUrl ?? '';
   const rawExeUrl = String(data.exeDownloadUrl ?? '').trim();
-  const exeDownloadUrl = rawExeUrl.startsWith('https://') ? rawExeUrl : '';
+  const exeDownloadUrl = rawExeUrl.startsWith('https://')
+    ? rawExeUrl
+    : fallback.exeDownloadUrl ?? '';
   return {
     bookTitle: String(data.bookTitle ?? fallback.bookTitle),
     bookSubtitle: String(data.bookSubtitle ?? fallback.bookSubtitle),
