@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
+import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -21,7 +22,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -33,6 +37,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private var popupContainer: LinearLayout? = null
     private var popupWebView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
@@ -123,22 +128,52 @@ class MainActivity : AppCompatActivity() {
             h.endsWith(".pages.dev")
     }
 
-    private fun buildAuthCompatibleUserAgent(baseUa: String): String {
-        val cleaned = baseUa
+    private fun buildCleanChromeUserAgent(baseUa: String): String {
+        return baseUa
             .replace("; wv", "")
             .replace(Regex("\\s+Version/\\d+(?:\\.\\d+)*"), "")
+            .replace(Regex("\\s+AlAminAcademyAndroid/\\S+"), "")
             .trim()
-        return "$cleaned AlAminAcademyAndroid/${BuildConfig.VERSION_NAME}"
+    }
+
+    private fun buildAuthCompatibleUserAgent(baseUa: String): String {
+        return "${buildCleanChromeUserAgent(baseUa)} AlAminAcademyAndroid/${BuildConfig.VERSION_NAME}"
+    }
+
+    private fun openSafeExternalHttpsUrl(rawUrl: String) {
+        val uri = try {
+            Uri.parse(rawUrl.trim())
+        } catch (_: Exception) {
+            return
+        }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme != "https") return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            // No external browser available
+        }
     }
 
     private fun closePopupWebView() {
-        val popup = popupWebView ?: return
+        val popup = popupWebView
+        val container = popupContainer
         popupWebView = null
+        popupContainer = null
         try {
-            rootContainer.removeView(popup)
-            popup.stopLoading()
-            popup.loadUrl("about:blank")
-            popup.destroy()
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+            // Ignore flush error
+        }
+        try {
+            if (container != null) {
+                rootContainer.removeView(container)
+            } else if (popup != null) {
+                rootContainer.removeView(popup)
+            }
+            popup?.stopLoading()
+            popup?.loadUrl("about:blank")
+            popup?.destroy()
         } catch (_: Exception) {
             // Ignore cleanup error
         }
@@ -237,6 +272,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private inner class AndroidAppBridge {
+        @JavascriptInterface
+        fun isAndroidApp(): Boolean = true
+
+        @JavascriptInterface
+        fun openInExternalBrowser(url: String?) {
+            val target = url?.trim().orEmpty()
+            if (target.isEmpty()) return
+            runOnUiThread {
+                if (!isTrustedCaptureOrigin()) return@runOnUiThread
+                openSafeExternalHttpsUrl(target)
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -275,6 +325,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(AndroidScreenCaptureBridge(), "AndroidScreenCapture")
+        webView.addJavascriptInterface(AndroidAppBridge(), "AndroidAppBridge")
 
         ScreenCaptureService.onCaptureStarted = {
             dispatchCaptureEvent("started", "")
@@ -409,7 +460,7 @@ class MainActivity : AppCompatActivity() {
                         setSupportMultipleWindows(false)
                         loadWithOverviewMode = true
                         useWideViewPort = true
-                        userAgentString = buildAuthCompatibleUserAgent(userAgentString)
+                        userAgentString = buildCleanChromeUserAgent(userAgentString)
                     }
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(
@@ -431,6 +482,34 @@ class MainActivity : AppCompatActivity() {
                                 true
                             }
                         }
+
+                        override fun onPageFinished(v: WebView?, url: String?) {
+                            try {
+                                CookieManager.getInstance().flush()
+                            } catch (_: Exception) {
+                                // Ignore flush error
+                            }
+                        }
+
+                        override fun onReceivedError(
+                            v: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            if (request?.isForMainFrame == true) {
+                                val failHtml = """
+                                    <!doctype html>
+                                    <html lang="bn">
+                                    <head><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+                                    <body style="font-family:sans-serif;padding:24px;text-align:center;color:#0f172a">
+                                      <h3 style="color:#0B1F4D">Google লগইন পেজ লোড হয়নি</h3>
+                                      <p style="font-size:13px;line-height:1.6">উপরের <b>Chrome</b> বাটন চেপে ব্রাউজারে লগইন করুন অথবা <b>✕</b> চেপে ফিরে গিয়ে <b>Gmail ও পাসওয়ার্ড</b> ব্যবহার করুন।</p>
+                                    </body>
+                                    </html>
+                                """.trimIndent()
+                                v?.loadDataWithBaseURL(null, failHtml, "text/html", "UTF-8", null)
+                            }
+                        }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onCloseWindow(window: WebView?) {
@@ -440,9 +519,80 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 CookieManager.getInstance().setAcceptThirdPartyCookies(newPopup, true)
+
+                val density = resources.displayMetrics.density
+                val padH = (12 * density).toInt()
+                val padV = (8 * density).toInt()
+
+                val topBar = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(0xFF0B1F4D.toInt())
+                    setPadding(padH, padV, padH, padV)
+                }
+
+                val titleView = TextView(this@MainActivity).apply {
+                    text = "Sign In"
+                    setTextColor(0xFFFFFFFF.toInt())
+                    textSize = 15f
+                    layoutParams = LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
+                    )
+                }
+
+                val chromeBtn = Button(this@MainActivity).apply {
+                    text = "Chrome"
+                    isAllCaps = false
+                    textSize = 12f
+                    setTextColor(0xFF0B1F4D.toInt())
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                    setPadding(padH, 0, padH, 0)
+                    setOnClickListener {
+                        openSafeExternalHttpsUrl(appUrl)
+                        closePopupWebView()
+                    }
+                }
+
+                val closeBtn = Button(this@MainActivity).apply {
+                    text = "✕"
+                    textSize = 15f
+                    setTextColor(0xFFFFFFFF.toInt())
+                    setBackgroundColor(0x00000000)
+                    setOnClickListener {
+                        closePopupWebView()
+                    }
+                }
+
+                topBar.addView(titleView)
+                topBar.addView(chromeBtn)
+                topBar.addView(closeBtn)
+
+                val container = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(0xFFFFFFFF.toInt())
+                    addView(
+                        topBar,
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    )
+                    addView(
+                        newPopup,
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            0,
+                            1f
+                        )
+                    )
+                }
+
                 popupWebView = newPopup
+                popupContainer = container
                 rootContainer.addView(
-                    newPopup,
+                    container,
                     FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -480,6 +630,15 @@ class MainActivity : AppCompatActivity() {
             webView.restoreState(savedInstanceState)
         } else {
             webView.loadUrl(appUrl)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+            // Ignore flush error
         }
     }
 

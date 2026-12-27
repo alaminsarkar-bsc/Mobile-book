@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ConfirmationResult, User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -19,6 +21,8 @@ import {
   clearRecaptchaVerifier,
   completeGmailSignInLink,
   getFriendlyAuthError,
+  isAndroidNativeApk,
+  isEmbeddedInAppBrowser,
   linkGoogleToCurrentUser,
   refreshCurrentUser,
   resendVerificationEmail,
@@ -149,7 +153,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const signedUser = user
         ? await linkGoogleToCurrentUser()
         : await signInWithGoogle();
-      if (signedUser.emailVerified) {
+      if (signedUser?.emailVerified) {
         handleSuccessClose();
       }
     } catch (err) {
@@ -158,6 +162,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setBusy(false);
     }
   };
+
+  const handleOpenInChrome = () => {
+    const targetUrl =
+      typeof window !== 'undefined' && window.location.href.startsWith('https://')
+        ? window.location.href
+        : 'https://unlocka2z.pages.dev';
+    const bridge = (
+      window as unknown as {
+        AndroidAppBridge?: { openInExternalBrowser?: (url: string) => void };
+      }
+    ).AndroidAppBridge;
+    if (typeof bridge?.openInExternalBrowser === 'function') {
+      bridge.openInExternalBrowser(targetUrl);
+      return;
+    }
+    const anchor = document.createElement('a');
+    anchor.href = targetUrl;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener noreferrer';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  };
+
+  const isInAppWebView = isEmbeddedInAppBrowser();
+  const isNativeApk = isAndroidNativeApk();
 
   const handleSendEmailLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -312,9 +342,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       ? 'অর্ডার, ওয়ালেট ও বুক অ্যাক্সেসের জন্য ভেরিফাইড Gmail'
       : 'Al Amin Hardware Academy · দ্রুত ও নিরাপদ প্রবেশ';
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-[2px] flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto pt-safe pb-safe"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -324,11 +354,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
       }}
     >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-[420px] overflow-hidden shadow-2xl my-auto">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-[420px] max-h-[92dvh] overflow-y-auto shadow-2xl my-auto">
         {/* Top Accent Hairline */}
         <div className="h-1 bg-[#0B1F4D]" />
 
-        <div className="p-6 sm:p-7 space-y-5">
+        <div className="p-5 sm:p-7 space-y-5">
           {/* Header Row */}
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -487,6 +517,39 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <span aria-hidden="true"> · </span>
                     সব অর্ডার ও বই সিঙ্ক থাকবে
                   </p>
+
+                  {isInAppWebView && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2 text-[11px] text-amber-950">
+                      <p className="leading-relaxed">
+                        {isNativeApk
+                          ? 'Android অ্যাপের ভেতরে Google পপআপ আটকে গেলে নিচে "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন (১০০% কাজ করে) অথবা সরাসরি Chrome-এ খুলুন।'
+                          : 'এই ইন-অ্যাপ ব্রাউজার Google লগইন ব্লক করতে পারে। নিচে "Gmail ও পাসওয়ার্ড" ব্যবহার করুন অথবা Chrome-এ খুলুন।'}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab('email');
+                            setEmailSubMode('password');
+                            setError('');
+                            setInfoMsg('');
+                          }}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0B1F4D] hover:bg-[#132F73] text-white font-semibold rounded-md cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          <span>Gmail ও পাসওয়ার্ড</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenInChrome}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 font-semibold rounded-md cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Chrome-এ খুলুন</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -904,4 +967,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 };

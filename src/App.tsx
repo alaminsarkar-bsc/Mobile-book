@@ -62,6 +62,7 @@ import { VideoCoursesView } from './components/VideoCoursesView';
 import {
   auth,
   completeGmailSignInLink,
+  completeGoogleRedirectSignIn,
   getFriendlyAuthError,
   isIncomingEmailSignInLink,
   refreshCurrentUser,
@@ -1024,8 +1025,21 @@ function AppShell() {
     };
   }, []);
 
-  // Complete incoming Gmail Email-Link sign-in if present in URL
+  // Complete incoming Gmail Email-Link or Google redirect sign-in if present
   useEffect(() => {
+    void completeGoogleRedirectSignIn()
+      .then((redirectedUser) => {
+        if (redirectedUser) {
+          setUser(redirectedUser);
+          setAuthRevision((r) => r + 1);
+          setAuthModalOpen(false);
+          setAuthError('');
+        }
+      })
+      .catch((err) => {
+        setAuthError(getFriendlyAuthError(err));
+      });
+
     if (!isIncomingEmailSignInLink()) return;
     void completeGmailSignInLink()
       .then((res) => {

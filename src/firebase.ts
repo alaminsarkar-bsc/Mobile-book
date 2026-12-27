@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   isSignInWithEmailLink,
   linkWithPhoneNumber,
@@ -14,6 +15,7 @@ import {
   signInWithEmailLink,
   signInWithPhoneNumber,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   type ConfirmationResult,
@@ -65,12 +67,65 @@ export function normalizeBdPhoneNumber(raw: string): string {
   return digits.startsWith('0') ? `+88${digits}` : `+${digits}`;
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+export function isAndroidNativeApk(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /AlAminAcademyAndroid\//i.test(navigator.userAgent || '');
 }
 
-export async function linkGoogleToCurrentUser(): Promise<User> {
+export function isEmbeddedInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /AlAminAcademyAndroid\/|FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|Telegram|Line\/|Twitter|Snapchat|; wv\)/i.test(
+    ua
+  );
+}
+
+export function isMobileViewportOrDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+export async function signInWithGoogle(): Promise<User | null> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code: string }).code)
+        : '';
+    // On regular mobile browsers, fall back to same-tab redirect if popup is blocked or unsupported.
+    if (
+      !isAndroidNativeApk() &&
+      isMobileViewportOrDevice() &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    return result?.user ?? null;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code: string }).code)
+        : '';
+    if (code === 'auth/no-current-user' || code === 'auth/redirect-cancelled-by-user') {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function linkGoogleToCurrentUser(): Promise<User | null> {
   const current = auth.currentUser;
   if (!current) {
     return signInWithGoogle();
@@ -88,8 +143,7 @@ export async function linkGoogleToCurrentUser(): Promise<User> {
       code === 'auth/credential-already-in-use' ||
       code === 'auth/email-already-in-use'
     ) {
-      const result = await signInWithPopup(auth, googleProvider);
-      return result.user;
+      return signInWithGoogle();
     }
     if (code === 'auth/provider-already-linked') {
       await reload(current);
@@ -248,9 +302,17 @@ export function getFriendlyAuthError(err: unknown): string {
 
   switch (code) {
     case 'auth/popup-blocked':
-      return 'Browser popup block হয়েছে। অনুগ্রহ করে popup allow করে আবার চেষ্টা করুন।';
+      return isEmbeddedInAppBrowser()
+        ? 'এই অ্যাপ/ইন-অ্যাপ ব্রাউজার Google popup ব্লক করছে। নিচে "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন অথবা "Chrome-এ খুলুন" চাপুন।'
+        : 'Browser popup block হয়েছে। অনুগ্রহ করে popup allow করুন অথবা "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন।';
     case 'auth/popup-closed-by-user':
-      return 'Sign-in window বন্ধ করা হয়েছে।';
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in window বন্ধ হয়েছে। Google পপআপ কাজ না করলে "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন।';
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      return 'এই ব্রাউজারে Google popup সাপোর্ট করছে না। অনুগ্রহ করে Chrome ব্রাউজারে খুলুন অথবা "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন।';
+    case 'auth/internal-error':
+      return 'মোবাইল লগইন পপআপ সম্পন্ন হয়নি। অনুগ্রহ করে "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন অথবা সরাসরি Chrome ব্রাউজার থেকে চেষ্টা করুন।';
     case 'auth/operation-not-allowed': {
       const lower = message.toLowerCase();
       if (lower.includes('region') || lower.includes('sms')) {
@@ -295,6 +357,9 @@ export function getFriendlyAuthError(err: unknown): string {
     case 'auth/requires-recent-login':
       return 'নিরাপত্তার জন্য অনুগ্রহ করে একবার Sign Out করে পুনরায় লগইন করুন।';
     default:
+      if (/disallowed_useragent/i.test(message)) {
+        return 'Google নিরাপত্তার কারণে এই অ্যাপের ভেতরের ব্রাউজার থেকে সরাসরি Google লগইন ব্লক করেছে। "Gmail ও পাসওয়ার্ড" দিয়ে লগইন করুন অথবা "Chrome-এ খুলুন" চাপুন।';
+      }
       return message;
   }
 }
