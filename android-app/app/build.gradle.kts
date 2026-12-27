@@ -11,7 +11,7 @@ val appVersionName = (project.findProperty("appVersionName") as String?)
 val academyAppUrl = (project.findProperty("academyAppUrl") as String?)
     ?.trim()
     ?.takeIf { it.startsWith("https://") }
-    ?: "https://ais-pre-gqsgtfg7s2nptk4kwjd2jg-986182791035.asia-northeast1.run.app"
+    ?: "https://unlocka2z.pages.dev"
 
 val keystoreFilePath = (project.findProperty("androidKeystoreFile") as String?)?.trim()
     ?: System.getenv("ANDROID_KEYSTORE_FILE")?.trim()

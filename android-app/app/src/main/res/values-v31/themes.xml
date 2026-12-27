@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.AlAminAcademy" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">#0B1F4D</item>
+        <item name="android:navigationBarColor">#0B1F4D</item>
+        <item name="android:windowBackground">#0B1F4D</item>
+        <item name="android:windowSplashScreenBackground">#0B1F4D</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

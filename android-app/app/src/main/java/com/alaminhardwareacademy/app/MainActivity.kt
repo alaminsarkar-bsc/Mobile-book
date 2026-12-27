@@ -212,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
+        webView.setBackgroundColor(0xFF06112C.toInt())
         setContentView(webView)
 
         val cookieManager = CookieManager.getInstance()

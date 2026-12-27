@@ -5,7 +5,7 @@ const path = require('path');
 
 function loadConfig() {
   const fallback = {
-    appUrl: 'https://ais-pre-gqsgtfg7s2nptk4kwjd2jg-986182791035.asia-northeast1.run.app',
+    appUrl: 'https://unlocka2z.pages.dev',
     appTitle: 'Al Amin Hardware Academy',
   };
   try {

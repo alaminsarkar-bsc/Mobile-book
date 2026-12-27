@@ -15,7 +15,7 @@ const pwaManifest = {
   description:
     'Mobile Repair Hardware & Software Store, Software Licenses, Online Courses & Remote Servicing by MD Al Amin Sarkar.',
   theme_color: '#0B1F4D',
-  background_color: '#F8FAFC',
+  background_color: '#0B1F4D',
   display: 'standalone' as const,
   display_override: ['standalone', 'minimal-ui'] as ('standalone' | 'minimal-ui')[],
   orientation: 'any' as const,
