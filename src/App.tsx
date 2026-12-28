@@ -57,6 +57,7 @@ import { RemoteServiceView } from './components/RemoteServiceView';
 import { ReviewsSection } from './components/ReviewsSection';
 import { StorefrontHero } from './components/StorefrontHero';
 import { SupportChatWidget } from './components/SupportChatWidget';
+import { EmbeddedHishabDeskView } from './components/EmbeddedHishabDeskView';
 import { TechResourcesView } from './components/TechResourcesView';
 import { VideoCoursesView } from './components/VideoCoursesView';
 import {
@@ -158,6 +159,7 @@ const VIEW_LABELS: Record<AppView, string> = {
   refund: 'Refund Request',
   reader: 'PDF Book Reader',
   admin: 'Admin Dashboard',
+  hishabdesk: 'HishabDesk ERP',
 };
 
 function isEditableOrAllowedTarget(target: EventTarget | null): boolean {
@@ -569,6 +571,8 @@ function AppShell() {
     } else if (urlView === 'orders') {
       setAccountTab('orders');
       setActiveView('account');
+    } else if (urlView === 'hishabdesk' || urlView === 'ab-combo') {
+      setActiveView('hishabdesk');
     } else if (
       urlView === 'shop' ||
       urlView === 'training' ||
@@ -1202,7 +1206,7 @@ function AppShell() {
     if (!authReady || !remindersLoaded || !remindersConfig.enabled || !userRemindersOn) {
       return;
     }
-    if (activeView === 'admin' || activeView === 'reader') return;
+    if (activeView === 'admin' || activeView === 'reader' || activeView === 'hishabdesk') return;
 
     const purchasedBook = resolvePurchasedBook(
       myOrders,
@@ -1620,6 +1624,7 @@ function AppShell() {
           view === 'shop' ||
           view === 'training' ||
           view === 'desk' ||
+          view === 'hishabdesk' ||
           view === 'account'
         ) {
           setActiveView(view);
@@ -1950,7 +1955,7 @@ function AppShell() {
         const hasLegacyAnnouncement = Boolean(
           settings.announcementEnabled && settings.announcementText?.trim()
         );
-        if (announcementDismissed || activeView === 'reader') return null;
+        if (announcementDismissed || activeView === 'reader' || activeView === 'hishabdesk') return null;
         if (!hasNotice && !hasLegacyAnnouncement) return null;
 
         const tone = hasNotice
@@ -2189,7 +2194,9 @@ function AppShell() {
       <main
         key={activeView}
         className={`flex-1 ${
-          activeView !== 'reader' ? 'mobile-screen-enter pb-20 md:pb-0' : ''
+          activeView !== 'reader' && activeView !== 'hishabdesk'
+            ? 'mobile-screen-enter pb-20 md:pb-0'
+            : ''
         }`}
       >
         {activeView === 'storefront' && (
@@ -2781,6 +2788,10 @@ function AppShell() {
           </div>
         )}
 
+        {activeView === 'hishabdesk' && (
+          <EmbeddedHishabDeskView onBack={() => setActiveView('storefront')} />
+        )}
+
         {activeView === 'certificates' && (
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-8 sm:py-10">
             <CertificatePortalView
@@ -2990,7 +3001,7 @@ function AppShell() {
         )}
       </main>
 
-      {activeView !== 'reader' && (
+      {activeView !== 'reader' && activeView !== 'hishabdesk' && (
         <footer className="hidden md:block bg-[#0B1F4D] text-blue-100 border-t border-blue-900">
           <div className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-10 pt-8 pb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
             <div>
@@ -3201,7 +3212,7 @@ function AppShell() {
         />
       )}
 
-      {activeView !== 'reader' && (
+      {activeView !== 'reader' && activeView !== 'hishabdesk' && (
         <SupportChatWidget
           user={user}
           isAdmin={isAdmin}

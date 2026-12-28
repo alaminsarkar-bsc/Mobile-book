@@ -453,7 +453,8 @@ function isInternalOrAuthUrl(targetUrl) {
       host.endsWith('.firebaseapp.com') ||
       host.endsWith('.web.app') ||
       host.endsWith('.run.app') ||
-      host.endsWith('.pages.dev')
+      host.endsWith('.pages.dev') ||
+      host === 'alaminsarkar-bsc.github.io'
     );
   } catch {
     return false;
@@ -584,6 +585,12 @@ function createWindow() {
           label: 'Remote Desk',
           click: () => {
             if (mainWindow) mainWindow.loadURL(`${config.appUrl}?view=desk`);
+          },
+        },
+        {
+          label: 'HishabDesk ERP',
+          click: () => {
+            if (mainWindow) mainWindow.loadURL(`${config.appUrl}?view=hishabdesk`);
           },
         },
         {

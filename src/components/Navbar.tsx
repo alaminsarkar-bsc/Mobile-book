@@ -25,6 +25,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Store,
   UserCircle2,
   Video,
   Wallet,
@@ -50,7 +51,8 @@ export type AppView =
   | 'reader'
   | 'admin'
   | 'terms'
-  | 'refund';
+  | 'refund'
+  | 'hishabdesk';
 
 interface NavbarProps {
   activeView: AppView;
@@ -388,6 +390,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>{t.nav.tools}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('hishabdesk')}
+              className={`hidden lg:inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'hishabdesk'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>{t.nav.hishabDesk}</span>
             </button>
             {isAdmin && (
               <button
@@ -786,6 +800,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         icon: Wrench,
                       },
                       {
+                        view: 'hishabdesk' as AppView,
+                        label: t.mobileTitles.hishabdesk,
+                        icon: Store,
+                      },
+                      {
                         view: 'certificates' as AppView,
                         label: t.nav.verifyCert,
                         icon: Award,
@@ -960,8 +979,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           document.body
         )}
 
-      {/* Material Android 5-Tab Bottom Navigation Bar (hidden inside PDF reader) */}
-      {activeView !== 'reader' && (
+      {/* Material Android 5-Tab Bottom Navigation Bar (hidden inside PDF reader & HishabDesk ERP) */}
+      {activeView !== 'reader' && activeView !== 'hishabdesk' && (
         <nav
           aria-label="Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-safe select-none"

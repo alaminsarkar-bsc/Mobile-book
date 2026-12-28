@@ -28,6 +28,7 @@ export interface TranslationStrings {
     remote: string;
     desk: string;
     tools: string;
+    hishabDesk: string;
     admin: string;
     account: string;
     accessPdf: string;
@@ -91,6 +92,7 @@ export interface TranslationStrings {
     admin: string;
     terms: string;
     refund: string;
+    hishabdesk: string;
   };
   hero: {
     book01Badge: string;
@@ -194,6 +196,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'রিমোট',
       desk: 'ডেস্ক',
       tools: 'টুলস',
+      hishabDesk: 'হিসাবডেস্ক',
       admin: 'অ্যাডমিন',
       account: 'অ্যাকাউন্ট',
       accessPdf: 'PDF খুলুন',
@@ -255,6 +258,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       account: 'আমার অ্যাকাউন্ট',
       reader: 'PDF রিডার',
       admin: 'অ্যাডমিন প্যানেল',
+      hishabdesk: 'হিসাবডেস্ক ERP',
       terms: 'শর্তাবলী',
       refund: 'রিফান্ড নীতিমালা',
     },
@@ -359,6 +363,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'Remote',
       desk: 'Desk',
       tools: 'Tools',
+      hishabDesk: 'HishabDesk',
       admin: 'Admin',
       account: 'Account',
       accessPdf: 'Access PDF',
@@ -422,6 +427,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       admin: 'Seller Admin',
       terms: 'Terms & Privacy',
       refund: 'Refund Policy',
+      hishabdesk: 'HishabDesk ERP',
     },
     hero: {
       book01Badge: 'Book 01 • Hardware',
@@ -524,6 +530,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'रिमोट',
       desk: 'डेस्क',
       tools: 'टूल्स',
+      hishabDesk: 'हिसाबडेस्क',
       admin: 'एडमिन',
       account: 'अकाउंट',
       accessPdf: 'PDF खोलें',
@@ -587,6 +594,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       admin: 'एडमिन पैनल',
       terms: 'नियम व शर्तें',
       refund: 'रिफंड पॉलिसी',
+      hishabdesk: 'हिसाबडेस्क ERP',
     },
     hero: {
       book01Badge: 'बुक 01 • हार्डवेयर',
@@ -689,6 +697,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'ریموٹ',
       desk: 'ڈیسک',
       tools: 'ٹولز',
+      hishabDesk: 'حساب ڈیسک',
       admin: 'ایڈمن',
       account: 'اکاؤنٹ',
       accessPdf: 'PDF کھولیں',
@@ -752,6 +761,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       admin: 'ایڈمن پینل',
       terms: 'شرائط و ضوابط',
       refund: 'ریفنڈ پالیسی',
+      hishabdesk: 'حساب ڈیسک ERP',
     },
     hero: {
       book01Badge: 'کتاب 01 • ہارڈویئر',

@@ -143,7 +143,8 @@ class MainActivity : AppCompatActivity() {
             h.endsWith(".firebaseapp.com") ||
             h.endsWith(".web.app") ||
             h.endsWith(".run.app") ||
-            h.endsWith(".pages.dev")
+            h.endsWith(".pages.dev") ||
+            h == "alaminsarkar-bsc.github.io"
     }
 
     private fun buildCleanChromeUserAgent(baseUa: String): String {
