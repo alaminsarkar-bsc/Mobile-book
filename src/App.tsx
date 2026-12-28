@@ -58,6 +58,7 @@ import { ReviewsSection } from './components/ReviewsSection';
 import { StorefrontHero } from './components/StorefrontHero';
 import { SupportChatWidget } from './components/SupportChatWidget';
 import { EmbeddedHishabDeskView } from './components/EmbeddedHishabDeskView';
+import { PartsHubView } from './components/parts/PartsHubView';
 import { TechResourcesView } from './components/TechResourcesView';
 import { VideoCoursesView } from './components/VideoCoursesView';
 import {
@@ -153,6 +154,7 @@ const VIEW_LABELS: Record<AppView, string> = {
   remote: 'Remote Services',
   desk: 'Remote Desk',
   tools: 'Drivers & Tools',
+  parts: 'Parts Hub (64 Districts)',
   certificates: 'Certificates',
   account: 'My Account',
   terms: 'Terms & Conditions',
@@ -311,6 +313,7 @@ function AppShell() {
   const [initialProductId, setInitialProductId] = useState('');
   const [initialServiceId, setInitialServiceId] = useState('');
   const [initialDeskId, setInitialDeskId] = useState('');
+  const [initialListingId, setInitialListingId] = useState('');
   const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const historyInitializedRef = useRef(false);
@@ -510,6 +513,7 @@ function AppShell() {
     const urlProduct = params.get('product')?.trim();
     const urlService = params.get('service')?.trim();
     const urlDesk = params.get('desk')?.trim();
+    const urlListing = params.get('listing')?.trim();
     const isValidAccountTab = (t: string | undefined): t is AccountTab =>
       t === 'overview' ||
       t === 'wallet' ||
@@ -535,6 +539,9 @@ function AppShell() {
     }
     if (urlDesk) {
       setInitialDeskId(urlDesk.replace(/\D/g, '').slice(0, 9));
+    }
+    if (urlListing) {
+      setInitialListingId(urlListing);
     }
 
     if (urlChat === '1') {
@@ -580,6 +587,7 @@ function AppShell() {
       urlView === 'remote' ||
       urlView === 'desk' ||
       urlView === 'tools' ||
+      urlView === 'parts' ||
       urlView === 'certificates' ||
       urlView === 'account' ||
       urlView === 'terms' ||
@@ -1624,6 +1632,7 @@ function AppShell() {
           view === 'shop' ||
           view === 'training' ||
           view === 'desk' ||
+          view === 'parts' ||
           view === 'hishabdesk' ||
           view === 'account'
         ) {
@@ -2786,6 +2795,21 @@ function AppShell() {
               referrerUid={user?.uid}
             />
           </div>
+        )}
+
+        {activeView === 'parts' && (
+          <PartsHubView
+            user={user}
+            isVerified={Boolean(user && user.emailVerified)}
+            isAdmin={isAdmin}
+            wallet={wallet}
+            initialListingId={initialListingId}
+            onRequireAuth={() => void handleSignIn('google')}
+            onOpenWalletTopUp={() => {
+              setAccountTab('wallet');
+              setActiveView('account');
+            }}
+          />
         )}
 
         {activeView === 'hishabdesk' && (

@@ -28,6 +28,7 @@ export interface TranslationStrings {
     remote: string;
     desk: string;
     tools: string;
+    partsHub: string;
     hishabDesk: string;
     admin: string;
     account: string;
@@ -86,6 +87,7 @@ export interface TranslationStrings {
     remote: string;
     desk: string;
     tools: string;
+    parts: string;
     certificates: string;
     account: string;
     reader: string;
@@ -196,6 +198,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'রিমোট',
       desk: 'ডেস্ক',
       tools: 'টুলস',
+      partsHub: 'পার্টস হাব',
       hishabDesk: 'হিসাবডেস্ক',
       admin: 'অ্যাডমিন',
       account: 'অ্যাকাউন্ট',
@@ -254,6 +257,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'রিমোট সার্ভিস',
       desk: 'রিমোট ডেস্ক',
       tools: 'টুলস ও ড্রাইভার',
+      parts: 'পার্টস হাব (৬৪ জেলা)',
       certificates: 'সার্টিফিকেট যাচাই',
       account: 'আমার অ্যাকাউন্ট',
       reader: 'PDF রিডার',
@@ -363,6 +367,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'Remote',
       desk: 'Desk',
       tools: 'Tools',
+      partsHub: 'Parts Hub',
       hishabDesk: 'HishabDesk',
       admin: 'Admin',
       account: 'Account',
@@ -421,6 +426,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'Remote Service',
       desk: 'Remote Desk',
       tools: 'Tools & Drivers',
+      parts: 'Parts Hub (64 Districts)',
       certificates: 'Certificates',
       account: 'My Account',
       reader: 'PDF Reader',
@@ -530,6 +536,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'रिमोट',
       desk: 'डेस्क',
       tools: 'टूल्स',
+      partsHub: 'पार्ट्स हब',
       hishabDesk: 'हिसाबडेस्क',
       admin: 'एडमिन',
       account: 'अकाउंट',
@@ -588,6 +595,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'रिमोट सर्विस',
       desk: 'रिमोट डेस्क',
       tools: 'टूल्स और ड्राइवर',
+      parts: 'पार्ट्स हब मार्केट',
       certificates: 'सर्टिफिकेट जांचें',
       account: 'मेरा अकाउंट',
       reader: 'PDF रीडर',
@@ -697,6 +705,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'ریموٹ',
       desk: 'ڈیسک',
       tools: 'ٹولز',
+      partsHub: 'پارٹس ہب',
       hishabDesk: 'حساب ڈیسک',
       admin: 'ایڈمن',
       account: 'اکاؤنٹ',
@@ -755,6 +764,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       remote: 'ریموٹ سروس',
       desk: 'ریموٹ ڈیسک',
       tools: 'ٹولز اور ڈرائیورز',
+      parts: 'پارٹس ہب مارکیٹ',
       certificates: 'سرٹیفکیٹ تصدیق',
       account: 'میرا اکاؤنٹ',
       reader: 'PDF ریڈر',

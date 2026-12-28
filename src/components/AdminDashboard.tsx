@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  Store,
   Tag,
   Users,
   Video,
@@ -179,6 +180,7 @@ import {
   ReviewsModerationView,
 } from './admin/BundlesNoticesReviewsPanel';
 import { LiveVisitorsView } from './admin/LiveVisitorsView';
+import { PartsHubAdminPanel } from './admin/PartsHubAdminPanel';
 
 export type AdminTab =
   | 'overview'
@@ -204,6 +206,7 @@ export type AdminTab =
   | 'reviews'
   | 'certificates'
   | 'tools'
+  | 'parts_hub'
   | 'settings';
 
 interface AdminDashboardProps {
@@ -2763,6 +2766,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           label: 'Drivers & Tools Hub',
           icon: Wrench,
         },
+        {
+          id: 'parts_hub',
+          label: 'Parts Hub (B2B Market)',
+          icon: Store,
+        },
       ],
     },
     {
@@ -3437,6 +3445,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )
                   )
               }
+              onError={setActionError}
+            />
+          )}
+
+          {tab === 'parts_hub' && (
+            <PartsHubAdminPanel
+              adminUid={user.uid}
+              adminName={user.displayName || user.email || 'Admin'}
               onError={setActionError}
             />
           )}

@@ -46,6 +46,7 @@ export type AppView =
   | 'remote'
   | 'desk'
   | 'tools'
+  | 'parts'
   | 'certificates'
   | 'account'
   | 'reader'
@@ -390,6 +391,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>{t.nav.tools}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('parts')}
+              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeView === 'parts'
+                  ? 'text-blue-700 font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5 text-emerald-700" />
+              <span>{t.nav.partsHub}</span>
             </button>
             <button
               type="button"
@@ -798,6 +811,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         view: 'tools' as AppView,
                         label: t.nav.tools,
                         icon: Wrench,
+                      },
+                      {
+                        view: 'parts' as AppView,
+                        label: t.mobileTitles.parts,
+                        icon: Store,
                       },
                       {
                         view: 'hishabdesk' as AppView,

@@ -1114,6 +1114,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /siteContent/partsHubConfig {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().updatedAt == request.time &&
+        isValidPartsHubConfig(incoming());
+      allow delete: if false;
+    }
+
     // Customer Wallets (Admin-approved Top-Ups & Manual Admin Adjustments Only)
     match /wallets/{uid} {
       allow get: if isValidId(uid) && isVerifiedUser() && (
@@ -2061,6 +2070,437 @@ service cloud.firestore {
             ]))
         );
       allow delete: if isValidDeskSessionKey(sessionKey) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Parts Hub — Bangladesh District-Wise B2B Mobile Parts Marketplace
+    // ------------------------------------------------------------------
+    function isValidPartsHubConfig(data) {
+      return data.keys().hasAll([
+        'enabled', 'freePostsPerMonth', 'extraPostFeeBdt',
+        'boost7DaysFeeBdt', 'boost15DaysFeeBdt', 'verifiedBadgeFeeBdt',
+        'requireAdminApproval', 'promoBannerText', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'enabled', 'freePostsPerMonth', 'extraPostFeeBdt',
+        'boost7DaysFeeBdt', 'boost15DaysFeeBdt', 'verifiedBadgeFeeBdt',
+        'requireAdminApproval', 'promoBannerText', 'updatedAt'
+      ]) &&
+      data.enabled is bool &&
+      data.freePostsPerMonth is int && data.freePostsPerMonth >= 0 && data.freePostsPerMonth <= 100 &&
+      data.extraPostFeeBdt is number && data.extraPostFeeBdt >= 0 && data.extraPostFeeBdt <= 5000 &&
+      data.boost7DaysFeeBdt is number && data.boost7DaysFeeBdt >= 0 && data.boost7DaysFeeBdt <= 5000 &&
+      data.boost15DaysFeeBdt is number && data.boost15DaysFeeBdt >= 0 && data.boost15DaysFeeBdt <= 10000 &&
+      data.verifiedBadgeFeeBdt is number && data.verifiedBadgeFeeBdt >= 0 && data.verifiedBadgeFeeBdt <= 10000 &&
+      data.requireAdminApproval is bool &&
+      data.promoBannerText is string && data.promoBannerText.size() <= 200 &&
+      data.updatedAt is timestamp;
+    }
+
+    function partsHubRequiresApproval() {
+      return exists(/databases/$(database)/documents/siteContent/partsHubConfig) &&
+        get(/databases/$(database)/documents/siteContent/partsHubConfig).data.requireAdminApproval == true;
+    }
+
+    function getPartsHubBoostFee(days) {
+      return exists(/databases/$(database)/documents/siteContent/partsHubConfig)
+        ? (days == 15
+            ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost15DaysFeeBdt
+            : get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost7DaysFeeBdt)
+        : (days == 15 ? 180 : 100);
+    }
+
+    function isValidPartsImageUrl(url) {
+      return url is string &&
+        url.size() <= 150000 &&
+        (
+          url == '' ||
+          url.matches('^https://.*') ||
+          url.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+        );
+    }
+
+    function isValidPartsListing(data) {
+      return data.keys().hasAll([
+        'sellerUid', 'sellerName', 'shopName', 'sellerVerified',
+        'title', 'category', 'brand', 'model', 'condition',
+        'priceBdt', 'negotiable', 'quantity', 'warrantyNote', 'deliveryOption',
+        'division', 'district', 'area', 'description',
+        'imageUrl', 'extraImageUrl', 'contactPhone', 'contactWhatsapp',
+        'hidePhone', 'callHours', 'isFeatured', 'boostDays',
+        'status', 'isPaidPost', 'feePaidBdt', 'inquiriesCount',
+        'monthKey', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'sellerUid', 'sellerName', 'shopName', 'sellerVerified',
+        'title', 'category', 'brand', 'model', 'condition',
+        'priceBdt', 'negotiable', 'quantity', 'warrantyNote', 'deliveryOption',
+        'division', 'district', 'area', 'description',
+        'imageUrl', 'extraImageUrl', 'contactPhone', 'contactWhatsapp',
+        'hidePhone', 'callHours', 'isFeatured', 'boostExpiresAt', 'boostDays',
+        'status', 'isPaidPost', 'feePaidBdt', 'inquiriesCount',
+        'monthKey', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.sellerUid) &&
+      data.sellerName is string && data.sellerName.size() >= 2 && data.sellerName.size() <= 80 &&
+      data.shopName is string && data.shopName.size() <= 100 &&
+      data.sellerVerified is bool &&
+      data.title is string && data.title.size() >= 4 && data.title.size() <= 140 &&
+      data.category in [
+        'display', 'ic_pmic_cpu', 'motherboard', 'dead_board',
+        'charging_flex', 'camera_speaker', 'battery', 'tools_machine', 'accessory'
+      ] &&
+      data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60 &&
+      data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+      data.condition in ['brand_new', 'pulled_original', 'refurbished', 'dead_scrap'] &&
+      data.priceBdt is number && data.priceBdt >= 0 && data.priceBdt <= 500000 &&
+      data.negotiable is bool &&
+      data.quantity is int && data.quantity >= 1 && data.quantity <= 10000 &&
+      data.warrantyNote is string && data.warrantyNote.size() <= 120 &&
+      data.deliveryOption in ['pickup_only', 'courier_cod', 'both'] &&
+      data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
+      data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+      data.area is string && data.area.size() <= 80 &&
+      data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
+      isValidPartsImageUrl(data.imageUrl) &&
+      isValidPartsImageUrl(data.extraImageUrl) &&
+      data.contactPhone is string && data.contactPhone.size() <= 25 &&
+      data.contactWhatsapp is string && data.contactWhatsapp.size() <= 25 &&
+      data.hidePhone is bool &&
+      data.callHours is string && data.callHours.size() <= 60 &&
+      data.isFeatured is bool &&
+      (!('boostExpiresAt' in data) || data.boostExpiresAt == null || data.boostExpiresAt is timestamp) &&
+      data.boostDays is int && data.boostDays >= 0 && data.boostDays <= 30 &&
+      data.status in ['active', 'pending_review', 'sold', 'hidden', 'rejected'] &&
+      data.isPaidPost is bool &&
+      data.feePaidBdt is number && data.feePaidBdt >= 0 && data.feePaidBdt <= 10000 &&
+      data.inquiriesCount is int && data.inquiriesCount >= 0 && data.inquiriesCount <= 1000000 &&
+      data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPartsSellerVerification(data) {
+      return data.keys().hasAll([
+        'uid', 'ownerName', 'shopName', 'division', 'district', 'marketArea',
+        'phone', 'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'ownerName', 'shopName', 'division', 'district', 'marketArea',
+        'phone', 'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80 &&
+      data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 100 &&
+      data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
+      data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+      data.marketArea is string && data.marketArea.size() >= 2 && data.marketArea.size() <= 120 &&
+      data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+      data.note is string && data.note.size() <= 300 &&
+      data.status in ['pending', 'verified', 'rejected'] &&
+      data.adminNote is string && data.adminNote.size() <= 240 &&
+      data.feePaidBdt is number && data.feePaidBdt >= 0 && data.feePaidBdt <= 10000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPartsReport(data) {
+      return data.keys().hasAll([
+        'listingId', 'listingTitle', 'reporterUid', 'reason',
+        'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'listingId', 'listingTitle', 'reporterUid', 'reason',
+        'details', 'status', 'adminNote', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.listingId) &&
+      data.listingTitle is string && data.listingTitle.size() >= 2 && data.listingTitle.size() <= 140 &&
+      isValidId(data.reporterUid) &&
+      data.reason in ['scam_fraud', 'wrong_info', 'duplicate', 'prohibited_item', 'other'] &&
+      data.details is string && data.details.size() >= 5 && data.details.size() <= 400 &&
+      data.status in ['open', 'resolved', 'dismissed'] &&
+      data.adminNote is string && data.adminNote.size() <= 240 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPartsThread(data) {
+      return data.keys().hasAll([
+        'listingId', 'listingTitle', 'listingPriceBdt', 'listingDistrict',
+        'buyerUid', 'buyerName', 'sellerUid', 'sellerName',
+        'lastMessage', 'lastSenderUid', 'unreadByBuyer', 'unreadBySeller',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'listingId', 'listingTitle', 'listingPriceBdt', 'listingDistrict',
+        'buyerUid', 'buyerName', 'sellerUid', 'sellerName',
+        'lastMessage', 'lastSenderUid', 'unreadByBuyer', 'unreadBySeller',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.listingId) &&
+      data.listingTitle is string && data.listingTitle.size() >= 2 && data.listingTitle.size() <= 140 &&
+      data.listingPriceBdt is number && data.listingPriceBdt >= 0 && data.listingPriceBdt <= 500000 &&
+      data.listingDistrict is string && data.listingDistrict.size() <= 40 &&
+      isValidId(data.buyerUid) &&
+      data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+      isValidId(data.sellerUid) &&
+      data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+      data.lastMessage is string && data.lastMessage.size() <= 300 &&
+      data.lastSenderUid is string && data.lastSenderUid.size() <= 128 &&
+      data.unreadByBuyer is bool &&
+      data.unreadBySeller is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPartsMessage(data, threadId) {
+      return data.keys().hasAll(['threadId', 'senderUid', 'senderName', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['threadId', 'senderUid', 'senderName', 'text', 'createdAt']) &&
+        data.threadId == threadId &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 800 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPartsFavorite(data) {
+      return data.keys().hasAll(['uid', 'listingId', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'listingId', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.listingId) &&
+        data.createdAt is timestamp;
+    }
+
+    match /partsListings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        resource == null ||
+        existing().status == 'active' ||
+        (isVerifiedUser() && (existing().sellerUid == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().status == 'active' ||
+        (isVerifiedUser() && (existing().sellerUid == request.auth.uid || isAdmin()));
+      allow create: if isValidId(listingId) &&
+        isVerifiedUser() &&
+        isValidPartsListing(incoming()) &&
+        incoming().sellerUid == request.auth.uid &&
+        incoming().inquiriesCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() || (
+            incoming().isFeatured == false &&
+            incoming().boostDays == 0 &&
+            (!('boostExpiresAt' in incoming()) || incoming().boostExpiresAt == null) &&
+            (
+              incoming().sellerVerified == false ||
+              (exists(/databases/$(database)/documents/partsSellerVerifications/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/partsSellerVerifications/$(request.auth.uid)).data.status == 'verified')
+            ) &&
+            incoming().status == (partsHubRequiresApproval() ? 'pending_review' : 'active') &&
+            (
+              (incoming().isPaidPost == false && incoming().feePaidBdt == 0) ||
+              (
+                incoming().isPaidPost == true &&
+                incoming().feePaidBdt > 0 &&
+                exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
+                  getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().feePaidBdt &&
+                getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastSpendRef == listingId
+              )
+            )
+          )
+        );
+      allow update: if isValidId(listingId) &&
+        isVerifiedUser() &&
+        isValidPartsListing(incoming()) &&
+        incoming().sellerUid == existing().sellerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().monthKey == existing().monthKey &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            existing().sellerUid == request.auth.uid && (
+              // Regular edit / mark sold / hide by owner
+              (
+                incoming().isFeatured == existing().isFeatured &&
+                incoming().boostDays == existing().boostDays &&
+                incoming().sellerVerified == existing().sellerVerified &&
+                incoming().isPaidPost == existing().isPaidPost &&
+                incoming().feePaidBdt == existing().feePaidBdt &&
+                incoming().inquiriesCount == existing().inquiriesCount &&
+                incoming().status in ['active', 'sold', 'hidden', existing().status] &&
+                (existing().status != 'rejected' || incoming().status in ['rejected', 'hidden']) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title', 'category', 'brand', 'model', 'condition', 'priceBdt',
+                  'negotiable', 'quantity', 'warrantyNote', 'deliveryOption',
+                  'division', 'district', 'area', 'description',
+                  'imageUrl', 'extraImageUrl', 'contactPhone', 'contactWhatsapp',
+                  'hidePhone', 'callHours', 'shopName', 'sellerName', 'status', 'updatedAt'
+                ])
+              ) || (
+                // Atomic wallet-paid Boost / Featured upgrade (7 or 15 days)
+                incoming().isFeatured == true &&
+                incoming().boostDays in [7, 15] &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'isFeatured', 'boostDays', 'boostExpiresAt', 'updatedAt'
+                ]) &&
+                exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
+                  getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == getPartsHubBoostFee(incoming().boostDays) &&
+                getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastSpendRef == (listingId + '_boost')
+              )
+            )
+          ) || (
+            // Allow buyer starting a new chat thread to atomically increment inquiriesCount by +1
+            incoming().inquiriesCount == existing().inquiriesCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['inquiriesCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(listingId) && isVerifiedUser() && (
+        isAdmin() || existing().sellerUid == request.auth.uid
+      );
+    }
+
+    match /partsSellerVerifications/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isVerifiedUser() &&
+        uid == request.auth.uid &&
+        isValidPartsSellerVerification(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().status == 'pending' &&
+            incoming().adminNote == '' &&
+            (
+              incoming().feePaidBdt == 0 || (
+                exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt -
+                  getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.balanceBdt == incoming().feePaidBdt &&
+                getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.lastSpendRef == ('verify_' + uid)
+              )
+            )
+          )
+        );
+      allow update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        isValidPartsSellerVerification(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            request.auth.uid == uid &&
+            existing().status != 'verified' &&
+            incoming().status == 'pending' &&
+            incoming().adminNote == existing().adminNote &&
+            incoming().feePaidBdt == existing().feePaidBdt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName', 'shopName', 'division', 'district', 'marketArea',
+              'phone', 'note', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /partsReports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(reportId) &&
+        isVerifiedUser() &&
+        isValidPartsReport(incoming()) &&
+        incoming().reporterUid == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) &&
+        isAdmin() &&
+        isValidPartsReport(incoming()) &&
+        incoming().listingId == existing().listingId &&
+        incoming().reporterUid == existing().reporterUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /partsThreads/{threadId} {
+      allow get: if isValidId(threadId) && isVerifiedUser() && (
+        (resource == null && threadId.matches('.*_' + request.auth.uid + '$')) ||
+        existing().buyerUid == request.auth.uid ||
+        existing().sellerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        existing().buyerUid == request.auth.uid ||
+        existing().sellerUid == request.auth.uid
+      );
+      allow create: if isValidId(threadId) &&
+        isVerifiedUser() &&
+        isValidPartsThread(incoming()) &&
+        incoming().buyerUid == request.auth.uid &&
+        incoming().buyerUid != incoming().sellerUid &&
+        threadId == (incoming().listingId + '_' + request.auth.uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(threadId) &&
+        isVerifiedUser() &&
+        isValidPartsThread(incoming()) &&
+        incoming().listingId == existing().listingId &&
+        incoming().buyerUid == existing().buyerUid &&
+        incoming().sellerUid == existing().sellerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          existing().buyerUid == request.auth.uid ||
+          existing().sellerUid == request.auth.uid
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessage', 'lastSenderUid', 'unreadByBuyer', 'unreadBySeller', 'updatedAt'
+        ]);
+      allow delete: if isValidId(threadId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isVerifiedUser() &&
+          exists(/databases/$(database)/documents/partsThreads/$(threadId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/partsThreads/$(threadId)).data.buyerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/partsThreads/$(threadId)).data.sellerUid == request.auth.uid
+          );
+        allow create: if isValidId(threadId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          isValidPartsMessage(incoming(), threadId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/partsThreads/$(threadId)) && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/partsThreads/$(threadId)).data.buyerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/partsThreads/$(threadId)).data.sellerUid == request.auth.uid
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    match /partsFavorites/{favId} {
+      allow get: if isValidId(favId) && isVerifiedUser() && (
+        (resource == null && favId.matches('^' + request.auth.uid + '_.*')) ||
+        existing().uid == request.auth.uid
+      );
+      allow list: if isVerifiedUser() && existing().uid == request.auth.uid;
+      allow create: if isValidId(favId) &&
+        isVerifiedUser() &&
+        isValidPartsFavorite(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        favId == (request.auth.uid + '_' + incoming().listingId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(favId) &&
+        isVerifiedUser() &&
+        existing().uid == request.auth.uid;
     }
   }
 }
