@@ -12,6 +12,10 @@ val academyAppUrl = (project.findProperty("academyAppUrl") as String?)
     ?.trim()
     ?.takeIf { it.startsWith("https://") }
     ?: "https://unlocka2z.pages.dev"
+val webOAuthClientId = (project.findProperty("webOAuthClientId") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "355913014678-kc6dlb98nss6erpue52cltp90p87av8m.apps.googleusercontent.com"
 
 val keystoreFilePath = (project.findProperty("androidKeystoreFile") as String?)?.trim()
     ?: System.getenv("ANDROID_KEYSTORE_FILE")?.trim()
@@ -38,6 +42,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
         buildConfigField("String", "ACADEMY_APP_URL", "\"$academyAppUrl\"")
+        buildConfigField("String", "WEB_OAUTH_CLIENT_ID", "\"$webOAuthClientId\"")
     }
 
     buildFeatures {
@@ -92,4 +97,8 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }

@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.alaminhardwareacademy.app",
+      "sha256_cert_fingerprints": [
+        "54:10:9E:C9:69:18:A7:51:69:8E:81:33:91:D8:6C:9C:A7:45:09:9A:A1:95:FE:6A:99:A3:2F:DD:7D:E8:87:2B"
+      ]
+    }
+  }
+]

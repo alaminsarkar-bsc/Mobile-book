@@ -32,6 +32,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -160,6 +170,60 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
         } catch (_: Exception) {
             // No external browser available
+        }
+    }
+
+    private fun launchNativeGoogleBottomSheet(nonce: String) {
+        if (!Regex("^[A-Za-z0-9_-]{16,128}$").matches(nonce)) return
+        val webClientId = BuildConfig.WEB_OAUTH_CLIENT_ID.trim()
+        if (webClientId.isEmpty()) {
+            launchChromeCustomTabForAuth(nonce)
+            return
+        }
+
+        pendingAuthNonce = nonce
+        pendingAuthPayload = null
+
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
+            .setAutoSelectEnabled(false)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        lifecycleScope.launch {
+            try {
+                val credentialManager = CredentialManager.create(this@MainActivity)
+                val result = credentialManager.getCredential(
+                    context = this@MainActivity,
+                    request = request
+                )
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                    val idToken = googleCred.idToken
+                    if (idToken.isNotEmpty()) {
+                        pendingAuthNonce = null
+                        dispatchGoogleAuthEvent(idToken, "", nonce, "")
+                        return@launch
+                    }
+                }
+                launchChromeCustomTabForAuth(nonce)
+            } catch (_: GetCredentialCancellationException) {
+                pendingAuthNonce = null
+            } catch (_: GoogleIdTokenParsingException) {
+                launchChromeCustomTabForAuth(nonce)
+            } catch (_: GetCredentialException) {
+                // Gracefully fall back if Play Services lacks SHA-1 registration or device support
+                launchChromeCustomTabForAuth(nonce)
+            } catch (_: Exception) {
+                launchChromeCustomTabForAuth(nonce)
+            }
         }
     }
 
@@ -394,7 +458,7 @@ class MainActivity : AppCompatActivity() {
             if (cleanNonce.isEmpty()) return
             runOnUiThread {
                 if (!isTrustedCaptureOrigin()) return@runOnUiThread
-                launchChromeCustomTabForAuth(cleanNonce)
+                launchNativeGoogleBottomSheet(cleanNonce)
             }
         }
 
