@@ -78,6 +78,8 @@ function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRe
     deliveryOption: (d.deliveryOption as PartsDeliveryOption) || 'both',
     division: String(d.division ?? 'Dhaka'),
     district: String(d.district ?? 'Dhaka'),
+    upazila: String(d.upazila ?? ''),
+    unionName: String(d.unionName ?? ''),
     area: String(d.area ?? ''),
     description: String(d.description ?? ''),
     imageUrl: String(d.imageUrl ?? ''),
@@ -280,6 +282,8 @@ export interface CreatePartsListingInput {
   deliveryOption: PartsDeliveryOption;
   division: string;
   district: string;
+  upazila?: string;
+  unionName?: string;
   area: string;
   description: string;
   imageUrl: string;
@@ -321,6 +325,8 @@ export async function createPartsListing(
     deliveryOption: input.deliveryOption,
     division: input.division.trim().slice(0, 40),
     district: input.district.trim().slice(0, 40),
+    upazila: (input.upazila ?? '').trim().slice(0, 60),
+    unionName: (input.unionName ?? '').trim().slice(0, 60),
     area: input.area.trim().slice(0, PARTS_LIMITS.areaMax),
     description: input.description.trim().slice(0, PARTS_LIMITS.descriptionMax),
     imageUrl: input.imageUrl.trim().slice(0, 150000),
@@ -391,6 +397,8 @@ export async function updatePartsListingOwner(
       | 'deliveryOption'
       | 'division'
       | 'district'
+      | 'upazila'
+      | 'unionName'
       | 'area'
       | 'description'
       | 'imageUrl'
@@ -517,6 +525,8 @@ export function subscribeToMySellerVerification(
         shopName: String(d.shopName ?? ''),
         division: String(d.division ?? ''),
         district: String(d.district ?? ''),
+        upazila: String(d.upazila ?? ''),
+        unionName: String(d.unionName ?? ''),
         marketArea: String(d.marketArea ?? ''),
         phone: String(d.phone ?? ''),
         note: String(d.note ?? ''),
@@ -555,6 +565,8 @@ export function subscribeToAllSellerVerificationsAdmin(
             shopName: String(d.shopName ?? ''),
             division: String(d.division ?? ''),
             district: String(d.district ?? ''),
+            upazila: String(d.upazila ?? ''),
+            unionName: String(d.unionName ?? ''),
             marketArea: String(d.marketArea ?? ''),
             phone: String(d.phone ?? ''),
             note: String(d.note ?? ''),
@@ -577,6 +589,8 @@ export async function submitSellerVerificationRequest(input: {
   shopName: string;
   division: string;
   district: string;
+  upazila?: string;
+  unionName?: string;
   marketArea: string;
   phone: string;
   note: string;
@@ -592,6 +606,8 @@ export async function submitSellerVerificationRequest(input: {
         shopName: input.shopName.trim().slice(0, 100),
         division: input.division.trim().slice(0, 40),
         district: input.district.trim().slice(0, 40),
+        upazila: (input.upazila ?? '').trim().slice(0, 60),
+        unionName: (input.unionName ?? '').trim().slice(0, 60),
         marketArea: input.marketArea.trim().slice(0, 120),
         phone: input.phone.trim().slice(0, 25),
         note: input.note.trim().slice(0, 300),
@@ -607,6 +623,8 @@ export async function submitSellerVerificationRequest(input: {
       shopName: input.shopName.trim().slice(0, 100),
       division: input.division.trim().slice(0, 40),
       district: input.district.trim().slice(0, 40),
+      upazila: (input.upazila ?? '').trim().slice(0, 60),
+      unionName: (input.unionName ?? '').trim().slice(0, 60),
       marketArea: input.marketArea.trim().slice(0, 120),
       phone: input.phone.trim().slice(0, 25),
       note: input.note.trim().slice(0, 300),

@@ -2135,7 +2135,7 @@ service cloud.firestore {
         'sellerUid', 'sellerName', 'shopName', 'sellerVerified',
         'title', 'category', 'brand', 'model', 'condition',
         'priceBdt', 'negotiable', 'quantity', 'warrantyNote', 'deliveryOption',
-        'division', 'district', 'area', 'description',
+        'division', 'district', 'upazila', 'unionName', 'area', 'description',
         'imageUrl', 'extraImageUrl', 'contactPhone', 'contactWhatsapp',
         'hidePhone', 'callHours', 'isFeatured', 'boostExpiresAt', 'boostDays',
         'status', 'isPaidPost', 'feePaidBdt', 'inquiriesCount',
@@ -2160,6 +2160,8 @@ service cloud.firestore {
       data.deliveryOption in ['pickup_only', 'courier_cod', 'both'] &&
       data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
       data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+      (!('upazila' in data) || (data.upazila is string && data.upazila.size() <= 60)) &&
+      (!('unionName' in data) || (data.unionName is string && data.unionName.size() <= 60)) &&
       data.area is string && data.area.size() <= 80 &&
       data.description is string && data.description.size() >= 10 && data.description.size() <= 1500 &&
       isValidPartsImageUrl(data.imageUrl) &&
@@ -2186,7 +2188,7 @@ service cloud.firestore {
         'phone', 'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'uid', 'ownerName', 'shopName', 'division', 'district', 'marketArea',
+        'uid', 'ownerName', 'shopName', 'division', 'district', 'upazila', 'unionName', 'marketArea',
         'phone', 'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
@@ -2194,6 +2196,8 @@ service cloud.firestore {
       data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 100 &&
       data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
       data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+      (!('upazila' in data) || (data.upazila is string && data.upazila.size() <= 60)) &&
+      (!('unionName' in data) || (data.unionName is string && data.unionName.size() <= 60)) &&
       data.marketArea is string && data.marketArea.size() >= 2 && data.marketArea.size() <= 120 &&
       data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
       data.note is string && data.note.size() <= 300 &&
@@ -2332,7 +2336,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'title', 'category', 'brand', 'model', 'condition', 'priceBdt',
                   'negotiable', 'quantity', 'warrantyNote', 'deliveryOption',
-                  'division', 'district', 'area', 'description',
+                  'division', 'district', 'upazila', 'unionName', 'area', 'description',
                   'imageUrl', 'extraImageUrl', 'contactPhone', 'contactWhatsapp',
                   'hidePhone', 'callHours', 'shopName', 'sellerName', 'status', 'updatedAt'
                 ])
@@ -2398,7 +2402,7 @@ service cloud.firestore {
             incoming().adminNote == existing().adminNote &&
             incoming().feePaidBdt == existing().feePaidBdt &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'ownerName', 'shopName', 'division', 'district', 'marketArea',
+              'ownerName', 'shopName', 'division', 'district', 'upazila', 'unionName', 'marketArea',
               'phone', 'note', 'status', 'updatedAt'
             ])
           )

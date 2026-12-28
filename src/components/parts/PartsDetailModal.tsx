@@ -352,10 +352,10 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
                     <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" />
-                      {listing.area
-                        ? `${listing.area}, ${listing.district}`
-                        : `${listing.district}, ${listing.division}`}
+                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      {[listing.area, listing.unionName, listing.upazila, listing.district, listing.division]
+                        .filter(Boolean)
+                        .join(', ')}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>{postedLabel}</span>

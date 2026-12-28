@@ -595,8 +595,11 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
                       )}
                     </p>
                     <p className="text-xs text-slate-500">
-                      Owner: {v.ownerName} · {v.marketArea ? `${v.marketArea}, ` : ''}
-                      {v.district}, {v.division} · Phone: {v.phone}
+                      Owner: {v.ownerName} ·{' '}
+                      {[v.marketArea, v.unionName, v.upazila, v.district, v.division]
+                        .filter(Boolean)
+                        .join(', ')}{' '}
+                      · Phone: {v.phone}
                     </p>
                     {v.note && (
                       <p className="text-xs text-slate-600 mt-1">{v.note}</p>

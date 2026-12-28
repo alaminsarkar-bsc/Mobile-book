@@ -31,9 +31,11 @@ import oledDisplayImg from '../../assets/images/part_oled_display_set_1798476815
 import motherboardIcImg from '../../assets/images/part_motherboard_ic_tray_1798476816333.jpg';
 import repairToolsImg from '../../assets/images/part_repair_tools_kit_1798476815687.jpg';
 import {
-  ALL_DISTRICT_COUNT,
   BANGLADESH_DIVISIONS,
   findDistrictsByDivision,
+  getAdminHierarchyTotals,
+  getUnionsByDistrictAndUpazila,
+  getUpazilasByDistrict,
   TOP_MOBILE_MARKETS,
 } from '../../data/bangladeshLocations';
 import {
@@ -140,6 +142,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
   const [locationFilter, setLocationFilter] = useState<SelectedLocationFilter>({
     division: '',
     district: '',
+    upazila: '',
+    unionName: '',
     area: '',
   });
   const [categoryFilter, setCategoryFilter] = useState<'' | PartsCategory>('');
@@ -165,6 +169,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
   const [vOwnerName, setVOwnerName] = useState('');
   const [vDivision, setVDivision] = useState('Dhaka');
   const [vDistrict, setVDistrict] = useState('Dhaka');
+  const [vUpazila, setVUpazila] = useState('');
+  const [vUnionName, setVUnionName] = useState('');
   const [vMarketArea, setVMarketArea] = useState('');
   const [vPhone, setVPhone] = useState('');
   const [vNote, setVNote] = useState('');
@@ -307,6 +313,18 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         return false;
       }
       if (
+        locationFilter.upazila &&
+        (item.upazila || '').toLowerCase() !== locationFilter.upazila.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        locationFilter.unionName &&
+        (item.unionName || '').toLowerCase() !== locationFilter.unionName.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
         locationFilter.area &&
         !item.area.toLowerCase().includes(locationFilter.area.toLowerCase())
       ) {
@@ -328,6 +346,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
           item.brand,
           item.model,
           item.district,
+          item.upazila || '',
+          item.unionName || '',
           item.division,
           item.area,
           item.shopName,
@@ -376,8 +396,14 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     (verifiedOnly ? 1 : 0) +
     (savedOnly ? 1 : 0);
 
+  const geoTotals = useMemo(() => getAdminHierarchyTotals(), []);
+
   const locationButtonLabel = locationFilter.area
     ? `${locationFilter.area}, ${locationFilter.district}`
+    : locationFilter.unionName
+    ? `${locationFilter.unionName}, ${locationFilter.upazila || locationFilter.district}`
+    : locationFilter.upazila
+    ? `${locationFilter.upazila}, ${locationFilter.district}`
     : locationFilter.district
     ? locationFilter.district
     : locationFilter.division
@@ -394,7 +420,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     setMaxPrice('');
     setVerifiedOnly(false);
     setSavedOnly(false);
-    setLocationFilter({ division: '', district: '', area: '' });
+    setLocationFilter({ division: '', district: '', upazila: '', unionName: '', area: '' });
     setSearchQuery('');
   };
 
@@ -526,6 +552,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     setVOwnerName(myVerification?.ownerName || user.displayName || '');
     setVDivision(myVerification?.division || 'Dhaka');
     setVDistrict(myVerification?.district || 'Dhaka');
+    setVUpazila(myVerification?.upazila || '');
+    setVUnionName(myVerification?.unionName || '');
     setVMarketArea(myVerification?.marketArea || '');
     setVPhone(myVerification?.phone || '');
     setVNote(myVerification?.note || '');
@@ -557,6 +585,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         shopName: vShopName,
         division: vDivision,
         district: vDistrict,
+        upazila: vUpazila,
+        unionName: vUnionName,
         marketArea: vMarketArea,
         phone: vPhone,
         note: vNote,
@@ -573,6 +603,11 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || null;
   const vDistricts = useMemo(() => findDistrictsByDivision(vDivision), [vDivision]);
+  const vUpazilas = useMemo(() => getUpazilasByDistrict(vDistrict), [vDistrict]);
+  const vUnions = useMemo(
+    () => getUnionsByDistrictAndUpazila(vDistrict, vUpazila),
+    [vDistrict, vUpazila]
+  );
 
   const renderFilterControls = () => (
     <div className="space-y-5">
@@ -752,10 +787,10 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             <div className="lg:col-span-7 space-y-4">
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-emerald-700 tracking-wide">
+                <p className="text-xs font-semibold text-emerald-700 tracking-wide tabular-nums">
                   {isBn
-                    ? `বাংলাদেশের ${ALL_DISTRICT_COUNT} জেলায় B2B পার্টস মার্কেট`
-                    : `Bangladesh B2B Parts Exchange · ${ALL_DISTRICT_COUNT} Districts`}
+                    ? `বাংলাদেশের ${geoTotals.divisions} বিভাগ · ${geoTotals.districts} জেলা · ${geoTotals.upazilas} উপজেলা/থানা · ${geoTotals.unions.toLocaleString()} ইউনিয়ন`
+                    : `${geoTotals.divisions} Divisions · ${geoTotals.districts} Districts · ${geoTotals.upazilas} Upazilas/Thanas · ${geoTotals.unions.toLocaleString()} Unions`}
                 </p>
                 <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#0B1F4D] leading-tight">
                   {isBn
@@ -951,7 +986,9 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               <button
                 type="button"
-                onClick={() => setLocationFilter({ division: '', district: '', area: '' })}
+                onClick={() =>
+                  setLocationFilter({ division: '', district: '', upazila: '', unionName: '', area: '' })
+                }
                 className={`px-3 py-1.5 text-xs font-medium rounded-md border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   !locationFilter.division
                     ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
@@ -972,6 +1009,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                       setLocationFilter({
                         division: m.division,
                         district: m.district,
+                        upazila: '',
+                        unionName: '',
                         area: m.area,
                       })
                     }
@@ -1000,6 +1039,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                         setLocationFilter({
                           division: div.nameEn,
                           district: '',
+                          upazila: '',
+                          unionName: '',
                           area: '',
                         })
                       }
@@ -1153,7 +1194,9 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                           <div className="p-4 flex-1 flex flex-col gap-2">
                             <div className="text-[11px] text-slate-500 flex items-center gap-1 min-w-0 truncate">
                               <span className="truncate font-medium text-slate-600">
-                                {item.area ? `${item.district} · ${item.area}` : item.district}
+                                {[item.district, item.upazila || item.area]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </span>
                               <span aria-hidden="true">·</span>
                               <span className="shrink-0">
@@ -1769,6 +1812,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                       setVDivision(e.target.value);
                       const d = findDistrictsByDivision(e.target.value);
                       setVDistrict(d[0]?.nameEn || '');
+                      setVUpazila('');
+                      setVUnionName('');
                     }}
                     className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
                   >
@@ -1785,12 +1830,56 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                   </label>
                   <select
                     value={vDistrict}
-                    onChange={(e) => setVDistrict(e.target.value)}
+                    onChange={(e) => {
+                      setVDistrict(e.target.value);
+                      setVUpazila('');
+                      setVUnionName('');
+                    }}
                     className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
                   >
                     {vDistricts.map((dist) => (
                       <option key={dist.nameEn} value={dist.nameEn}>
                         {dist.nameEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Upazila / Thana
+                  </label>
+                  <select
+                    value={vUpazila}
+                    onChange={(e) => {
+                      setVUpazila(e.target.value);
+                      setVUnionName('');
+                    }}
+                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="">Select Upazila / Thana</option>
+                    {vUpazilas.map((u) => (
+                      <option key={u.id} value={u.nameEn}>
+                        {u.nameEn} ({u.nameBn})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Union / Ward / Thana
+                  </label>
+                  <select
+                    value={vUnionName}
+                    disabled={!vUpazila || vUnions.length === 0}
+                    onChange={(e) => setVUnionName(e.target.value)}
+                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
+                  >
+                    <option value="">
+                      {!vUpazila ? 'Select Upazila first' : vUnions.length === 0 ? 'Not listed' : 'Select Union / Ward'}
+                    </option>
+                    {vUnions.map((un) => (
+                      <option key={un.id} value={un.nameEn}>
+                        {un.nameEn} ({un.nameBn})
                       </option>
                     ))}
                   </select>

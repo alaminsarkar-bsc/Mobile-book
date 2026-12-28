@@ -3,6 +3,8 @@ import { Camera, Loader2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
 import {
   BANGLADESH_DIVISIONS,
   findDistrictsByDivision,
+  getUnionsByDistrictAndUpazila,
+  getUpazilasByDistrict,
 } from '../../data/bangladeshLocations';
 import {
   compressPartsImageToDataUrl,
@@ -70,6 +72,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
     useState<PartsDeliveryOption>('both');
   const [division, setDivision] = useState('Dhaka');
   const [district, setDistrict] = useState('Dhaka');
+  const [upazila, setUpazila] = useState('');
+  const [unionName, setUnionName] = useState('');
   const [area, setArea] = useState('');
   const [description, setDescription] = useState('');
   const [sellerName, setSellerName] = useState(userDisplayName);
@@ -102,6 +106,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setDeliveryOption(editingListing.deliveryOption);
       setDivision(editingListing.division);
       setDistrict(editingListing.district);
+      setUpazila(editingListing.upazila || '');
+      setUnionName(editingListing.unionName || '');
       setArea(editingListing.area);
       setDescription(editingListing.description);
       setSellerName(editingListing.sellerName);
@@ -130,6 +136,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setDeliveryOption('both');
       setDivision(initDiv);
       setDistrict(defaultDistrict || 'Dhaka');
+      setUpazila('');
+      setUnionName('');
       setArea('');
       setDescription('');
       setSellerName(userDisplayName || '');
@@ -153,6 +161,12 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
     const found = districts.find((d) => d.nameEn === district);
     return found ? found.popularMarkets : [];
   }, [districts, district]);
+
+  const upazilas = useMemo(() => getUpazilasByDistrict(district), [district]);
+  const unions = useMemo(
+    () => getUnionsByDistrictAndUpazila(district, upazila),
+    [district, upazila]
+  );
 
   if (!open) return null;
 
@@ -239,6 +253,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           deliveryOption,
           division,
           district,
+          upazila,
+          unionName,
           area: area.trim(),
           description: description.trim(),
           imageUrl,
@@ -270,6 +286,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           deliveryOption,
           division,
           district,
+          upazila,
+          unionName,
           area,
           description,
           imageUrl,
@@ -577,8 +595,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
             </div>
           </div>
 
-          {/* Location */}
-          <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Location: Division -> District -> Upazila/Thana -> Union -> Market */}
+          <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Division *
@@ -590,6 +608,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                   setDivision(nextDiv);
                   const list = findDistrictsByDivision(nextDiv);
                   setDistrict(list[0]?.nameEn || '');
+                  setUpazila('');
+                  setUnionName('');
                   setArea('');
                 }}
                 className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F4D] text-slate-900"
@@ -609,6 +629,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                 value={district}
                 onChange={(e) => {
                   setDistrict(e.target.value);
+                  setUpazila('');
+                  setUnionName('');
                   setArea('');
                 }}
                 className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F4D] text-slate-900"
@@ -622,7 +644,47 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Market / Area
+                Upazila / Thana
+              </label>
+              <select
+                value={upazila}
+                onChange={(e) => {
+                  setUpazila(e.target.value);
+                  setUnionName('');
+                }}
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#0B1F4D] text-slate-900"
+              >
+                <option value="">All / Any Upazila</option>
+                {upazilas.map((u) => (
+                  <option key={u.id} value={u.nameEn}>
+                    {u.nameEn} ({u.nameBn})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Union / Ward / Thana
+              </label>
+              <select
+                value={unionName}
+                disabled={!upazila || unions.length === 0}
+                onChange={(e) => setUnionName(e.target.value)}
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50 disabled:text-slate-400 focus:outline-none focus:border-[#0B1F4D] text-slate-900"
+              >
+                <option value="">
+                  {!upazila ? 'Select Upazila first' : unions.length === 0 ? 'Not listed' : 'All / Any Union'}
+                </option>
+                {unions.map((un) => (
+                  <option key={un.id} value={un.nameEn}>
+                    {un.nameEn} ({un.nameBn})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2 lg:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Market / Bazar / Road (Optional)
               </label>
               <input
                 type="text"
@@ -630,7 +692,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                 maxLength={PARTS_LIMITS.areaMax}
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
-                placeholder="e.g. Motaleb Plaza"
+                placeholder="e.g. Motaleb Plaza, Station Road, New Market"
                 className="w-full h-10 px-3.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0B1F4D] text-slate-900"
               />
               <datalist id="parts-area-list">

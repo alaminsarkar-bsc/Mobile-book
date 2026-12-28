@@ -72,6 +72,8 @@ export interface PartsListingRecord {
   deliveryOption: PartsDeliveryOption;
   division: string;
   district: string;
+  upazila?: string;
+  unionName?: string;
   area: string;
   description: string;
   imageUrl: string;
@@ -99,6 +101,8 @@ export interface PartsSellerVerificationRecord {
   shopName: string;
   division: string;
   district: string;
+  upazila?: string;
+  unionName?: string;
   marketArea: string;
   phone: string;
   note: string;

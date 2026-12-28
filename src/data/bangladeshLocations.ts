@@ -1,3 +1,11 @@
+import {
+  getAllDistrict,
+  getAllDivision,
+  getAllUnion,
+  getAllUpazila,
+  type AdminUnit,
+} from 'bd-divisions-to-unions';
+
 export interface BdDivision {
   id: string;
   nameEn: string;
@@ -9,6 +17,25 @@ export interface BdDistrict {
   nameEn: string;
   nameBn: string;
   popularMarkets: string[];
+}
+
+export interface BdAdminItem {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+}
+
+export interface LocationSearchHit {
+  level: 'district' | 'upazila' | 'union' | 'market';
+  division: string;
+  district: string;
+  districtBn: string;
+  upazila: string;
+  upazilaBn: string;
+  unionName: string;
+  unionBn: string;
+  area: string;
+  count: number;
 }
 
 export const BANGLADESH_DIVISIONS: BdDivision[] = [
@@ -170,10 +197,230 @@ export const TOP_MOBILE_MARKETS: TopMarketShortcut[] = [
   { label: 'Satmatha', division: 'Rajshahi', district: 'Bogura', area: 'Satmatha' },
 ];
 
+// Normalize minor spelling differences between display labels and official BBS geocode dataset
+const DISTRICT_ALIAS_TO_GEO: Record<string, string> = {
+  barishal: 'barisal',
+  cumilla: 'comilla',
+  "cox's bazar": 'coxsbazar',
+  coxsbazar: 'coxsbazar',
+  jhalokati: 'jhalakathi',
+  chattogram: 'chattogram',
+  chattagram: 'chattogram',
+};
+
+const TITLE_CORRECTIONS: Record<string, string> = {
+  'Dhaka South City Corporat': 'Dhaka South City Corp.',
+  'Dhaka North City Corporat': 'Dhaka North City Corp.',
+  'tejgao ca': 'Tejgaon CA',
+  'kotoyali': 'Kotwali',
+  'khilgao': 'Khilgaon',
+  'kadamtoli': 'Kadamtali',
+  'hazaribag': 'Hazaribagh',
+  'Kamrangirchor': 'Kamrangirchar',
+  'shahali': 'Shah Ali',
+};
+
+function cleanAdminTitle(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (TITLE_CORRECTIONS[trimmed]) return TITLE_CORRECTIONS[trimmed];
+  if (trimmed === trimmed.toLowerCase()) {
+    return trimmed
+      .split(/\s+/)
+      .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1) : ''))
+      .join(' ');
+  }
+  return trimmed;
+}
+
+function normalizeDistrictKey(name: string): string {
+  const lower = name.trim().toLowerCase();
+  return DISTRICT_ALIAS_TO_GEO[lower] || lower;
+}
+
+// Lazily build indexed maps for instant sub-millisecond cascade & search
+interface IndexedUnionRecord {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+  upazilaId: string;
+  upazilaEn: string;
+  upazilaBn: string;
+  districtEn: string;
+  districtBn: string;
+  divisionEn: string;
+  divisionBn: string;
+  searchKey: string;
+}
+
+interface IndexedUpazilaRecord {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+  districtId: string;
+  districtEn: string;
+  districtBn: string;
+  divisionEn: string;
+  divisionBn: string;
+  unions: BdAdminItem[];
+  searchKey: string;
+}
+
+let cachedIndex: {
+  upazilasByDistrictKey: Record<string, IndexedUpazilaRecord[]>;
+  allUpazilas: IndexedUpazilaRecord[];
+  allUnions: IndexedUnionRecord[];
+  upazilaCount: number;
+  unionCount: number;
+} | null = null;
+
+function buildGeoIndex() {
+  if (cachedIndex) return cachedIndex;
+
+  const divsEn = getAllDivision('en');
+  const divsBn = getAllDivision();
+  const distMapEn = getAllDistrict('en');
+  const distMapBn = getAllDistrict();
+  const upzMapEn = getAllUpazila('en');
+  const upzMapBn = getAllUpazila();
+  const unionMapEn = getAllUnion('en');
+  const unionMapBn = getAllUnion();
+
+  // Map canonical division/district display labels from BANGLADESH_DIVISIONS
+  const canonicalDivById: Record<string, { nameEn: string; nameBn: string }> = {};
+  const divBnById: Record<string, string> = {};
+  for (const d of divsBn) divBnById[String(d.value)] = d.title;
+
+  for (const d of divsEn) {
+    const id = String(d.value);
+    const rawEn = d.title === 'Barisal' ? 'Barishal' : d.title === 'Chattagram' ? 'Chattogram' : d.title;
+    canonicalDivById[id] = {
+      nameEn: rawEn,
+      nameBn: divBnById[id] || rawEn,
+    };
+  }
+
+  const canonicalDistInfoByNormKey: Record<string, { nameEn: string; nameBn: string; divEn: string; divBn: string }> = {};
+  for (const div of BANGLADESH_DIVISIONS) {
+    for (const dist of div.districts) {
+      canonicalDistInfoByNormKey[normalizeDistrictKey(dist.nameEn)] = {
+        nameEn: dist.nameEn,
+        nameBn: dist.nameBn,
+        divEn: div.nameEn,
+        divBn: div.nameBn,
+      };
+    }
+  }
+
+  const upazilasByDistrictKey: Record<string, IndexedUpazilaRecord[]> = {};
+  const allUpazilas: IndexedUpazilaRecord[] = [];
+  const allUnions: IndexedUnionRecord[] = [];
+
+  for (const divEn of divsEn) {
+    const divId = String(divEn.value);
+    const divInfo = canonicalDivById[divId] || { nameEn: divEn.title, nameBn: divEn.title };
+    const distsEn: AdminUnit[] = distMapEn[divId] || [];
+    const distsBn: AdminUnit[] = distMapBn[divId] || [];
+    const distBnById: Record<string, string> = {};
+    for (const dbn of distsBn) distBnById[String(dbn.value)] = dbn.title;
+
+    for (const distEn of distsEn) {
+      const distId = String(distEn.value);
+      const normKey = normalizeDistrictKey(distEn.title);
+      const canonical = canonicalDistInfoByNormKey[normKey];
+      const distNameEn = canonical?.nameEn || distEn.title;
+      const distNameBn = canonical?.nameBn || distBnById[distId] || distEn.title;
+      const divisionEn = canonical?.divEn || divInfo.nameEn;
+      const divisionBn = canonical?.divBn || divInfo.nameBn;
+
+      const uListEn: AdminUnit[] = upzMapEn[distId] || [];
+      const uListBn: AdminUnit[] = upzMapBn[distId] || [];
+      const uBnById: Record<string, string> = {};
+      for (const ubn of uListBn) uBnById[String(ubn.value)] = ubn.title;
+
+      const indexedUpzList: IndexedUpazilaRecord[] = [];
+      for (const uEn of uListEn) {
+        const upzId = String(uEn.value);
+        const upzNameEn = cleanAdminTitle(uEn.title);
+        const upzNameBn = (uBnById[upzId] || upzNameEn).trim();
+
+        const rawUnionsEn: AdminUnit[] = unionMapEn[upzId] || [];
+        const rawUnionsBn: AdminUnit[] = unionMapBn[upzId] || [];
+        const unBnById: Record<string, string> = {};
+        for (const unbn of rawUnionsBn) unBnById[String(unbn.value)] = unbn.title;
+
+        const unions: BdAdminItem[] = rawUnionsEn.map((unEn) => {
+          const unId = String(unEn.value);
+          const unNameEn = cleanAdminTitle(unEn.title);
+          const unNameBn = (unBnById[unId] || unNameEn).trim();
+          allUnions.push({
+            id: unId,
+            nameEn: unNameEn,
+            nameBn: unNameBn,
+            upazilaId: upzId,
+            upazilaEn: upzNameEn,
+            upazilaBn: upzNameBn,
+            districtEn: distNameEn,
+            districtBn: distNameBn,
+            divisionEn,
+            divisionBn,
+            searchKey: `${unNameEn} ${unNameBn} ${upzNameEn} ${upzNameBn} ${distNameEn} ${distNameBn}`.toLowerCase(),
+          });
+          return { id: unId, nameEn: unNameEn, nameBn: unNameBn };
+        });
+
+        unions.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+
+        const rec: IndexedUpazilaRecord = {
+          id: upzId,
+          nameEn: upzNameEn,
+          nameBn: upzNameBn,
+          districtId: distId,
+          districtEn: distNameEn,
+          districtBn: distNameBn,
+          divisionEn,
+          divisionBn,
+          unions,
+          searchKey: `${upzNameEn} ${upzNameBn} ${distNameEn} ${distNameBn} ${divisionEn} ${divisionBn}`.toLowerCase(),
+        };
+        indexedUpzList.push(rec);
+        allUpazilas.push(rec);
+      }
+
+      indexedUpzList.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
+      upazilasByDistrictKey[normKey] = indexedUpzList;
+    }
+  }
+
+  cachedIndex = {
+    upazilasByDistrictKey,
+    allUpazilas,
+    allUnions,
+    upazilaCount: allUpazilas.length,
+    unionCount: allUnions.length,
+  };
+  return cachedIndex;
+}
+
 export const ALL_DISTRICT_COUNT = BANGLADESH_DIVISIONS.reduce(
   (sum, d) => sum + d.districts.length,
   0
 );
+
+export function getAdminHierarchyTotals(): {
+  divisions: number;
+  districts: number;
+  upazilas: number;
+  unions: number;
+} {
+  const idx = buildGeoIndex();
+  return {
+    divisions: BANGLADESH_DIVISIONS.length,
+    districts: ALL_DISTRICT_COUNT,
+    upazilas: idx.upazilaCount,
+    unions: idx.unionCount,
+  };
+}
 
 export function findDistrictsByDivision(divisionNameEn: string): BdDistrict[] {
   const found = BANGLADESH_DIVISIONS.find((d) => d.nameEn === divisionNameEn);
@@ -189,6 +436,129 @@ export function findDivisionByDistrict(districtNameEn: string): string {
   return 'Dhaka';
 }
 
+export function getUpazilasByDistrict(districtNameEn: string): BdAdminItem[] {
+  if (!districtNameEn) return [];
+  const idx = buildGeoIndex();
+  const list = idx.upazilasByDistrictKey[normalizeDistrictKey(districtNameEn)] || [];
+  return list.map((u) => ({ id: u.id, nameEn: u.nameEn, nameBn: u.nameBn }));
+}
+
+export function getUnionsByDistrictAndUpazila(
+  districtNameEn: string,
+  upazilaNameEn: string
+): BdAdminItem[] {
+  if (!districtNameEn || !upazilaNameEn) return [];
+  const idx = buildGeoIndex();
+  const list = idx.upazilasByDistrictKey[normalizeDistrictKey(districtNameEn)] || [];
+  const target = upazilaNameEn.trim().toLowerCase();
+  const found = list.find(
+    (u) => u.nameEn.toLowerCase() === target || u.nameBn === upazilaNameEn.trim()
+  );
+  return found ? found.unions : [];
+}
+
+export function searchBangladeshLocations(
+  query: string,
+  listingCountsByDistrict: Record<string, number>,
+  maxResults = 40
+): LocationSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const idx = buildGeoIndex();
+  const hits: LocationSearchHit[] = [];
+
+  // 1. Districts & popular mobile markets
+  for (const div of BANGLADESH_DIVISIONS) {
+    for (const dist of div.districts) {
+      const distMatch =
+        dist.nameEn.toLowerCase().includes(q) ||
+        dist.nameBn.toLowerCase().includes(q) ||
+        div.nameEn.toLowerCase().includes(q) ||
+        div.nameBn.toLowerCase().includes(q);
+      if (distMatch) {
+        hits.push({
+          level: 'district',
+          division: div.nameEn,
+          district: dist.nameEn,
+          districtBn: dist.nameBn,
+          upazila: '',
+          upazilaBn: '',
+          unionName: '',
+          unionBn: '',
+          area: '',
+          count: listingCountsByDistrict[dist.nameEn] || 0,
+        });
+      }
+      for (const market of dist.popularMarkets) {
+        if (market.toLowerCase().includes(q)) {
+          hits.push({
+            level: 'market',
+            division: div.nameEn,
+            district: dist.nameEn,
+            districtBn: dist.nameBn,
+            upazila: '',
+            upazilaBn: '',
+            unionName: '',
+            unionBn: '',
+            area: market,
+            count: listingCountsByDistrict[dist.nameEn] || 0,
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Upazilas / Thanas (504+)
+  if (hits.length < maxResults) {
+    for (const u of idx.allUpazilas) {
+      if (
+        u.nameEn.toLowerCase().includes(q) ||
+        u.nameBn.toLowerCase().includes(q)
+      ) {
+        hits.push({
+          level: 'upazila',
+          division: u.divisionEn,
+          district: u.districtEn,
+          districtBn: u.districtBn,
+          upazila: u.nameEn,
+          upazilaBn: u.nameBn,
+          unionName: '',
+          unionBn: '',
+          area: '',
+          count: listingCountsByDistrict[u.districtEn] || 0,
+        });
+        if (hits.length >= maxResults) break;
+      }
+    }
+  }
+
+  // 3. Unions / City Thanas / Wards (4,964+)
+  if (hits.length < maxResults) {
+    for (const un of idx.allUnions) {
+      if (
+        un.nameEn.toLowerCase().includes(q) ||
+        un.nameBn.toLowerCase().includes(q)
+      ) {
+        hits.push({
+          level: 'union',
+          division: un.divisionEn,
+          district: un.districtEn,
+          districtBn: un.districtBn,
+          upazila: un.upazilaEn,
+          upazilaBn: un.upazilaBn,
+          unionName: un.nameEn,
+          unionBn: un.nameBn,
+          area: '',
+          count: listingCountsByDistrict[un.districtEn] || 0,
+        });
+        if (hits.length >= maxResults) break;
+      }
+    }
+  }
+
+  return hits.slice(0, maxResults);
+}
+
 export function formatLocationBn(district: string, area?: string): string {
   let distBn = district;
   for (const div of BANGLADESH_DIVISIONS) {
@@ -199,4 +569,17 @@ export function formatLocationBn(district: string, area?: string): string {
     }
   }
   return area && area.trim() ? `${area.trim()}, ${distBn}` : distBn;
+}
+
+export function formatSubLocation(loc: {
+  division?: string;
+  district?: string;
+  upazila?: string;
+  unionName?: string;
+  area?: string;
+}): string {
+  const parts = [loc.area, loc.unionName, loc.upazila, loc.district]
+    .map((v) => (v || '').trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : loc.division || 'Bangladesh';
 }
