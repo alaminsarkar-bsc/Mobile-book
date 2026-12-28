@@ -205,7 +205,7 @@ function isTrustedSender(event) {
   try {
     const senderUrl = event.senderFrame ? event.senderFrame.url : '';
     if (!senderUrl) return false;
-    return isInternalOrAuthUrl(senderUrl);
+    return new URL(senderUrl).origin === APP_ORIGIN;
   } catch {
     return false;
   }
@@ -442,6 +442,16 @@ function registerRemoteDeskIpc() {
   });
 }
 
+const EMBEDDED_PRIVATE_HOST = 'alaminsarkar-bsc.github.io';
+
+function isEmbeddedPrivateUrl(targetUrl) {
+  try {
+    return new URL(targetUrl).hostname.toLowerCase() === EMBEDDED_PRIVATE_HOST;
+  } catch {
+    return false;
+  }
+}
+
 function isInternalOrAuthUrl(targetUrl) {
   try {
     const u = new URL(targetUrl);
@@ -454,7 +464,7 @@ function isInternalOrAuthUrl(targetUrl) {
       host.endsWith('.web.app') ||
       host.endsWith('.run.app') ||
       host.endsWith('.pages.dev') ||
-      host === 'alaminsarkar-bsc.github.io'
+      host === EMBEDDED_PRIVATE_HOST
     );
   } catch {
     return false;
@@ -567,6 +577,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: false,
       backgroundThrottling: false,
     },
   });
@@ -621,7 +632,27 @@ function createWindow() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
 
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const key = String(input.key || '').toLowerCase();
+    if (
+      key === 'f12' ||
+      ((input.control || input.meta) && input.shift && (key === 'i' || key === 'j' || key === 'c')) ||
+      ((input.control || input.meta) && key === 'u')
+    ) {
+      event.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.on('context-menu', (event, params) => {
+    if (params && params.frameURL && isEmbeddedPrivateUrl(params.frameURL)) {
+      event.preventDefault();
+    }
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isEmbeddedPrivateUrl(url)) {
+      return { action: 'deny' };
+    }
     if (isInternalOrAuthUrl(url)) {
       return {
         action: 'allow',
@@ -635,6 +666,7 @@ function createWindow() {
             session: persistentSession,
             contextIsolation: true,
             nodeIntegration: false,
+            devTools: false,
           },
         },
       };
@@ -644,6 +676,10 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (isEmbeddedPrivateUrl(url)) {
+      // Keep strictly inside the app window; never open externally
+      return;
+    }
     if (!isInternalOrAuthUrl(url)) {
       event.preventDefault();
       void shell.openExternal(url);

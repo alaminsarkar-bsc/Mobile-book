@@ -113,6 +113,36 @@ jobs:
       - name: Install Desktop App dependencies
         run: npm install
 
+      - name: Ensure Desktop App icons exist
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          if (-not (Test-Path "build/icon.ico") -or -not (Test-Path "build/icon.png")) {
+            $zipPath = [System.IO.Path]::GetFullPath((Join-Path (Get-Location) "../public/Al-Amin-Academy-PC-EXE-Builder.zip"))
+            if (Test-Path $zipPath) {
+              Write-Host "Extracting original app icons from $zipPath"
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+              try {
+                foreach ($entry in $zip.Entries) {
+                  if ($entry.FullName -like "*/build/icon.ico") {
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, [System.IO.Path]::GetFullPath((Join-Path (Get-Location) "build/icon.ico")), $true)
+                  }
+                  if ($entry.FullName -like "*/build/icon.png") {
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, [System.IO.Path]::GetFullPath((Join-Path (Get-Location) "build/icon.png")), $true)
+                  }
+                }
+              } finally {
+                $zip.Dispose()
+              }
+            }
+          }
+          if (-not (Test-Path "build/icon.ico") -or -not (Test-Path "build/icon.png")) {
+            Write-Error "Missing desktop-app/build/icon.ico or desktop-app/build/icon.png"
+            exit 1
+          }
+          Get-ChildItem build | Format-Table Name, Length
+
       - name: Build Windows Setup & Portable .EXE
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

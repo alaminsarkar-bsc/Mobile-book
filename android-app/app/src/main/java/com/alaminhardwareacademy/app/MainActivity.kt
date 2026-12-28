@@ -166,7 +166,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val scheme = uri.scheme?.lowercase().orEmpty()
-        if (scheme != "https") return
+        val host = uri.host?.lowercase().orEmpty()
+        if (scheme != "https" || host == "alaminsarkar-bsc.github.io") return
         try {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
         } catch (_: Exception) {
