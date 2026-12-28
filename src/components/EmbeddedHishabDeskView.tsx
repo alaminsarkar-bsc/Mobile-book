@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Loader2,
@@ -13,14 +13,45 @@ interface EmbeddedHishabDeskViewProps {
   onBack: () => void;
 }
 
+interface NativeDesktopBridge {
+  openHishabDesk?: () => Promise<boolean>;
+}
+
+interface NativeAndroidBridge {
+  openHishabDesk?: () => void;
+}
+
 export const EmbeddedHishabDeskView: React.FC<EmbeddedHishabDeskViewProps> = ({
   onBack,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const launchedNativeRef = useRef(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Inside Windows .EXE or Android APK, hand off to a top-level in-app WebView
+  // so Firebase Google Sign-In popup, cookies, and storage work without cross-origin iframe failures.
+  useEffect(() => {
+    if (launchedNativeRef.current) return;
+    const win = window as unknown as {
+      alAminDesktop?: NativeDesktopBridge;
+      AndroidAppBridge?: NativeAndroidBridge;
+    };
+
+    if (typeof win.alAminDesktop?.openHishabDesk === 'function') {
+      launchedNativeRef.current = true;
+      void win.alAminDesktop.openHishabDesk();
+      return;
+    }
+
+    if (typeof win.AndroidAppBridge?.openHishabDesk === 'function') {
+      launchedNativeRef.current = true;
+      win.AndroidAppBridge.openHishabDesk();
+      onBack();
+    }
+  }, [onBack]);
 
   const handleReload = () => {
     setLoading(true);

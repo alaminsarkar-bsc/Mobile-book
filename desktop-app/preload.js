@@ -14,4 +14,6 @@ contextBridge.exposeInMainWorld('alAminDesktop', {
   minimizeWindow: () => ipcRenderer.invoke('desk:minimize-window'),
   readClipboard: () => ipcRenderer.invoke('desk:read-clipboard'),
   writeClipboard: (text) => ipcRenderer.invoke('desk:write-clipboard', String(text ?? '')),
+  openHishabDesk: () => ipcRenderer.invoke('desk:open-hishabdesk'),
+  openAcademyHome: () => ipcRenderer.invoke('desk:open-academy-home'),
 });

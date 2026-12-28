@@ -440,9 +440,37 @@ function registerRemoteDeskIpc() {
       return false;
     }
   });
+
+  ipcMain.handle('desk:open-hishabdesk', (event) => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) return false;
+    try {
+      void mainWindow.loadURL(EMBEDDED_PRIVATE_URL);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('desk:open-academy-home', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    try {
+      void mainWindow.loadURL(config.appUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 const EMBEDDED_PRIVATE_HOST = 'alaminsarkar-bsc.github.io';
+const EMBEDDED_PRIVATE_URL = 'https://alaminsarkar-bsc.github.io/AB-Combo/';
+
+function buildCleanChromeUserAgent(ua) {
+  return String(ua || '')
+    .replace(/\s+Electron\/\S+/gi, '')
+    .replace(/\s+al-amin-hardware-academy-desktop\/\S+/gi, '')
+    .trim();
+}
 
 function isEmbeddedPrivateUrl(targetUrl) {
   try {
@@ -570,7 +598,7 @@ function createWindow() {
     title: config.appTitle,
     backgroundColor: '#0B1F4D',
     icon: windowIcon,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       session: persistentSession,
@@ -581,6 +609,9 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
+
+  const cleanUa = buildCleanChromeUserAgent(mainWindow.webContents.getUserAgent());
+  mainWindow.webContents.setUserAgent(cleanUa);
 
   const menuTemplate = [
     {
@@ -601,7 +632,7 @@ function createWindow() {
         {
           label: 'HishabDesk ERP',
           click: () => {
-            if (mainWindow) mainWindow.loadURL(`${config.appUrl}?view=hishabdesk`);
+            if (mainWindow) void mainWindow.loadURL(EMBEDDED_PRIVATE_URL);
           },
         },
         {
@@ -644,8 +675,31 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('context-menu', (event, params) => {
-    if (params && params.frameURL && isEmbeddedPrivateUrl(params.frameURL)) {
+    const pageUrl = mainWindow ? mainWindow.webContents.getURL() : '';
+    if (
+      isEmbeddedPrivateUrl(pageUrl) ||
+      (params && params.frameURL && isEmbeddedPrivateUrl(params.frameURL))
+    ) {
       event.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.on('did-create-window', (childWin) => {
+    try {
+      childWin.webContents.setUserAgent(cleanUa);
+      childWin.setMenuBarVisibility(false);
+      childWin.webContents.on('before-input-event', (event, input) => {
+        const key = String(input.key || '').toLowerCase();
+        if (
+          key === 'f12' ||
+          ((input.control || input.meta) && input.shift && (key === 'i' || key === 'j' || key === 'c')) ||
+          ((input.control || input.meta) && key === 'u')
+        ) {
+          event.preventDefault();
+        }
+      });
+    } catch {
+      // Ignore child window styling errors
     }
   });
 
@@ -661,6 +715,7 @@ function createWindow() {
           modal: false,
           width: 520,
           height: 680,
+          title: 'Sign In',
           autoHideMenuBar: true,
           webPreferences: {
             session: persistentSession,

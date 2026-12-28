@@ -49,12 +49,15 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
+    private var hishabDeskContainer: LinearLayout? = null
+    private var hishabDeskWebView: WebView? = null
     private var popupContainer: LinearLayout? = null
     private var popupWebView: WebView? = null
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private val appUrl: String = BuildConfig.ACADEMY_APP_URL
     private val appHost: String = Uri.parse(appUrl).host?.lowercase().orEmpty()
+    private val hishabDeskUrl: String = "https://alaminsarkar-bsc.github.io/AB-Combo/"
     private val frameDispatchInFlight = AtomicBoolean(false)
 
     // Native Chrome Custom Tabs Google OAuth state (bypasses WebView 400/403 blocks)
@@ -354,6 +357,386 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun closeHishabDeskView() {
+        val view = hishabDeskWebView
+        val container = hishabDeskContainer
+        hishabDeskWebView = null
+        hishabDeskContainer = null
+        try {
+            CookieManager.getInstance().flush()
+        } catch (_: Exception) {
+            // Ignore flush error
+        }
+        try {
+            if (container != null) {
+                rootContainer.removeView(container)
+            }
+            view?.stopLoading()
+            view?.loadUrl("about:blank")
+            view?.destroy()
+        } catch (_: Exception) {
+            // Ignore cleanup error
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showInAppAuthPopup(resultMsg: Message?, showChromeButton: Boolean): Boolean {
+        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+        closePopupWebView()
+
+        val newPopup = WebView(this@MainActivity).apply {
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                javaScriptCanOpenWindowsAutomatically = true
+                setSupportMultipleWindows(false)
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                userAgentString = buildCleanChromeUserAgent(userAgentString)
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    v: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase().orEmpty()
+                    if (scheme == "http" || scheme == "https") {
+                        val host = uri.host.orEmpty()
+                        if (isInternalOrAuthHost(host)) {
+                            return false
+                        }
+                    }
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+
+                override fun onPageFinished(v: WebView?, url: String?) {
+                    try {
+                        CookieManager.getInstance().flush()
+                    } catch (_: Exception) {
+                        // Ignore flush error
+                    }
+                }
+
+                override fun onReceivedError(
+                    v: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        val hintText = if (showChromeButton) {
+                            "উপরের <b>Chrome</b> বাটন চেপে ব্রাউজারে খুলুন অথবা <b>✕</b> চেপে ফিরে যান।"
+                        } else {
+                            "ইন্টারনেট সংযোগ যাচাই করে আবার চেষ্টা করুন অথবা <b>✕</b> চেপে ফিরে যান।"
+                        }
+                        val failHtml = """
+                            <!doctype html>
+                            <html lang="bn">
+                            <head><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
+                            <body style="font-family:sans-serif;padding:24px;text-align:center;color:#0f172a">
+                              <h3 style="color:#0B1F4D">পেজ লোড হয়নি</h3>
+                              <p style="font-size:13px;line-height:1.6">$hintText</p>
+                            </body>
+                            </html>
+                        """.trimIndent()
+                        v?.loadDataWithBaseURL(null, failHtml, "text/html", "UTF-8", null)
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onCloseWindow(window: WebView?) {
+                    runOnUiThread { closePopupWebView() }
+                }
+            }
+        }
+
+        CookieManager.getInstance().setAcceptThirdPartyCookies(newPopup, true)
+
+        val density = resources.displayMetrics.density
+        val padH = (12 * density).toInt()
+        val padV = (8 * density).toInt()
+
+        val topBar = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF0B1F4D.toInt())
+            setPadding(padH, padV, padH, padV)
+        }
+
+        val titleView = TextView(this@MainActivity).apply {
+            text = "Sign In"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 15f
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        }
+
+        val closeBtn = Button(this@MainActivity).apply {
+            text = "✕"
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0x00000000)
+            setOnClickListener {
+                closePopupWebView()
+            }
+        }
+
+        topBar.addView(titleView)
+        if (showChromeButton) {
+            val chromeBtn = Button(this@MainActivity).apply {
+                text = "Chrome"
+                isAllCaps = false
+                textSize = 12f
+                setTextColor(0xFF0B1F4D.toInt())
+                setBackgroundColor(0xFFFFFFFF.toInt())
+                setPadding(padH, 0, padH, 0)
+                setOnClickListener {
+                    openSafeExternalHttpsUrl(appUrl)
+                    closePopupWebView()
+                }
+            }
+            topBar.addView(chromeBtn)
+        }
+        topBar.addView(closeBtn)
+
+        val container = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            addView(
+                topBar,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(
+                newPopup,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
+            )
+        }
+
+        popupWebView = newPopup
+        popupContainer = container
+        rootContainer.addView(
+            container,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        transport.webView = newPopup
+        resultMsg.sendToTarget()
+        return true
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun openHishabDeskInApp() {
+        closeHishabDeskView()
+
+        val deskWebView = WebView(this@MainActivity).apply {
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            isLongClickable = false
+            setOnLongClickListener { true }
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = true
+                setSupportZoom(false)
+                setSupportMultipleWindows(true)
+                javaScriptCanOpenWindowsAutomatically = true
+                loadWithOverviewMode = true
+                useWideViewPort = true
+                userAgentString = buildCleanChromeUserAgent(userAgentString)
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    v: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase().orEmpty()
+                    if (scheme == "http" || scheme == "https") {
+                        val host = uri.host.orEmpty()
+                        if (isInternalOrAuthHost(host)) {
+                            return false
+                        }
+                    }
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        true
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+
+                override fun onPageFinished(v: WebView?, url: String?) {
+                    try {
+                        CookieManager.getInstance().flush()
+                    } catch (_: Exception) {
+                        // Ignore flush error
+                    }
+                }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    view: WebView?,
+                    callback: ValueCallback<Array<Uri>>?,
+                    params: FileChooserParams?
+                ): Boolean {
+                    filePathCallback?.onReceiveValue(null)
+                    filePathCallback = callback
+                    return try {
+                        val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        filePathCallback?.onReceiveValue(null)
+                        filePathCallback = null
+                        false
+                    }
+                }
+
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    val req = request ?: return
+                    val needed = mutableListOf<String>()
+                    req.resources.forEach { res ->
+                        if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE &&
+                            !hasPermission(Manifest.permission.CAMERA)
+                        ) {
+                            needed.add(Manifest.permission.CAMERA)
+                        }
+                        if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE &&
+                            !hasPermission(Manifest.permission.RECORD_AUDIO)
+                        ) {
+                            needed.add(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                    if (needed.isEmpty()) {
+                        runOnUiThread { req.grant(req.resources) }
+                    } else {
+                        pendingWebPermissionRequest = req
+                        runtimePermissionLauncher.launch(needed.toTypedArray())
+                    }
+                }
+
+                override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?
+                ): Boolean {
+                    return showInAppAuthPopup(resultMsg, showChromeButton = false)
+                }
+
+                override fun onCloseWindow(window: WebView?) {
+                    runOnUiThread { closePopupWebView() }
+                }
+            }
+        }
+
+        CookieManager.getInstance().setAcceptThirdPartyCookies(deskWebView, true)
+
+        val density = resources.displayMetrics.density
+        val padH = (10 * density).toInt()
+        val padV = (6 * density).toInt()
+
+        val topBar = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF0B1F4D.toInt())
+            setPadding(padH, padV, padH, padV)
+        }
+
+        val backBtn = Button(this@MainActivity).apply {
+            text = "← Back"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0x28FFFFFF)
+            setPadding((10 * density).toInt(), 0, (10 * density).toInt(), 0)
+            setOnClickListener {
+                closeHishabDeskView()
+            }
+        }
+
+        val titleView = TextView(this@MainActivity).apply {
+            text = "HishabDesk ERP"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 14f
+            setPadding((10 * density).toInt(), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        }
+
+        val reloadBtn = Button(this@MainActivity).apply {
+            text = "↻"
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0x00000000)
+            setOnClickListener {
+                deskWebView.reload()
+            }
+        }
+
+        topBar.addView(backBtn)
+        topBar.addView(titleView)
+        topBar.addView(reloadBtn)
+
+        val container = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFFFFFF.toInt())
+            addView(
+                topBar,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(
+                deskWebView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
+            )
+        }
+
+        hishabDeskWebView = deskWebView
+        hishabDeskContainer = container
+        rootContainer.addView(
+            container,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        deskWebView.loadUrl(hishabDeskUrl)
+    }
+
     private fun isTrustedCaptureOrigin(): Boolean {
         val currentUrl = webView.url ?: return false
         val uri = Uri.parse(currentUrl)
@@ -479,6 +862,14 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (!isTrustedCaptureOrigin()) return@runOnUiThread
                 openSafeExternalHttpsUrl(target)
+            }
+        }
+
+        @JavascriptInterface
+        fun openHishabDesk() {
+            runOnUiThread {
+                if (!isTrustedCaptureOrigin()) return@runOnUiThread
+                openHishabDeskInApp()
             }
         }
     }
@@ -650,167 +1041,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            @SuppressLint("SetJavaScriptEnabled")
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
                 isUserGesture: Boolean,
                 resultMsg: Message?
             ): Boolean {
-                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                closePopupWebView()
-
-                val newPopup = WebView(this@MainActivity).apply {
-                    setBackgroundColor(0xFFFFFFFF.toInt())
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        databaseEnabled = true
-                        javaScriptCanOpenWindowsAutomatically = true
-                        setSupportMultipleWindows(false)
-                        loadWithOverviewMode = true
-                        useWideViewPort = true
-                        userAgentString = buildCleanChromeUserAgent(userAgentString)
-                    }
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            v: WebView?,
-                            request: WebResourceRequest?
-                        ): Boolean {
-                            val uri = request?.url ?: return false
-                            val scheme = uri.scheme?.lowercase().orEmpty()
-                            if (scheme == "http" || scheme == "https") {
-                                val host = uri.host.orEmpty()
-                                if (isInternalOrAuthHost(host)) {
-                                    return false
-                                }
-                            }
-                            return try {
-                                startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                true
-                            } catch (_: Exception) {
-                                true
-                            }
-                        }
-
-                        override fun onPageFinished(v: WebView?, url: String?) {
-                            try {
-                                CookieManager.getInstance().flush()
-                            } catch (_: Exception) {
-                                // Ignore flush error
-                            }
-                        }
-
-                        override fun onReceivedError(
-                            v: WebView?,
-                            request: WebResourceRequest?,
-                            error: WebResourceError?
-                        ) {
-                            if (request?.isForMainFrame == true) {
-                                val failHtml = """
-                                    <!doctype html>
-                                    <html lang="bn">
-                                    <head><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
-                                    <body style="font-family:sans-serif;padding:24px;text-align:center;color:#0f172a">
-                                      <h3 style="color:#0B1F4D">পেজ লোড হয়নি</h3>
-                                      <p style="font-size:13px;line-height:1.6">উপরের <b>Chrome</b> বাটন চেপে ব্রাউজারে খুলুন অথবা <b>✕</b> চেপে ফিরে যান।</p>
-                                    </body>
-                                    </html>
-                                """.trimIndent()
-                                v?.loadDataWithBaseURL(null, failHtml, "text/html", "UTF-8", null)
-                            }
-                        }
-                    }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onCloseWindow(window: WebView?) {
-                            runOnUiThread { closePopupWebView() }
-                        }
-                    }
-                }
-
-                CookieManager.getInstance().setAcceptThirdPartyCookies(newPopup, true)
-
-                val density = resources.displayMetrics.density
-                val padH = (12 * density).toInt()
-                val padV = (8 * density).toInt()
-
-                val topBar = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundColor(0xFF0B1F4D.toInt())
-                    setPadding(padH, padV, padH, padV)
-                }
-
-                val titleView = TextView(this@MainActivity).apply {
-                    text = "Sign In"
-                    setTextColor(0xFFFFFFFF.toInt())
-                    textSize = 15f
-                    layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f
-                    )
-                }
-
-                val chromeBtn = Button(this@MainActivity).apply {
-                    text = "Chrome"
-                    isAllCaps = false
-                    textSize = 12f
-                    setTextColor(0xFF0B1F4D.toInt())
-                    setBackgroundColor(0xFFFFFFFF.toInt())
-                    setPadding(padH, 0, padH, 0)
-                    setOnClickListener {
-                        openSafeExternalHttpsUrl(appUrl)
-                        closePopupWebView()
-                    }
-                }
-
-                val closeBtn = Button(this@MainActivity).apply {
-                    text = "✕"
-                    textSize = 15f
-                    setTextColor(0xFFFFFFFF.toInt())
-                    setBackgroundColor(0x00000000)
-                    setOnClickListener {
-                        closePopupWebView()
-                    }
-                }
-
-                topBar.addView(titleView)
-                topBar.addView(chromeBtn)
-                topBar.addView(closeBtn)
-
-                val container = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setBackgroundColor(0xFFFFFFFF.toInt())
-                    addView(
-                        topBar,
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        )
-                    )
-                    addView(
-                        newPopup,
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            0,
-                            1f
-                        )
-                    )
-                }
-
-                popupWebView = newPopup
-                popupContainer = container
-                rootContainer.addView(
-                    container,
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                )
-                transport.webView = newPopup
-                resultMsg.sendToTarget()
-                return true
+                return showInAppAuthPopup(resultMsg, showChromeButton = true)
             }
 
             override fun onCloseWindow(window: WebView?) {
@@ -821,11 +1058,18 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val activePopup = popupWebView
+                val activeDesk = hishabDeskWebView
                 if (activePopup != null) {
                     if (activePopup.canGoBack()) {
                         activePopup.goBack()
                     } else {
                         closePopupWebView()
+                    }
+                } else if (activeDesk != null) {
+                    if (activeDesk.canGoBack()) {
+                        activeDesk.goBack()
+                    } else {
+                        closeHishabDeskView()
                     }
                 } else if (webView.canGoBack()) {
                     webView.goBack()
@@ -885,6 +1129,7 @@ class MainActivity : AppCompatActivity() {
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
         closePopupWebView()
+        closeHishabDeskView()
         webView.destroy()
         super.onDestroy()
     }
