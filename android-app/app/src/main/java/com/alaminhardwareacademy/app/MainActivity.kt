@@ -443,6 +443,14 @@ class MainActivity : AppCompatActivity() {
                 stopScreenCaptureService()
             }
         }
+
+        @JavascriptInterface
+        fun moveToBackground() {
+            runOnUiThread {
+                if (!isTrustedCaptureOrigin()) return@runOnUiThread
+                moveTaskToBack(true)
+            }
+        }
     }
 
     private inner class AndroidAppBridge {
@@ -843,6 +851,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (ScreenCaptureService.isRunning && ::webView.isInitialized && !isDestroyed) {
+            try {
+                webView.resumeTimers()
+            } catch (_: Exception) {
+                // Ignore timer resume error
+            }
+        }
         try {
             CookieManager.getInstance().flush()
         } catch (_: Exception) {

@@ -400,6 +400,27 @@ function registerRemoteDeskIpc() {
     }
   });
 
+  ipcMain.handle('desk:minimize-window', (event) => {
+    if (!isTrustedSender(event) || !mainWindow || mainWindow.isDestroyed()) {
+      return false;
+    }
+    try {
+      if (isMiniWindow) {
+        mainWindow.setAlwaysOnTop(false);
+        isMiniWindow = false;
+      }
+      if (mainWindow.isFullScreen()) {
+        mainWindow.setFullScreen(false);
+      }
+      if (!mainWindow.isMinimized()) {
+        mainWindow.minimize();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   ipcMain.handle('desk:read-clipboard', (event) => {
     if (!isTrustedSender(event)) return { ok: false, text: '' };
     try {
@@ -545,6 +566,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false,
     },
   });
 

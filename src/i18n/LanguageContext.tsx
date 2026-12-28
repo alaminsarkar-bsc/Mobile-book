@@ -342,13 +342,12 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       dismissLabel: 'আপডেট বার্তা বন্ধ করুন',
     },
     desk: {
-      sharingTitle: 'আপনার স্ক্রিন সরাসরি শেয়ার হচ্ছে',
-      sharingDesc:
-        'ডাবল স্ক্রিন (ইনফিনিটি মিরর) বন্ধ রাখতে এই উইন্ডোতে আপনার নিজের স্ক্রিনের প্রিভিউ লুকানো রাখা হয়েছে। এখন আপনি অন্য অ্যাপ বা উইন্ডোতে স্বাভাবিকভাবে কাজ করুন — পার্টনার সব পরিষ্কার দেখতে পাবে।',
-      showPreview: 'প্রিভিউ দেখান',
-      hidePreview: 'প্রিভিউ লুকান',
+      sharingTitle: 'স্ক্রিন শেয়ার চালু আছে',
+      sharingDesc: 'অন্য অ্যাপে যান — পুরো স্ক্রিন শেয়ার হচ্ছে।',
+      showPreview: 'প্রিভিউ',
+      hidePreview: 'লুকান',
       chatAndFiles: 'চ্যাট ও ফাইল',
-      stopSharing: 'শেয়ার বন্ধ করুন',
+      stopSharing: 'বন্ধ করুন',
     },
   },
   en: {
@@ -508,13 +507,12 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       dismissLabel: 'Dismiss update notice',
     },
     desk: {
-      sharingTitle: 'Your screen is being shared live',
-      sharingDesc:
-        'To prevent an infinite mirror loop, your local preview is hidden here. Switch to any other app or window normally — your partner can see your screen clearly.',
-      showPreview: 'Show Preview',
-      hidePreview: 'Hide Preview',
+      sharingTitle: 'Screen Sharing Live',
+      sharingDesc: 'Switch to any app — your full screen is shared.',
+      showPreview: 'Preview',
+      hidePreview: 'Hide',
       chatAndFiles: 'Chat & Files',
-      stopSharing: 'Stop Sharing',
+      stopSharing: 'Stop',
     },
   },
   hi: {
@@ -674,13 +672,12 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       dismissLabel: 'अपडेट संदेश बंद करें',
     },
     desk: {
-      sharingTitle: 'आपकी स्क्रीन लाइव शेयर हो रही है',
-      sharingDesc:
-        'डबल स्क्रीन (इन्फिनिटी मिरर) रोकने के लिए यहां आपका प्रीव्यू छिपाया गया है। अब आप किसी भी अन्य ऐप या विंडो में काम करें — पार्टनर को आपकी स्क्रीन साफ दिखाई देगी।',
-      showPreview: 'प्रीव्यू दिखाएं',
-      hidePreview: 'प्रीव्यू छिपाएं',
-      chatAndFiles: 'चैट और फ़ाइलें',
-      stopSharing: 'शेयर बंद करें',
+      sharingTitle: 'स्क्रीन शेयर चालू है',
+      sharingDesc: 'किसी भी ऐप में जाएं — पूरी स्क्रीन शेयर हो रही है।',
+      showPreview: 'प्रीव्यू',
+      hidePreview: 'छिपाएं',
+      chatAndFiles: 'चैट व फ़ाइल',
+      stopSharing: 'बंद करें',
     },
   },
   ur: {
@@ -840,13 +837,12 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationStrings> = {
       dismissLabel: 'اپ ڈیٹ نوٹس بند کریں',
     },
     desk: {
-      sharingTitle: 'آپ کی اسکرین لائیو شیئر ہو رہی ہے',
-      sharingDesc:
-        'ڈبل اسکرین (انفینٹی مرر) روکنے کے لیے یہاں آپ کا پریویو چھپایا گیا ہے۔ اب کسی بھی دوسری ایپ یا ونڈو میں کام کریں — پارٹنر کو اسکرین صاف نظر آئے گی۔',
-      showPreview: 'پریویو دکھائیں',
-      hidePreview: 'پریویو چھپائیں',
-      chatAndFiles: 'چیٹ اور فائلیں',
-      stopSharing: 'شیئر بند کریں',
+      sharingTitle: 'اسکرین شیئر جاری ہے',
+      sharingDesc: 'کسی بھی ایپ پر جائیں — پوری اسکرین شیئر ہو رہی ہے۔',
+      showPreview: 'پریویو',
+      hidePreview: 'چھپائیں',
+      chatAndFiles: 'چیٹ و فائل',
+      stopSharing: 'بند کریں',
     },
   },
 };

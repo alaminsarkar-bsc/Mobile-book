@@ -128,6 +128,7 @@ export interface AndroidScreenCaptureBridge {
   isCapturing: () => boolean;
   startCapture: () => void;
   stopCapture: () => void;
+  moveToBackground?: () => void;
 }
 
 type AndroidCaptureWindow = Window & {
@@ -167,6 +168,19 @@ export function stopAndroidMediaProjection(): void {
     } catch {
       // Ignore bridge stop error
     }
+  }
+}
+
+export function minimizeAndroidAppToBackground(): boolean {
+  const bridge = getAndroidScreenCaptureBridge();
+  if (!bridge || typeof bridge.moveToBackground !== 'function') {
+    return false;
+  }
+  try {
+    bridge.moveToBackground();
+    return true;
+  } catch {
+    return false;
   }
 }
 

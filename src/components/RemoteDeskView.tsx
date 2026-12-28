@@ -18,7 +18,6 @@ import {
   EyeOff,
   FileUp,
   History,
-  ImagePlus,
   KeyRound,
   Keyboard,
   Loader2,
@@ -73,6 +72,7 @@ import {
   MAX_CLIPBOARD_CHARS,
   MAX_FILE_TRANSFER_BYTES,
   MAX_SDP_LENGTH,
+  minimizeAndroidAppToBackground,
   openHostDeskSession,
   regenerateMyDeskId,
   removeRecentDesk,
@@ -108,6 +108,7 @@ declare global {
       setMiniWindowMode?: (enabled: boolean) => Promise<{ ok: boolean; enabled?: boolean }>;
       sendRemoteInput?: (payload: DeskDataMessage) => Promise<boolean>;
       focusWindow?: () => Promise<boolean>;
+      minimizeWindow?: () => Promise<boolean>;
       readClipboard?: () => Promise<{ ok: boolean; text: string }>;
       writeClipboard?: (text: string) => Promise<boolean>;
     };
@@ -343,7 +344,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const [isPipActive, setIsPipActive] = useState(false);
   const [isMiniWindow, setIsMiniWindow] = useState(false);
   const [mobileShareModalOpen, setMobileShareModalOpen] = useState(false);
-  const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
@@ -364,7 +364,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     'connecting'
   );
   const [incomingCall, setIncomingCall] = useState<IncomingCallRequest | null>(null);
-  const [acceptShareMode, setAcceptShareMode] = useState<'screen' | 'camera' | 'screenshot'>(
+  const [acceptShareMode, setAcceptShareMode] = useState<DeskShareMode>(
     () => (canShareDisplayScreen() ? 'screen' : 'camera')
   );
   const [acceptingCall, setAcceptingCall] = useState(false);
@@ -383,7 +383,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const standbySessionKeyRef = useRef<string>('');
   const standbyUnsubRef = useRef<(() => void) | null>(null);
   const lastRungTokenRef = useRef<string>('');
-  const acceptingIncomingCallRef = useRef<IncomingCallRequest | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -392,11 +391,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const unsubRef = useRef<(() => void) | null>(null);
-  const screenshotInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const screenshotCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const screenshotImageRef = useRef<HTMLImageElement | null>(null);
-  const screenshotTimerRef = useRef<number | null>(null);
   const answeredOfferRef = useRef<string>('');
   const appliedAnswerRef = useRef<string>('');
   const lastPointerSentRef = useRef<number>(0);
@@ -405,7 +400,9 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const chatOpenRef = useRef(false);
   const drawerTabRef = useRef<DrawerTab>('chat');
   const modeRef = useRef<DeskMode>('idle');
+  const shareModeRef = useRef<DeskShareMode>('screen');
   const phaseRef = useRef<ConnectionPhase>('idle');
+  const hasAutoMinimizedRef = useRef(false);
   const allowRemoteControlRef = useRef<boolean>(allowRemoteControl);
   const isMouseDraggingRef = useRef(false);
   const incomingFilesRef = useRef<Map<string, IncomingFileBuffer>>(new Map());
@@ -537,6 +534,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   }, [mode]);
 
   useEffect(() => {
+    shareModeRef.current = shareMode;
+  }, [shareMode]);
+
+  useEffect(() => {
     allowRemoteControlRef.current = allowRemoteControl;
   }, [allowRemoteControl]);
 
@@ -612,7 +613,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   const suppressSelfMirror =
     mode === 'hosting' &&
     shareMode === 'screen' &&
-    !isScreenshotMode &&
     !showHostScreenPreview;
 
   useEffect(() => {
@@ -737,12 +737,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         window.clearTimeout(remotePointerTimerRef.current);
         remotePointerTimerRef.current = null;
       }
-      if (screenshotTimerRef.current !== null) {
-        window.clearInterval(screenshotTimerRef.current);
-        screenshotTimerRef.current = null;
-      }
-      screenshotImageRef.current = null;
-      screenshotCanvasRef.current = null;
       transferItemsRef.current.forEach((item) => {
         if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
       });
@@ -750,10 +744,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
       sessionKeyRef.current = '';
       viewerTokenRef.current = '';
-      acceptingIncomingCallRef.current = null;
       answeredOfferRef.current = '';
       appliedAnswerRef.current = '';
       isMouseDraggingRef.current = false;
+      hasAutoMinimizedRef.current = false;
 
       setMode('idle');
       setPhase('idle');
@@ -763,7 +757,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       setHostCanBeControlled(false);
       setActiveTool('pointer');
       setTouchRightClickMode(false);
-      setIsScreenshotMode(false);
       setRemotePointer(null);
       setSelfPointer(null);
       setRipples([]);
@@ -816,9 +809,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
       transferItemsRef.current.forEach((item) => {
         if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
       });
-      if (screenshotTimerRef.current !== null) {
-        window.clearInterval(screenshotTimerRef.current);
-      }
       if (window.alAminDesktop?.setRemoteControlEnabled) {
         void window.alAminDesktop.setRemoteControlEnabled(false);
       }
@@ -1076,88 +1066,27 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     [handleIncomingData, supportsHostOsControl, sendDataMessage, syncHostControlCapability]
   );
 
-  const drawImageToCanvas = (canvas: HTMLCanvasElement, img: HTMLImageElement) => {
-    const maxEdge = 1280;
-    const w = img.naturalWidth || 1280;
-    const h = img.naturalHeight || 720;
-    const scale = Math.min(1, maxEdge / Math.max(w, h));
-    canvas.width = Math.max(320, Math.round(w * scale));
-    canvas.height = Math.max(240, Math.round(h * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  };
-
-  const handleScreenshotFileSelected = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('অনুগ্রহ করে একটি সঠিক স্ক্রিনশট বা ছবি (JPG/PNG) নির্বাচন করুন।');
+  const triggerAutoMinimizeOnHostConnect = useCallback(() => {
+    if (
+      hasAutoMinimizedRef.current ||
+      modeRef.current !== 'hosting' ||
+      shareModeRef.current !== 'screen'
+    ) {
       return;
     }
-
-    const objectUrl = URL.createObjectURL(file);
-    try {
-      const img = new Image();
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('ছবিটি লোড করা যায়নি।'));
-        img.src = objectUrl;
-      });
-      URL.revokeObjectURL(objectUrl);
-
-      // If already hosting in screenshot mode, redraw live without reconnecting!
-      if (modeRef.current === 'hosting' && isScreenshotMode && screenshotCanvasRef.current) {
-        screenshotImageRef.current = img;
-        drawImageToCanvas(screenshotCanvasRef.current, img);
-        setStatusNotice('নতুন স্ক্রিনশট লাইভ আপডেট হয়েছে।');
+    hasAutoMinimizedRef.current = true;
+    window.setTimeout(() => {
+      if (modeRef.current !== 'hosting' || phaseRef.current !== 'connected') {
         return;
       }
-
-      const canvas = document.createElement('canvas');
-      if (typeof canvas.captureStream !== 'function') {
-        setErrorMsg('এই ব্রাউজারে স্ক্রিনশট লাইভ স্ট্রিম সাপোর্ট নেই।');
+      if (minimizeAndroidAppToBackground()) {
         return;
       }
-      drawImageToCanvas(canvas, img);
-      screenshotCanvasRef.current = canvas;
-      screenshotImageRef.current = img;
-      const stream = canvas.captureStream(10);
-
-      // Subtle periodic repaint so WebRTC keeps sending crisp frames across mobile networks
-      if (screenshotTimerRef.current !== null) {
-        window.clearInterval(screenshotTimerRef.current);
+      if (desktopBridge?.minimizeWindow) {
+        void desktopBridge.minimizeWindow();
       }
-      screenshotTimerRef.current = window.setInterval(() => {
-        if (screenshotCanvasRef.current && screenshotImageRef.current) {
-          const ctx = screenshotCanvasRef.current.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(
-              screenshotImageRef.current,
-              0,
-              0,
-              screenshotCanvasRef.current.width,
-              screenshotCanvasRef.current.height
-            );
-          }
-        }
-      }, 1000);
-
-      const acceptedCall = acceptingIncomingCallRef.current || undefined;
-      acceptingIncomingCallRef.current = null;
-      setMobileShareModalOpen(false);
-      setIsScreenshotMode(true);
-      await startHosting('camera', stream, acceptedCall);
-    } catch {
-      URL.revokeObjectURL(objectUrl);
-      setErrorMsg('স্ক্রিনশট লোড করা যায়নি। অন্য ছবি দিয়ে চেষ্টা করুন।');
-    }
-  };
+    }, 250);
+  }, [desktopBridge]);
 
   const handleSendFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1314,7 +1243,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
   const startHosting = async (
     targetShareMode: DeskShareMode,
-    prebuiltStream?: MediaStream,
     acceptedCall?: IncomingCallRequest
   ) => {
     setErrorMsg('');
@@ -1322,21 +1250,20 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     setChatMessages([]);
     setStrokes([]);
     setShareMode(targetShareMode);
-    if (!prebuiltStream) {
-      setIsScreenshotMode(false);
-    }
+    shareModeRef.current = targetShareMode;
+    hasAutoMinimizedRef.current = false;
 
-    if (!prebuiltStream && targetShareMode === 'screen' && !screenSupported) {
+    if (targetShareMode === 'screen' && !screenSupported) {
       setMobileShareModalOpen(true);
       return;
     }
-    if (!prebuiltStream && targetShareMode === 'camera' && !cameraSupported) {
+    if (targetShareMode === 'camera' && !cameraSupported) {
       setErrorMsg('এই ডিভাইসে ক্যামেরা অ্যাক্সেস সাপোর্ট করে না।');
       return;
     }
 
     setPhase('starting');
-    let stream: MediaStream | null = prebuiltStream || null;
+    let stream: MediaStream | null = null;
     try {
       if (!stream) {
         if (targetShareMode === 'screen') {
@@ -1417,7 +1344,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
           partnerDeskId: myDeskId,
           direction: 'incoming',
           deviceType: acceptedCall.viewerDeviceType,
-          shareMode: prebuiltStream ? 'screenshot' : targetShareMode,
+          shareMode: targetShareMode,
           connectedAt: null,
           logged: false,
         };
@@ -1453,7 +1380,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
           partnerDeskId: myDeskId,
           direction: 'incoming',
           deviceType: 'desktop',
-          shareMode: prebuiltStream ? 'screenshot' : targetShareMode,
+          shareMode: targetShareMode,
           connectedAt: null,
           logged: false,
         };
@@ -1516,17 +1443,19 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
 
               pc.onconnectionstatechange = () => {
                 if (pc.connectionState === 'connected') {
+                  phaseRef.current = 'connected';
                   setPhase('connected');
                   if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
                     activeLogMetaRef.current.connectedAt = Date.now();
                   }
+                  triggerAutoMinimizeOnHostConnect();
                 } else if (
                   pc.connectionState === 'disconnected' ||
                   pc.connectionState === 'failed' ||
                   pc.connectionState === 'closed'
                 ) {
                   if (modeRef.current === 'hosting') {
-                    setErrorMsg('পার্টনারের সাথে সংযোগ বিচ্ছিন্ন হয়েছে।');
+                    setErrorMsg('সংযোগ বিচ্ছিন্ন হয়েছে।');
                     void cleanupConnection(true);
                   }
                 }
@@ -1541,35 +1470,30 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 pc.localDescription?.sdp || answer.sdp || ''
               );
               await hostSubmitAnswerSdp(sessionKeyToUse, finalAnswerSdp);
+              phaseRef.current = 'connected';
               setPhase('connected');
               if (activeLogMetaRef.current && !activeLogMetaRef.current.connectedAt) {
                 activeLogMetaRef.current.connectedAt = Date.now();
               }
+              triggerAutoMinimizeOnHostConnect();
             } catch (err) {
               setErrorMsg(
                 err instanceof Error
                   ? `কানেক্ট করা যায়নি: ${err.message}`
-                  : 'পার্টনারের সাথে সংযোগ তৈরি করা যায়নি।'
+                  : 'সংযোগ তৈরি করা যায়নি।'
               );
               await cleanupConnection(true);
             }
           }
         },
         () => {
-          setErrorMsg('রিয়েল-টাইম সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
+          setErrorMsg('সিগন্যালিং সংযোগে সমস্যা হয়েছে।');
         }
       );
     } catch (err) {
       if (stream) {
         stream.getTracks().forEach((t) => t.stop());
       }
-      if (screenshotTimerRef.current !== null) {
-        window.clearInterval(screenshotTimerRef.current);
-        screenshotTimerRef.current = null;
-      }
-      screenshotCanvasRef.current = null;
-      screenshotImageRef.current = null;
-      setIsScreenshotMode(false);
       localStreamRef.current = null;
       setPhase('idle');
       setMode('idle');
@@ -1597,17 +1521,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
     setAcceptingCall(true);
     setErrorMsg('');
 
-    if (acceptShareMode === 'screenshot') {
-      acceptingIncomingCallRef.current = incomingCall;
-      setAcceptingCall(false);
-      screenshotInputRef.current?.click();
-      return;
-    }
-
     const chosenMode: DeskShareMode =
       acceptShareMode === 'screen' && !screenSupported ? 'camera' : acceptShareMode;
     try {
-      await startHosting(chosenMode, undefined, incomingCall);
+      await startHosting(chosenMode, incomingCall);
     } finally {
       setAcceptingCall(false);
     }
@@ -2291,23 +2208,21 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="text-xs sm:text-sm font-bold tracking-tight truncate">
                     {mode === 'hosting'
-                      ? isScreenshotMode
-                        ? 'স্ক্রিনশট লাইভ শেয়ার চলছে'
-                        : shareMode === 'camera'
-                          ? 'ক্যামেরা শেয়ার চলছে'
-                          : 'স্ক্রিন শেয়ার চলছে'
+                      ? shareMode === 'camera'
+                        ? 'ক্যামেরা শেয়ার'
+                        : 'স্ক্রিন শেয়ার'
                       : hostCanBeControlled
-                        ? 'ফুল মাউস ও কিবোর্ড কন্ট্রোল'
-                        : 'রিমোট ভিউ সেশন'}
+                        ? 'মাউস ও কিবোর্ড কন্ট্রোল'
+                        : 'রিমোট ভিউ'}
                   </span>
                   <span className="hidden sm:inline font-mono text-[11px] font-semibold text-blue-200 bg-blue-950/80 border border-blue-800/70 px-2 py-0.5 rounded tabular-nums">
                     ID: {formatDeskId(mode === 'hosting' ? myDeskId : partnerIdInput)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 tabular-nums">
-                  {phase === 'waiting' && `পার্টনারের অপেক্ষায় • পিন: ${myPin}`}
-                  {phase === 'connecting' && 'সংযোগ স্থাপন করা হচ্ছে...'}
-                  {phase === 'connected' && `লাইভ সংযুক্ত • ${formatDuration(elapsedSeconds)}`}
+                  {phase === 'waiting' && `অপেক্ষায় • পিন: ${myPin}`}
+                  {phase === 'connecting' && 'কানেক্ট হচ্ছে...'}
+                  {phase === 'connected' && `লাইভ • ${formatDuration(elapsedSeconds)}`}
                 </p>
               </div>
             </div>
@@ -2454,7 +2369,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 </button>
               )}
 
-              {mode === 'hosting' && shareMode === 'camera' && !isScreenshotMode && (
+              {mode === 'hosting' && shareMode === 'camera' && (
                 <button
                   type="button"
                   onClick={() => void handleSwitchCamera()}
@@ -2462,18 +2377,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="min-h-[34px] min-w-[34px] px-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:bg-slate-800 inline-flex items-center justify-center cursor-pointer"
                 >
                   <SwitchCamera className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {mode === 'hosting' && isScreenshotMode && (
-                <button
-                  type="button"
-                  onClick={() => screenshotInputRef.current?.click()}
-                  title="নতুন স্ক্রিনশট দিন"
-                  className="min-h-[34px] px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">ছবি বদলান</span>
                 </button>
               )}
 
@@ -2621,7 +2524,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 </div>
               )}
 
-              {mode === 'hosting' && shareMode === 'screen' && !isScreenshotMode && showHostScreenPreview && (
+              {mode === 'hosting' && shareMode === 'screen' && showHostScreenPreview && (
                 <button
                   type="button"
                   onClick={() => setShowHostScreenPreview(false)}
@@ -2737,17 +2640,17 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     <div className="space-y-1">
                       <h2 className="text-lg font-bold text-white">
                         {phase === 'ringing'
-                          ? 'পার্টনারের অনুমতির অপেক্ষায়…'
+                          ? 'অনুমতির অপেক্ষায়…'
                           : phase === 'waiting'
-                            ? 'পার্টনার কানেক্ট হওয়ার অপেক্ষায়'
-                            : 'P2P সংযোগ তৈরি হচ্ছে...'}
+                            ? 'আইডি ও পিন দিন'
+                            : 'কানেক্ট হচ্ছে...'}
                       </h2>
-                      <p className="text-xs text-slate-300 leading-relaxed">
+                      <p className="text-xs text-slate-300">
                         {phase === 'ringing'
-                          ? 'পার্টনারের স্ক্রিনে এক্সেপ্ট রিকোয়েস্ট পাঠানো হয়েছে। তিনি Accept ক্লিক করলেই অটোমেটিক স্ক্রিন শেয়ার ও কানেকশন চালু হবে।'
+                          ? 'পার্টনার Accept করলেই চালু হবে।'
                           : phase === 'waiting'
-                            ? 'নিচের ৯ সংখ্যার আইডি এবং ৬ সংখ্যার পিন আপনার পার্টনারকে দিন—কানেক্ট করলেই সরাসরি লাইভ দেখা ও কন্ট্রোল করা যাবে।'
-                            : 'দয়া করে কয়েক সেকেন্ড অপেক্ষা করুন...'}
+                            ? 'পার্টনার যুক্ত হলেই অটো স্ক্রিন শেয়ার হবে।'
+                            : 'অপেক্ষা করুন...'}
                       </p>
                     </div>
 
@@ -2826,17 +2729,15 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   {isRealControlActive ? (
                     <>
                       <Keyboard className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>
-                        সরাসরি মাউস, ক্লিক, স্ক্রল ও কিবোর্ড কন্ট্রোল সক্রিয় (ক্লিক করে টাইপ করুন)
-                      </span>
+                      <span>মাউস ও কিবোর্ড সক্রিয়</span>
                     </>
                   ) : (
                     <>
                       <Wifi className="w-3.5 h-3.5 text-blue-400" />
                       <span>
                         {mode === 'hosting' && supportsHostOsControl && allowRemoteControl
-                          ? 'পার্টনার এখন আপনার মাউস ও কিবোর্ড কন্ট্রোল করতে পারবেন (বন্ধ করতে উপরের বাটনে ক্লিক করুন)'
-                          : 'লাইভ স্ক্রিন, ভয়েস, চ্যাট ও পয়েন্টার/ড্রয়িং গাইড চালু আছে'}
+                          ? 'মাউস কন্ট্রোল চালু'
+                          : 'লাইভ'}
                       </span>
                     </>
                   )}
@@ -2902,7 +2803,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     >
                       {chatMessages.length === 0 ? (
                         <p className="text-xs text-slate-500 text-center py-6">
-                          সেশনে দ্রুত নির্দেশনা বা লিংক পাঠাতে মেসেজ লিখুন।
+                          কোনো মেসেজ নেই।
                         </p>
                       ) : (
                         chatMessages.map((msg) => {
@@ -2966,7 +2867,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                          ফাইল ট্রান্সফার (সর্বোচ্চ ১০ MB)
+                          ফাইল (সর্বোচ্চ ১০ MB)
                         </span>
                         <input
                           ref={fileInputRef}
@@ -3037,7 +2938,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     {/* Clipboard Sync Section */}
                     <div className="space-y-2 pt-3 border-t border-slate-800">
                       <span className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
-                        ক্লিপবোর্ড কপি-পেস্ট সিঙ্ক
+                        ক্লিপবোর্ড
                       </span>
                       <div className="flex gap-1.5">
                         <button
@@ -3080,9 +2981,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                       )}
 
                       {clipboardItems.length === 0 ? (
-                        <p className="text-[11px] text-slate-500">
-                          কপি করা টেক্সট, সিরিয়াল বা লিংক সরাসরি দুই ডিভাইসে আদান-প্রদান করুন।
-                        </p>
+                        <p className="text-[11px] text-slate-500">খালি</p>
                       ) : (
                         <div className="space-y-1.5">
                           {clipboardItems.map((clip) => {
@@ -3144,14 +3043,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
           </div>
         )}
 
-        {/* Hidden image picker kept mounted during active session for live screenshot swap */}
-        <input
-          ref={screenshotInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => void handleScreenshotFileSelected(e)}
-        />
       </section>
     );
   }
@@ -3159,20 +3050,13 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
   // Pre-Connection Dual-Pane Dashboard
   return (
     <section className="max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-10 py-6 sm:py-10 space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200">
-        <div className="space-y-1.5 max-w-2xl">
-          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-blue-700 font-bold">
-            Built-In Remote Desk · Windows EXE, Desktop & Android
-          </p>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            লাইভ রিমোট ডেস্ক ও স্ক্রিন কন্ট্রোল
+            রিমোট ডেস্ক
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            বাইরের কোনো থার্ড-পার্টি সফটওয়্যার ছাড়াই যে কেউ নিজের{' '}
-            <strong className="text-slate-900">৯ সংখ্যার আইডি ও পিন</strong> দিয়ে
-            স্ক্রিন/ক্যামেরা শেয়ার করতে পারবেন—আর আমাদের Windows EXE অ্যাপের ভেতর থেকে
-            শেয়ার করলে পার্টনার সরাসরি <strong>মাউস, ক্লিক, স্ক্রল ও কিবোর্ড</strong>{' '}
-            নিয়ন্ত্রণ করতে পারবেন।
+          <p className="text-xs sm:text-sm text-slate-600">
+            আইডি ও পিন দিয়ে লাইভ স্ক্রিন শেয়ার ও কন্ট্রোল।
           </p>
         </div>
 
@@ -3230,11 +3114,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="text-base sm:text-lg font-bold leading-tight">
-                  আপনার ডিভাইস শেয়ার করুন
+                  আপনার ডিভাইস
                 </h2>
-                <p className="text-[11px] text-blue-200 mt-0.5">
-                  Allow Remote Control · এই আইডি ও পিন পার্টনারকে দিন
-                </p>
               </div>
             </div>
             <div className="flex flex-col items-end gap-1 shrink-0">
@@ -3253,10 +3134,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 />
                 <span>
                   {standbyStatus === 'online'
-                    ? 'অনলাইন · রিকোয়েস্টের অপেক্ষায়'
+                    ? 'অনলাইন'
                     : standbyStatus === 'connecting'
                       ? 'রেডি হচ্ছে...'
-                      : 'ম্যানুয়াল শেয়ার'}
+                      : 'অফলাইন'}
                 </span>
               </span>
             </div>
@@ -3266,7 +3147,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
-                  আপনার ৯ সংখ্যার আইডি (Your ID)
+                  আপনার আইডি
                 </label>
                 <button
                   type="button"
@@ -3274,7 +3155,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>নতুন আইডি</span>
+                  <span>নতুন</span>
                 </button>
               </div>
               <div className="flex items-center gap-2">
@@ -3289,7 +3170,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   }`}
                 >
                   {copiedId ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span className="hidden sm:inline">{copiedId ? 'কপি হয়েছে' : 'কপি'}</span>
+                  <span className="hidden sm:inline">{copiedId ? 'কপি' : 'কপি'}</span>
                 </button>
               </div>
             </div>
@@ -3297,7 +3178,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
-                  পিন / পাসওয়ার্ড (Password)
+                  পিন কোড
                 </label>
                 <button
                   type="button"
@@ -3305,7 +3186,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  <span>পিন পরিবর্তন</span>
+                  <span>বদলান</span>
                 </button>
               </div>
               <div className="flex items-center gap-2">
@@ -3347,7 +3228,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     className="w-4 h-4 accent-emerald-700"
                   />
                   <MousePointer className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>পার্টনারকে সরাসরি আমার উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোলের অনুমতি দিন</span>
+                  <span>মাউস ও কিবোর্ড কন্ট্রোল দিন</span>
                 </label>
               )}
 
@@ -3359,12 +3240,12 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="w-4 h-4 accent-[#0B1F4D]"
                 />
                 <Mic className="w-3.5 h-3.5 text-slate-500" />
-                <span>কথা বলার জন্য মাইক্রোফোন চালু রাখুন (Voice Support)</span>
+                <span>মাইক্রোফোন চালু রাখুন</span>
               </label>
             </div>
 
             <div className="pt-2 mt-auto space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={phase === 'starting'}
@@ -3385,49 +3266,28 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   onClick={() => void startHosting('camera')}
                   className="min-h-[48px] px-3.5 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  {phase === 'starting' && shareMode === 'camera' && !isScreenshotMode ? (
+                  {phase === 'starting' && shareMode === 'camera' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Camera className="w-4 h-4 shrink-0" />
                   )}
                   <span>ক্যামেরা শেয়ার</span>
                 </button>
-
-                <button
-                  type="button"
-                  disabled={phase === 'starting'}
-                  onClick={() => screenshotInputRef.current?.click()}
-                  className="min-h-[48px] px-3.5 py-3 rounded-lg bg-blue-700 hover:bg-blue-600 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  {phase === 'starting' && isScreenshotMode ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="w-4 h-4 shrink-0" />
-                  )}
-                  <span>স্ক্রিনশট শেয়ার</span>
-                </button>
               </div>
 
               {!screenSupported && (
-                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 flex items-start gap-2">
-                  <Smartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    এই মোবাইল ব্রাউজারে ফুল স্ক্রিন শেয়ার বন্ধ আছে। তাই <strong>“ক্যামেরা শেয়ার”</strong> অথবা{' '}
-                    <strong>“স্ক্রিনশট শেয়ার”</strong> দিয়ে সরাসরি লাইভ দেখিয়ে গাইড নিন।
-                  </span>
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 flex items-center gap-2">
+                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                  <span>ফুল স্ক্রিন শেয়ারের জন্য Android অ্যাপ ব্যবহার করুন।</span>
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                  <span>পিন হ্যাশ ছাড়া কেউ আপনার সেশনে ঢুকতে পারবে না।</span>
-                </p>
+              <div className="flex items-center justify-end pt-1">
                 <QuickShareLinkButton
                   variant="compact"
                   pathQuery={`?view=desk&desk=${myDeskId}`}
                   title={`Remote Desk ID: ${formatDeskId(myDeskId)}`}
-                  subtitle="লিংক পাঠিয়ে দিন, পিন আলাদাভাবে জানান"
+                  subtitle="পিন আলাদাভাবে জানান"
                   shareMessage={`আমার Remote Desk আইডি: ${formatDeskId(myDeskId)}`}
                   referrerUid={referrerUid}
                   label="আইডি লিংক"
@@ -3446,11 +3306,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="text-base sm:text-lg font-bold leading-tight">
-                  পার্টনারের সাথে কানেক্ট করুন
+                  পার্টনারে কানেক্ট
                 </h2>
-                <p className="text-[11px] text-slate-300 mt-0.5">
-                  Control Remote Device · ডেস্কটপ বা মোবাইল থেকে কন্ট্রোল করুন
-                </p>
               </div>
             </div>
           </div>
@@ -3464,14 +3321,14 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 htmlFor="partner-desk-id"
                 className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold"
               >
-                পার্টনারের ৯ সংখ্যার আইডি (Partner ID)
+                পার্টনার আইডি
               </label>
               <input
                 id="partner-desk-id"
                 type="text"
                 inputMode="numeric"
                 autoComplete="off"
-                placeholder="যেমন: 482 910 357"
+                placeholder="482 910 357"
                 value={formatDeskId(partnerIdInput)}
                 onChange={(e) => setPartnerIdInput(sanitizeDeskId(e.target.value))}
                 className="w-full min-h-[52px] px-4 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#0B1F4D] focus:ring-2 focus:ring-blue-100 outline-none font-mono text-xl font-bold text-slate-900 tracking-[0.06em] tabular-nums"
@@ -3483,7 +3340,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 htmlFor="partner-desk-pin"
                 className="block text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold"
               >
-                পার্টনারের পিন / পাসওয়ার্ড (Password)
+                পিন কোড
               </label>
               <div className="relative">
                 <input
@@ -3525,12 +3382,10 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
             <div className="pt-2 border-t border-slate-100 mt-auto space-y-2">
               <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-500 font-bold">
                 <History className="w-3.5 h-3.5" />
-                <span>সাম্প্রতিক কানেকশন (Recent IDs)</span>
+                <span>সাম্প্রতিক আইডি</span>
               </div>
               {recentDesks.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  আগে যেসব আইডিতে যুক্ত হয়েছেন, সেগুলো দ্রুত ব্যবহারের জন্য এখানে দেখাবে।
-                </p>
+                <p className="text-xs text-slate-400">কোনো আইডি নেই।</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {recentDesks.map((entry) => (
@@ -3562,42 +3417,31 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         </div>
       </div>
 
-      {/* Built-in Academy Windows EXE Status Strip (Zero External Apps) */}
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1 max-w-3xl">
+      {!supportsHostOsControl && hasOwnExeDownload && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-bold text-slate-900">
-            {supportsHostOsControl
-              ? 'বিল্ট-ইন উইন্ডোজ মাউস ও কিবোর্ড কন্ট্রোল সক্রিয় আছে'
-              : 'বিল্ট-ইন মাউস ও কিবোর্ড কন্ট্রোল (আমাদের নিজস্ব Windows অ্যাপ)'}
+            মাউস ও কিবোর্ড কন্ট্রোলের জন্য Windows PC অ্যাপ ব্যবহার করুন।
           </p>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            {supportsHostOsControl
-              ? 'আপনি Al Amin Hardware Academy-এর নিজস্ব Windows অ্যাপে আছেন। স্ক্রিন শেয়ার চালু করে উপরের অনুমতি টিক দিলেই পার্টনার সরাসরি আপনার মাউস, ক্লিক, স্ক্রল ও কিবোর্ড চালাতে পারবেন—বাইরের কোনো সফটওয়্যার লাগবে না।'
-              : 'সাধারণ ওয়েব ব্রাউজারের নিজস্ব নিরাপত্তার কারণে অন্য কম্পিউটারের মাউস সরাসরি চালানো যায় না। তবে এই পেজ থেকেই আপনি অন্যের Windows EXE-তে কানেক্ট হয়ে মাউস-কিবোর্ড নিয়ন্ত্রণ করতে পারবেন; আর আপনার পিসির মাউস কন্ট্রোল শেয়ার করতে আমাদের নিজস্ব Windows PC অ্যাপটি ব্যবহার করুন।'}
-          </p>
-        </div>
-
-        {!supportsHostOsControl && hasOwnExeDownload && (
           <a
             href={effectiveExeDownloadUrl}
             download={resolvedExeFileName}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-4 py-2 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
-            <span>আমাদের Windows PC অ্যাপ (.EXE)</span>
+            <span>Windows PC অ্যাপ (.EXE)</span>
           </a>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Local Browser Session History Log (Stored locally, zero PINs saved) */}
+      {/* Local Session Log */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <History className="w-4 h-4 text-[#0B1F4D]" />
             <h3 className="text-xs sm:text-sm font-bold text-slate-900">
-              সাম্প্রতিক সেশন লগ (শুধু এই ব্রাউজারে)
+              সেশন লগ
             </h3>
           </div>
           {sessionLogs.length > 0 && (
@@ -3607,15 +3451,13 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               className="text-[11px] font-semibold text-rose-700 hover:text-rose-900 inline-flex items-center gap-1 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>লগ মুছুন</span>
+              <span>মুছুন</span>
             </button>
           )}
         </div>
 
         {sessionLogs.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            কোনো সেশন কানেক্ট হলে কার সাথে, কখন এবং কতক্ষণ যুক্ত ছিলেন তার অস্থায়ী তালিকা এখানে শুধু আপনার ডিভাইসেই জমা থাকবে (কোনো পিন সেভ হয় না)।
-          </p>
+          <p className="text-xs text-slate-400">কোনো লগ নেই।</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -3685,15 +3527,6 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
         )}
       </div>
 
-      {/* Hidden image picker for universal mobile screenshot canvas streaming */}
-      <input
-        ref={screenshotInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => void handleScreenshotFileSelected(e)}
-      />
-
       {/* Incoming Connection Request Modal (Accept / Decline) */}
       {incomingCall &&
         typeof document !== 'undefined' &&
@@ -3710,68 +3543,45 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   <PhoneIncoming className="w-5 h-5 text-emerald-300 animate-pulse" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-emerald-300 font-bold">
-                    Incoming Request
-                  </p>
                   <h3 className="text-base font-bold leading-tight">
-                    কেউ আপনার ডিভাইসে কানেক্ট হতে চাইছেন
+                    কানেকশন রিকোয়েস্ট
                   </h3>
                 </div>
               </div>
 
               <div className="p-5 space-y-4 text-xs text-slate-700">
-                <p className="leading-relaxed">
-                  একটি{' '}
+                <p>
                   <strong className="text-slate-900">
-                    {incomingCall.viewerDeviceType === 'mobile'
-                      ? 'মোবাইল ডিভাইস'
-                      : 'ডেস্কটপ PC'}
+                    {incomingCall.viewerDeviceType === 'mobile' ? 'মোবাইল' : 'PC'}
                   </strong>{' '}
-                  আপনার সঠিক আইডি ও পিন দিয়ে কানেকশন রিকোয়েস্ট পাঠিয়েছে।
+                  কানেক্ট হতে চাইছে।
                 </p>
 
-                <div className="space-y-1.5">
-                  <span className="block text-[11px] font-bold text-slate-700">
-                    কী শেয়ার করবেন বেছে নিন:
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAcceptShareMode('screen')}
-                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                        acceptShareMode === 'screen'
-                          ? 'bg-[#0B1F4D] border-[#0B1F4D] text-white'
-                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <MonitorUp className="w-3.5 h-3.5" />
-                      <span>স্ক্রিন</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAcceptShareMode('camera')}
-                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                        acceptShareMode === 'camera'
-                          ? 'bg-emerald-700 border-emerald-700 text-white'
-                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>ক্যামেরা</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAcceptShareMode('screenshot')}
-                      className={`min-h-[38px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                        acceptShareMode === 'screenshot'
-                          ? 'bg-blue-700 border-blue-700 text-white'
-                          : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <ImagePlus className="w-3.5 h-3.5" />
-                      <span>স্ক্রিনশট</span>
-                    </button>
-                  </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAcceptShareMode('screen')}
+                    className={`min-h-[40px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                      acceptShareMode === 'screen'
+                        ? 'bg-[#0B1F4D] border-[#0B1F4D] text-white'
+                        : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <MonitorUp className="w-3.5 h-3.5" />
+                    <span>স্ক্রিন</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAcceptShareMode('camera')}
+                    className={`min-h-[40px] px-2 rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                      acceptShareMode === 'camera'
+                        ? 'bg-emerald-700 border-emerald-700 text-white'
+                        : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>ক্যামেরা</span>
+                  </button>
                 </div>
 
                 {supportsHostOsControl && (
@@ -3783,7 +3593,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                       className="w-4 h-4 accent-emerald-700"
                     />
                     <MousePointer className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>মাউস ও কিবোর্ড কন্ট্রোলের অনুমতি দিন</span>
+                    <span>মাউস ও কিবোর্ড কন্ট্রোল দিন</span>
                   </label>
                 )}
 
@@ -3795,7 +3605,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     className="min-h-[46px] px-4 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <PhoneOff className="w-4 h-4" />
-                    <span>প্রত্যাখ্যান</span>
+                    <span>বাতিল</span>
                   </button>
                   <button
                     type="button"
@@ -3808,7 +3618,7 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                     ) : (
                       <Check className="w-4 h-4" />
                     )}
-                    <span>এক্সেপ্ট ও শেয়ার</span>
+                    <span>এক্সেপ্ট</span>
                   </button>
                 </div>
               </div>
@@ -3832,15 +3642,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
               className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-slate-900"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 bg-[#0B1F4D] text-white flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-emerald-300 font-bold">
-                    Mobile Browser Guide
-                  </p>
-                  <h3 className="text-base font-bold mt-0.5">
-                    মোবাইলে সরাসরি স্ক্রিন শেয়ার যেভাবে করবেন
-                  </h3>
-                </div>
+              <div className="px-5 py-4 bg-[#0B1F4D] text-white flex items-center justify-between gap-3">
+                <h3 className="text-base font-bold">মোবাইল স্ক্রিন শেয়ার</h3>
                 <button
                   type="button"
                   onClick={() => setMobileShareModalOpen(false)}
@@ -3851,26 +3654,22 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                 </button>
               </div>
 
-              <div className="p-5 space-y-3.5 text-xs text-slate-700 leading-relaxed">
-                <p>
-                  Chrome, Edge ও Firefox-এর মোবাইল ভার্সনে কোনো ওয়েবসাইটকে ফোনের
-                  ব্যাকগ্রাউন্ড ফুল স্ক্রিন শেয়ার করার অনুমতি Android দেয় না (পুরো
-                  ফোনের লাইভ স্ক্রিন শেয়ার করতে শুধু Android-এর নিজস্ব{' '}
-                  <strong>MediaProjection APK</strong> লাগে)। তবে এখনই নিচের
-                  যেকোনো উপায়ে শেয়ার চালু করতে পারবেন:
-                </p>
+              <div className="p-5 space-y-3 text-xs text-slate-700">
+                <p>ফুল স্ক্রিন শেয়ারের জন্য Android অ্যাপ ইনস্টল করুন।</p>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileShareModalOpen(false);
-                    screenshotInputRef.current?.click();
-                  }}
-                  className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <ImagePlus className="w-4 h-4 shrink-0" />
-                  <span>স্ক্রিনশট / ছবি লাইভ শেয়ার করুন</span>
-                </button>
+                {effectiveApkDownloadUrl &&
+                  /^https?:\/\//i.test(effectiveApkDownloadUrl) && (
+                    <a
+                      href={effectiveApkDownloadUrl}
+                      download={resolvedApkFileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-sm font-bold flex items-center justify-center gap-2"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Android অ্যাপ (APK) ডাউনলোড</span>
+                    </a>
+                  )}
 
                 <button
                   type="button"
@@ -3881,27 +3680,8 @@ export const RemoteDeskView: React.FC<RemoteDeskViewProps> = ({
                   className="w-full min-h-[46px] px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Camera className="w-4 h-4 shrink-0" />
-                  <span>লাইভ ক্যামেরা শেয়ার করুন</span>
+                  <span>ক্যামেরা শেয়ার</span>
                 </button>
-
-                {effectiveApkDownloadUrl &&
-                  /^https?:\/\//i.test(effectiveApkDownloadUrl) && (
-                    <a
-                      href={effectiveApkDownloadUrl}
-                      download={resolvedApkFileName}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    className="w-full min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-900 text-xs font-bold flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4 text-[#0B1F4D]" />
-                    <span>আমাদের Android অ্যাপ (APK) ডাউনলোড</span>
-                  </a>
-                )}
-
-                <p className="text-[11px] text-slate-500 pt-1">
-                  স্ক্রিনশট শেয়ার করলে পার্টনার আপনার ছবি লাইভ দেখবেন এবং তার ওপর
-                  লেজার পয়েন্টার, ক্লিক মার্ক ও এঁকে আপনাকে ধাপে ধাপে দেখিয়ে দিতে পারবেন।
-                </p>
               </div>
             </div>
           </div>,

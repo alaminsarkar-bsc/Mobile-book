@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('alAminDesktop', {
     ipcRenderer.invoke('desk:set-mini-window', Boolean(enabled)),
   sendRemoteInput: (payload) => ipcRenderer.invoke('desk:remote-input', payload),
   focusWindow: () => ipcRenderer.invoke('desk:focus-window'),
+  minimizeWindow: () => ipcRenderer.invoke('desk:minimize-window'),
   readClipboard: () => ipcRenderer.invoke('desk:read-clipboard'),
   writeClipboard: (text) => ipcRenderer.invoke('desk:write-clipboard', String(text ?? '')),
 });
