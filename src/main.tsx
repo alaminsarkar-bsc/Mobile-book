@@ -1,6 +1,8 @@
 import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
+import {ApkAuthHandoff} from './components/ApkAuthHandoff.tsx';
+import {HANDOFF_APK_AUTH_NONCE_KEY} from './firebase.ts';
 import type {BeforeInstallPromptEvent} from './hooks/usePWAInstall.ts';
 import {LanguageProvider} from './i18n/LanguageContext.tsx';
 import {StaticUiTranslator} from './i18n/StaticUiTranslator.tsx';
@@ -114,9 +116,38 @@ if (typeof window !== 'undefined') {
   }
 }
 
+function getApkAuthHandoffNonce(): string {
+  if (typeof window === 'undefined') return '';
+  const params = new URLSearchParams(window.location.search);
+  const urlNonce = params.get('nonce')?.trim() ?? '';
+  if (params.get('apk_auth') === '1' && /^[A-Za-z0-9_-]{16,128}$/.test(urlNonce)) {
+    try {
+      sessionStorage.setItem(HANDOFF_APK_AUTH_NONCE_KEY, urlNonce);
+    } catch {
+      // Ignore storage error
+    }
+    return urlNonce;
+  }
+  try {
+    const stored = sessionStorage.getItem(HANDOFF_APK_AUTH_NONCE_KEY)?.trim() ?? '';
+    if (/^[A-Za-z0-9_-]{16,128}$/.test(stored)) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return '';
+}
+
+const apkAuthHandoffNonce = getApkAuthHandoffNonce();
+
 createRoot(document.getElementById('root')!).render(
-  <LanguageProvider>
-    <StaticUiTranslator />
-    <App />
-  </LanguageProvider>
+  apkAuthHandoffNonce ? (
+    <ApkAuthHandoff nonce={apkAuthHandoffNonce} />
+  ) : (
+    <LanguageProvider>
+      <StaticUiTranslator />
+      <App />
+    </LanguageProvider>
+  )
 );

@@ -5,12 +5,14 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   isSignInWithEmailLink,
+  linkWithCredential,
   linkWithPhoneNumber,
   linkWithPopup,
   RecaptchaVerifier,
   reload,
   sendEmailVerification,
   sendSignInLinkToEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPhoneNumber,
@@ -84,6 +86,149 @@ export function isMobileViewportOrDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+}
+
+export const PENDING_APK_AUTH_NONCE_KEY = 'alamin_apk_auth_nonce_v1';
+export const HANDOFF_APK_AUTH_NONCE_KEY = 'alamin_apk_auth_handoff_nonce_v1';
+
+interface AndroidAppBridgeInterface {
+  isAndroidApp?: () => boolean;
+  supportsNativeGoogleAuth?: () => boolean;
+  startGoogleAuth?: (nonce: string) => void;
+  openInExternalBrowser?: (url: string) => void;
+}
+
+function getAndroidAppBridge(): AndroidAppBridgeInterface | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as { AndroidAppBridge?: AndroidAppBridgeInterface })
+    .AndroidAppBridge;
+  return bridge ?? null;
+}
+
+export function hasNativeApkGoogleAuth(): boolean {
+  const bridge = getAndroidAppBridge();
+  return Boolean(
+    bridge &&
+      typeof bridge.supportsNativeGoogleAuth === 'function' &&
+      bridge.supportsNativeGoogleAuth() &&
+      typeof bridge.startGoogleAuth === 'function'
+  );
+}
+
+function generateAuthNonce(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(16)}${Math.random().toString(16).slice(2)}`.padEnd(32, '0');
+}
+
+export function startNativeApkGoogleAuth(): boolean {
+  const bridge = getAndroidAppBridge();
+  if (!hasNativeApkGoogleAuth() || !bridge?.startGoogleAuth) return false;
+  const nonce = generateAuthNonce();
+  try {
+    sessionStorage.setItem(PENDING_APK_AUTH_NONCE_KEY, nonce);
+  } catch {
+    // Ignore storage error; native side also enforces nonce matching
+  }
+  bridge.startGoogleAuth(nonce);
+  return true;
+}
+
+export async function completeNativeApkGoogleAuth(
+  idToken: string,
+  accessToken: string,
+  returnedNonce: string
+): Promise<User> {
+  let expectedNonce = '';
+  try {
+    expectedNonce = sessionStorage.getItem(PENDING_APK_AUTH_NONCE_KEY) ?? '';
+    sessionStorage.removeItem(PENDING_APK_AUTH_NONCE_KEY);
+  } catch {
+    expectedNonce = '';
+  }
+  if (expectedNonce && returnedNonce !== expectedNonce) {
+    throw new Error('Security nonce mismatch. Please try signing in again.');
+  }
+  const cleanId = idToken.trim() || null;
+  const cleanAccess = accessToken.trim() || null;
+  if (!cleanId && !cleanAccess) {
+    throw new Error('Google credential was missing. Please try again.');
+  }
+  const credential = GoogleAuthProvider.credential(cleanId, cleanAccess);
+  const current = auth.currentUser;
+  if (current && !current.emailVerified) {
+    try {
+      const linked = await linkWithCredential(current, credential);
+      await reload(linked.user);
+      return linked.user;
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code: string }).code)
+          : '';
+      if (
+        code !== 'auth/credential-already-in-use' &&
+        code !== 'auth/email-already-in-use' &&
+        code !== 'auth/provider-already-linked'
+      ) {
+        throw err;
+      }
+    }
+  }
+  const result = await signInWithCredential(auth, credential);
+  return result.user;
+}
+
+export interface GoogleHandoffTokens {
+  idToken: string;
+  accessToken: string;
+  email: string;
+}
+
+export async function signInWithGoogleForApkHandoff(
+  nonce: string
+): Promise<GoogleHandoffTokens | null> {
+  try {
+    sessionStorage.setItem(HANDOFF_APK_AUTH_NONCE_KEY, nonce);
+  } catch {
+    // Ignore storage error
+  }
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const cred = GoogleAuthProvider.credentialFromResult(result);
+    return {
+      idToken: cred?.idToken ?? '',
+      accessToken: cred?.accessToken ?? '',
+      email: result.user.email ?? '',
+    };
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code: string }).code)
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function getRedirectGoogleHandoffTokens(): Promise<GoogleHandoffTokens | null> {
+  const result = await getRedirectResult(auth);
+  if (!result) return null;
+  const cred = GoogleAuthProvider.credentialFromResult(result);
+  return {
+    idToken: cred?.idToken ?? '',
+    accessToken: cred?.accessToken ?? '',
+    email: result.user.email ?? '',
+  };
 }
 
 export async function signInWithGoogle(): Promise<User | null> {

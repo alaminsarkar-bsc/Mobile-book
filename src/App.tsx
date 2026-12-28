@@ -63,6 +63,7 @@ import {
   auth,
   completeGmailSignInLink,
   completeGoogleRedirectSignIn,
+  completeNativeApkGoogleAuth,
   getFriendlyAuthError,
   isIncomingEmailSignInLink,
   refreshCurrentUser,
@@ -1025,8 +1026,36 @@ function AppShell() {
     };
   }, []);
 
-  // Complete incoming Gmail Email-Link or Google redirect sign-in if present
+  // Complete incoming Gmail Email-Link, Google redirect, or Android APK Custom Tab sign-in
   useEffect(() => {
+    const win = window as unknown as {
+      __onAndroidGoogleAuthResult?: (
+        idToken: string,
+        accessToken: string,
+        nonce: string,
+        error: string
+      ) => void;
+    };
+
+    win.__onAndroidGoogleAuthResult = (idToken, accessToken, nonce, error) => {
+      if (error) {
+        if (error !== 'auth_nonce_mismatch') {
+          setAuthError(`Google sign-in failed (${error}).`);
+        }
+        return;
+      }
+      void completeNativeApkGoogleAuth(idToken, accessToken, nonce)
+        .then((signedUser) => {
+          setUser(signedUser);
+          setAuthRevision((r) => r + 1);
+          setAuthModalOpen(false);
+          setAuthError('');
+        })
+        .catch((err) => {
+          setAuthError(getFriendlyAuthError(err));
+        });
+    };
+
     void completeGoogleRedirectSignIn()
       .then((redirectedUser) => {
         if (redirectedUser) {
@@ -1040,22 +1069,27 @@ function AppShell() {
         setAuthError(getFriendlyAuthError(err));
       });
 
-    if (!isIncomingEmailSignInLink()) return;
-    void completeGmailSignInLink()
-      .then((res) => {
-        if (res.status === 'needs_email') {
-          setPendingEmailLinkCompletion(true);
-          setAuthModalMode('email');
-          setAuthModalOpen(true);
-        } else if (res.status === 'completed') {
-          setPendingEmailLinkCompletion(false);
-          setAuthModalOpen(false);
-          setAuthError('');
-        }
-      })
-      .catch((err) => {
-        setAuthError(getFriendlyAuthError(err));
-      });
+    if (isIncomingEmailSignInLink()) {
+      void completeGmailSignInLink()
+        .then((res) => {
+          if (res.status === 'needs_email') {
+            setPendingEmailLinkCompletion(true);
+            setAuthModalMode('email');
+            setAuthModalOpen(true);
+          } else if (res.status === 'completed') {
+            setPendingEmailLinkCompletion(false);
+            setAuthModalOpen(false);
+            setAuthError('');
+          }
+        })
+        .catch((err) => {
+          setAuthError(getFriendlyAuthError(err));
+        });
+    }
+
+    return () => {
+      delete win.__onAndroidGoogleAuthResult;
+    };
   }, []);
 
   // Auth & ID-token listener (keeps real User prototype intact across verification/linking)

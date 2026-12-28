@@ -21,6 +21,7 @@ import {
   clearRecaptchaVerifier,
   completeGmailSignInLink,
   getFriendlyAuthError,
+  hasNativeApkGoogleAuth,
   isAndroidNativeApk,
   isEmbeddedInAppBrowser,
   linkGoogleToCurrentUser,
@@ -31,6 +32,7 @@ import {
   signInWithGmailPassword,
   signInWithGoogle,
   signUpWithGmailPassword,
+  startNativeApkGoogleAuth,
 } from '../firebase';
 
 export type AuthModalTab = 'google' | 'email' | 'phone';
@@ -150,6 +152,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError('');
     setInfoMsg('');
     try {
+      // Inside our upgraded Android APK, launch real Chrome Custom Tab (no WebView 400/403 errors)
+      if (hasNativeApkGoogleAuth() && startNativeApkGoogleAuth()) {
+        window.setTimeout(() => setBusy(false), 600);
+        return;
+      }
       const signedUser = user
         ? await linkGoogleToCurrentUser()
         : await signInWithGoogle();
@@ -186,6 +193,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     document.body.removeChild(anchor);
   };
 
+  const supportsNativeCustomTabAuth = hasNativeApkGoogleAuth();
   const isInAppWebView = isEmbeddedInAppBrowser();
   const isNativeApk = isAndroidNativeApk();
 
@@ -518,7 +526,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     সব অর্ডার ও বই সিঙ্ক থাকবে
                   </p>
 
-                  {isInAppWebView && (
+                  {isInAppWebView && !supportsNativeCustomTabAuth && (
                     <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2 text-[11px] text-amber-950">
                       <p className="leading-relaxed">
                         {isNativeApk

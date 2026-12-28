@@ -29,6 +29,8 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,6 +46,11 @@ class MainActivity : AppCompatActivity() {
     private val appUrl: String = BuildConfig.ACADEMY_APP_URL
     private val appHost: String = Uri.parse(appUrl).host?.lowercase().orEmpty()
     private val frameDispatchInFlight = AtomicBoolean(false)
+
+    // Native Chrome Custom Tabs Google OAuth state (bypasses WebView 400/403 blocks)
+    private var pendingAuthNonce: String? = null
+    private var pendingAuthPayload: Triple<String, String, String>? = null
+    private var pageReadyForBridge = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -116,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     private fun isInternalOrAuthHost(host: String): Boolean {
         val h = host.lowercase()
         return h == appHost ||
+            h == "google.com" ||
             h == "accounts.google.com" ||
             h == "accounts.youtube.com" ||
             h.endsWith(".google.com") ||
@@ -152,6 +160,107 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, uri))
         } catch (_: Exception) {
             // No external browser available
+        }
+    }
+
+    private fun launchChromeCustomTabForAuth(nonce: String) {
+        if (!Regex("^[A-Za-z0-9_-]{16,128}$").matches(nonce)) return
+        val baseUri = Uri.parse(appUrl)
+        val authUri = Uri.Builder()
+            .scheme("https")
+            .encodedAuthority(baseUri.encodedAuthority)
+            .path("/")
+            .appendQueryParameter("apk_auth", "1")
+            .appendQueryParameter("nonce", nonce)
+            .build()
+
+        pendingAuthNonce = nonce
+        pendingAuthPayload = null
+
+        try {
+            val colorScheme = CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(0xFF0B1F4D.toInt())
+                .build()
+            val customTabsIntent = CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(colorScheme)
+                .setShowTitle(true)
+                .build()
+            customTabsIntent.launchUrl(this, authUri)
+        } catch (_: Exception) {
+            // Fallback to default browser if Chrome Custom Tabs provider is missing
+            openSafeExternalHttpsUrl(authUri.toString())
+        }
+    }
+
+    private fun parseAuthDeepLink(uri: Uri?): Boolean {
+        if (uri == null) return false
+        if (uri.scheme?.lowercase() != "alaminacademy" || uri.host?.lowercase() != "auth") {
+            return false
+        }
+
+        // Support both fragment (#id_token=...) and query (?id_token=...) parameters
+        val params = mutableMapOf<String, String>()
+        val rawFragment = uri.encodedFragment.orEmpty()
+        val rawQuery = uri.encodedQuery.orEmpty()
+        listOf(rawFragment, rawQuery).forEach { part ->
+            if (part.isNotEmpty()) {
+                part.split("&").forEach { pair ->
+                    val eqIdx = pair.indexOf('=')
+                    if (eqIdx > 0) {
+                        val k = Uri.decode(pair.substring(0, eqIdx))
+                        val v = Uri.decode(pair.substring(eqIdx + 1))
+                        params[k] = v
+                    }
+                }
+            }
+        }
+
+        val returnedNonce = params["nonce"].orEmpty()
+        val idToken = params["id_token"].orEmpty()
+        val accessToken = params["access_token"].orEmpty()
+        val authError = params["error"].orEmpty()
+
+        val expectedNonce = pendingAuthNonce
+        if (expectedNonce.isNullOrEmpty() || returnedNonce != expectedNonce) {
+            dispatchGoogleAuthEvent("", "", "", "auth_nonce_mismatch")
+            return true
+        }
+        pendingAuthNonce = null
+
+        if (authError.isNotEmpty()) {
+            dispatchGoogleAuthEvent("", "", "", authError)
+            return true
+        }
+
+        if (idToken.isEmpty() && accessToken.isEmpty()) {
+            dispatchGoogleAuthEvent("", "", "", "missing_google_token")
+            return true
+        }
+
+        if (pageReadyForBridge && ::webView.isInitialized && !isDestroyed) {
+            dispatchGoogleAuthEvent(idToken, accessToken, returnedNonce, "")
+        } else {
+            pendingAuthPayload = Triple(idToken, accessToken, returnedNonce)
+        }
+        return true
+    }
+
+    private fun dispatchGoogleAuthEvent(
+        idToken: String,
+        accessToken: String,
+        nonce: String,
+        error: String
+    ) {
+        runOnUiThread {
+            if (!::webView.isInitialized || isDestroyed) return@runOnUiThread
+            if (!isTrustedCaptureOrigin()) return@runOnUiThread
+            val idJson = JSONObject.quote(idToken)
+            val accJson = JSONObject.quote(accessToken)
+            val nonceJson = JSONObject.quote(nonce)
+            val errJson = JSONObject.quote(error)
+            val js =
+                "if (typeof window.__onAndroidGoogleAuthResult === 'function') { window.__onAndroidGoogleAuthResult($idJson, $accJson, $nonceJson, $errJson); }"
+            webView.evaluateJavascript(js, null)
         }
     }
 
@@ -277,6 +386,19 @@ class MainActivity : AppCompatActivity() {
         fun isAndroidApp(): Boolean = true
 
         @JavascriptInterface
+        fun supportsNativeGoogleAuth(): Boolean = true
+
+        @JavascriptInterface
+        fun startGoogleAuth(nonce: String?) {
+            val cleanNonce = nonce?.trim().orEmpty()
+            if (cleanNonce.isEmpty()) return
+            runOnUiThread {
+                if (!isTrustedCaptureOrigin()) return@runOnUiThread
+                launchChromeCustomTabForAuth(cleanNonce)
+            }
+        }
+
+        @JavascriptInterface
         fun openInExternalBrowser(url: String?) {
             val target = url?.trim().orEmpty()
             if (target.isEmpty()) return
@@ -349,6 +471,9 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase().orEmpty()
+                if (scheme == "alaminacademy" && uri.host?.lowercase() == "auth") {
+                    return parseAuthDeepLink(uri)
+                }
                 if (scheme == "http" || scheme == "https") {
                     val host = uri.host.orEmpty()
                     if (isInternalOrAuthHost(host)) {
@@ -360,6 +485,16 @@ class MainActivity : AppCompatActivity() {
                     true
                 } catch (_: Exception) {
                     true
+                }
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageReadyForBridge = true
+                val pending = pendingAuthPayload
+                if (pending != null && isTrustedCaptureOrigin()) {
+                    pendingAuthPayload = null
+                    dispatchGoogleAuthEvent(pending.first, pending.second, pending.third, "")
                 }
             }
 
@@ -440,6 +575,7 @@ class MainActivity : AppCompatActivity() {
                     runtimePermissionLauncher.launch(needed.toTypedArray())
                 }
             }
+
             @SuppressLint("SetJavaScriptEnabled")
             override fun onCreateWindow(
                 view: WebView?,
@@ -502,8 +638,8 @@ class MainActivity : AppCompatActivity() {
                                     <html lang="bn">
                                     <head><meta name="viewport" content="width=device-width,initial-scale=1"/></head>
                                     <body style="font-family:sans-serif;padding:24px;text-align:center;color:#0f172a">
-                                      <h3 style="color:#0B1F4D">Google লগইন পেজ লোড হয়নি</h3>
-                                      <p style="font-size:13px;line-height:1.6">উপরের <b>Chrome</b> বাটন চেপে ব্রাউজারে লগইন করুন অথবা <b>✕</b> চেপে ফিরে গিয়ে <b>Gmail ও পাসওয়ার্ড</b> ব্যবহার করুন।</p>
+                                      <h3 style="color:#0B1F4D">পেজ লোড হয়নি</h3>
+                                      <p style="font-size:13px;line-height:1.6">উপরের <b>Chrome</b> বাটন চেপে ব্রাউজারে খুলুন অথবা <b>✕</b> চেপে ফিরে যান।</p>
                                     </body>
                                     </html>
                                 """.trimIndent()
@@ -626,11 +762,19 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        parseAuthDeepLink(intent?.data)
+
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
         } else {
             webView.loadUrl(appUrl)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseAuthDeepLink(intent.data)
     }
 
     override fun onPause() {
