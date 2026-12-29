@@ -158,7 +158,10 @@ export const QuickShareLinkButton: React.FC<QuickShareLinkButtonProps> = ({
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
         aria-label={`Share ${title}`}
         title={`Share ${title}`}
         className={`${triggerClass} ${className}`}
@@ -175,11 +178,14 @@ export const QuickShareLinkButton: React.FC<QuickShareLinkButtonProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
+            className="fixed inset-0 z-[150] bg-slate-950/60 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-3 sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-label={`Share ${title}`}
-            onClick={() => setOpen(false)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setOpen(false);
+            }}
           >
             <div
               className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-2xl overflow-hidden text-slate-900"
@@ -196,7 +202,10 @@ export const QuickShareLinkButton: React.FC<QuickShareLinkButtonProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                  }}
                   aria-label="Close share dialog"
                   className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
                 >

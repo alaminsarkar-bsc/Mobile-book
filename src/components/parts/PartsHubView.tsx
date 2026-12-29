@@ -103,6 +103,7 @@ import { PartsKycVerificationModal } from './PartsKycVerificationModal';
 import { PartsMiniShopModal } from './PartsMiniShopModal';
 import { PartsWantedPanel } from './PartsWantedPanel';
 import { PartsMembershipAndDealsPanel } from './PartsMembershipAndDealsPanel';
+import { QuickShareLinkButton } from '../QuickShareLinkButton';
 
 type HubTab = 'browse' | 'wanted' | 'my_posts' | 'messages';
 type SortOption = 'featured' | 'newest' | 'price_asc' | 'price_desc';
@@ -1627,6 +1628,18 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {item.status === 'active' && (
+                            <QuickShareLinkButton
+                              variant="compact"
+                              label={isBn ? 'শেয়ার' : 'Share'}
+                              pathQuery={`?view=parts&listing=${item.id}`}
+                              title={item.title}
+                              subtitle={`${item.district} · ৳${item.priceBdt.toLocaleString()}`}
+                              badge="SHARE PART"
+                              shareMessage={`${item.title}${item.brand || item.model ? ` (${[item.brand, item.model].filter(Boolean).join(' ')})` : ''} — ৳${item.priceBdt.toLocaleString()}${item.district ? ` · ${item.district}` : ''} | UnlockA2Z Parts Hub`}
+                              className="!h-8 !min-h-[32px]"
+                            />
+                          )}
                           {!item.isFeatured && item.status === 'active' && freeBoostsLeft > 0 && (
                             <button
                               type="button"

@@ -424,6 +424,7 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
               title={listing.title}
               subtitle={`${listing.district} · ৳${listing.priceBdt.toLocaleString()}`}
               badge="SHARE PART"
+              shareMessage={`${listing.title}${listing.brand || listing.model ? ` (${[listing.brand, listing.model].filter(Boolean).join(' ')})` : ''} — ৳${listing.priceBdt.toLocaleString()}${listing.district ? ` · ${listing.district}` : ''} | UnlockA2Z Parts Hub`}
             />
             <button
               type="button"
