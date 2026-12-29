@@ -1160,6 +1160,15 @@
         "unionName": { "type": "string", "minLength": 0, "maxLength": 60 },
         "marketArea": { "type": "string", "minLength": 2, "maxLength": 120 },
         "phone": { "type": "string", "minLength": 6, "maxLength": 25 },
+        "backupPhone": { "type": "string", "minLength": 0, "maxLength": 25 },
+        "nidNumber": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "tradeLicenseNumber": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "hasNidFront": { "type": "boolean" },
+        "hasNidBack": { "type": "boolean" },
+        "hasTradeLicense": { "type": "boolean" },
+        "hasShopPhoto": { "type": "boolean" },
+        "hasOwnerSelfie": { "type": "boolean" },
+        "docCount": { "type": "integer" },
         "note": { "type": "string", "minLength": 0, "maxLength": 300 },
         "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
         "adminNote": { "type": "string", "minLength": 0, "maxLength": 240 },
@@ -1180,6 +1189,58 @@
         "adminNote",
         "feePaidBdt",
         "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PartsVerificationDocument": {
+      "title": "PartsVerificationDocument",
+      "description": "Private KYC verification attachment (NID front/back, trade license, shop photo, owner selfie) accessible strictly to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "docType": { "type": "string", "enum": ["nid_front", "nid_back", "trade_license", "shop_photo", "owner_selfie"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+        "dataUrl": { "type": "string", "minLength": 30, "maxLength": 720000 },
+        "sizeBytes": { "type": "integer" },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "docType", "fileName", "mimeType", "dataUrl", "sizeBytes", "uploadedAt"]
+    },
+    "PartsSellerProfile": {
+      "title": "PartsSellerProfile",
+      "description": "Private saved permanent shop defaults (address, phone, WhatsApp, call hours, delivery preference) auto-filled when creating new Parts Hub ads.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "shopName": { "type": "string", "minLength": 0, "maxLength": 100 },
+        "division": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "upazila": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "unionName": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "area": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "contactPhone": { "type": "string", "minLength": 0, "maxLength": 25 },
+        "contactWhatsapp": { "type": "string", "minLength": 0, "maxLength": 25 },
+        "hidePhone": { "type": "boolean" },
+        "callHours": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "deliveryOption": { "type": "string", "enum": ["pickup_only", "courier_cod", "both"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "sellerName",
+        "shopName",
+        "division",
+        "district",
+        "upazila",
+        "unionName",
+        "area",
+        "contactPhone",
+        "contactWhatsapp",
+        "hidePhone",
+        "callHours",
+        "deliveryOption",
         "updatedAt"
       ]
     },
@@ -1396,6 +1457,14 @@
     "/partsSellerVerifications/{uid}": {
       "schema": { "$ref": "#/entities/PartsSellerVerification" },
       "description": "Seller shop verification applications and verified badge status keyed by user UID."
+    },
+    "/partsSellerVerifications/{uid}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/PartsVerificationDocument" },
+      "description": "Private seller KYC document attachments (NID front/back, trade license, shop photo, owner selfie)."
+    },
+    "/partsSellerProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PartsSellerProfile" },
+      "description": "Private saved permanent shop address & contact defaults for fast repeat Parts Hub ad posting."
     },
     "/partsReports/{reportId}": {
       "schema": { "$ref": "#/entities/PartsReport" },

@@ -28,13 +28,17 @@ import {
   type PartsCondition,
   type PartsDeliveryOption,
   type PartsHubConfig,
+  type PartsKycDocType,
+  type PartsKycMimeType,
   type PartsListingRecord,
   type PartsListingStatus,
   type PartsMessageRecord,
   type PartsReportReason,
   type PartsReportRecord,
+  type PartsSellerProfileRecord,
   type PartsSellerVerificationRecord,
   type PartsThreadRecord,
+  type PartsVerificationDocRecord,
 } from '../types/partsHub';
 
 function toDateOrNull(value: unknown): Date | null {
@@ -103,8 +107,8 @@ function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRe
 
 export async function compressPartsImageToDataUrl(
   file: File,
-  maxEdge = 720,
-  maxLength = PARTS_LIMITS.imageMaxBytes
+  maxEdge: number = 720,
+  maxLength: number = PARTS_LIMITS.imageMaxBytes
 ): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
@@ -529,6 +533,15 @@ export function subscribeToMySellerVerification(
         unionName: String(d.unionName ?? ''),
         marketArea: String(d.marketArea ?? ''),
         phone: String(d.phone ?? ''),
+        backupPhone: String(d.backupPhone ?? ''),
+        nidNumber: String(d.nidNumber ?? ''),
+        tradeLicenseNumber: String(d.tradeLicenseNumber ?? ''),
+        hasNidFront: Boolean(d.hasNidFront),
+        hasNidBack: Boolean(d.hasNidBack),
+        hasTradeLicense: Boolean(d.hasTradeLicense),
+        hasShopPhoto: Boolean(d.hasShopPhoto),
+        hasOwnerSelfie: Boolean(d.hasOwnerSelfie),
+        docCount: Number(d.docCount ?? 0),
         note: String(d.note ?? ''),
         status: (d.status as 'pending' | 'verified' | 'rejected') || 'pending',
         adminNote: String(d.adminNote ?? ''),
@@ -569,6 +582,15 @@ export function subscribeToAllSellerVerificationsAdmin(
             unionName: String(d.unionName ?? ''),
             marketArea: String(d.marketArea ?? ''),
             phone: String(d.phone ?? ''),
+            backupPhone: String(d.backupPhone ?? ''),
+            nidNumber: String(d.nidNumber ?? ''),
+            tradeLicenseNumber: String(d.tradeLicenseNumber ?? ''),
+            hasNidFront: Boolean(d.hasNidFront),
+            hasNidBack: Boolean(d.hasNidBack),
+            hasTradeLicense: Boolean(d.hasTradeLicense),
+            hasShopPhoto: Boolean(d.hasShopPhoto),
+            hasOwnerSelfie: Boolean(d.hasOwnerSelfie),
+            docCount: Number(d.docCount ?? 0),
             note: String(d.note ?? ''),
             status: (d.status as 'pending' | 'verified' | 'rejected') || 'pending',
             adminNote: String(d.adminNote ?? ''),
@@ -583,6 +605,135 @@ export function subscribeToAllSellerVerificationsAdmin(
   );
 }
 
+export interface KycFilePayload {
+  fileName: string;
+  mimeType: PartsKycMimeType;
+  dataUrl: string;
+  sizeBytes: number;
+}
+
+export async function processKycFileToPayload(file: File): Promise<KycFilePayload> {
+  const safeName = (file.name || 'document').replace(/[^a-zA-Z0-9._\- ]/g, '_').slice(0, 120);
+
+  if (file.type === 'application/pdf') {
+    if (file.size > PARTS_LIMITS.kycPdfMaxBytes) {
+      throw new Error(
+        'PDF file must be under 500 KB. Please compress the PDF or upload a clear mobile photo (JPG/PNG).'
+      );
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read the selected PDF file.'));
+      reader.readAsDataURL(file);
+    });
+    if (!dataUrl.startsWith('data:application/pdf;base64,')) {
+      throw new Error('Invalid PDF format. Please upload a valid PDF or clear photo.');
+    }
+    if (dataUrl.length > PARTS_LIMITS.kycDataUrlMaxBytes) {
+      throw new Error('Encoded PDF is too large. Please upload a smaller PDF or a clear photo.');
+    }
+    return {
+      fileName: safeName,
+      mimeType: 'application/pdf',
+      dataUrl,
+      sizeBytes: dataUrl.length,
+    };
+  }
+
+  if (
+    file.type === 'image/jpeg' ||
+    file.type === 'image/jpg' ||
+    file.type === 'image/png' ||
+    file.type === 'image/webp'
+  ) {
+    // High-legibility compression so NID text & Trade License numbers remain crisp and readable
+    const dataUrl = await compressPartsImageToDataUrl(
+      file,
+      1400,
+      PARTS_LIMITS.kycDataUrlMaxBytes
+    );
+    return {
+      fileName: safeName.replace(/\.[^.]+$/, '') + '.jpg',
+      mimeType: 'image/jpeg',
+      dataUrl,
+      sizeBytes: dataUrl.length,
+    };
+  }
+
+  throw new Error('Please upload a clear photo (JPG, PNG, WebP) or a PDF under 500 KB.');
+}
+
+export async function fetchVerificationDocuments(
+  uid: string
+): Promise<Partial<Record<PartsKycDocType, PartsVerificationDocRecord>>> {
+  const path = `partsSellerVerifications/${uid}/documents`;
+  try {
+    const snap = await getDocs(collection(db, 'partsSellerVerifications', uid, 'documents'));
+    const out: Partial<Record<PartsKycDocType, PartsVerificationDocRecord>> = {};
+    snap.docs.forEach((docSnap) => {
+      const d = docSnap.data();
+      const docType = docSnap.id as PartsKycDocType;
+      out[docType] = {
+        id: docType,
+        uid: String(d.uid ?? uid),
+        docType,
+        fileName: String(d.fileName ?? docType),
+        mimeType: (d.mimeType as PartsKycMimeType) || 'image/jpeg',
+        dataUrl: String(d.dataUrl ?? ''),
+        sizeBytes: Number(d.sizeBytes ?? 0),
+        uploadedAt: toDateOrNull(d.uploadedAt),
+      };
+    });
+    return out;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function uploadVerificationDocument(
+  uid: string,
+  docType: PartsKycDocType,
+  payload: KycFilePayload
+): Promise<void> {
+  const path = `partsSellerVerifications/${uid}/documents/${docType}`;
+  try {
+    await setDoc(doc(db, 'partsSellerVerifications', uid, 'documents', docType), {
+      uid,
+      docType,
+      fileName: payload.fileName.slice(0, 120),
+      mimeType: payload.mimeType,
+      dataUrl: payload.dataUrl,
+      sizeBytes: payload.dataUrl.length,
+      uploadedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAllVerificationDocumentsAdmin(uid: string): Promise<void> {
+  const path = `partsSellerVerifications/${uid}/documents`;
+  try {
+    const snap = await getDocs(collection(db, 'partsSellerVerifications', uid, 'documents'));
+    if (snap.empty) return;
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    await updateDoc(doc(db, 'partsSellerVerifications', uid), {
+      hasNidFront: false,
+      hasNidBack: false,
+      hasTradeLicense: false,
+      hasShopPhoto: false,
+      hasOwnerSelfie: false,
+      docCount: 0,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
 export async function submitSellerVerificationRequest(input: {
   uid: string;
   ownerName: string;
@@ -593,32 +744,23 @@ export async function submitSellerVerificationRequest(input: {
   unionName?: string;
   marketArea: string;
   phone: string;
+  backupPhone?: string;
+  nidNumber?: string;
+  tradeLicenseNumber?: string;
+  hasNidFront?: boolean;
+  hasNidBack?: boolean;
+  hasTradeLicense?: boolean;
+  hasShopPhoto?: boolean;
+  hasOwnerSelfie?: boolean;
+  docCount?: number;
   note: string;
   feeBdt: number;
+  pendingFiles?: Partial<Record<PartsKycDocType, KycFilePayload>>;
 }): Promise<void> {
   const verifRef = doc(db, 'partsSellerVerifications', input.uid);
   const fee = Math.max(0, Number(input.feeBdt) || 0);
   try {
-    const existing = await getDoc(verifRef);
-    if (existing.exists()) {
-      await updateDoc(verifRef, {
-        ownerName: input.ownerName.trim().slice(0, 80),
-        shopName: input.shopName.trim().slice(0, 100),
-        division: input.division.trim().slice(0, 40),
-        district: input.district.trim().slice(0, 40),
-        upazila: (input.upazila ?? '').trim().slice(0, 60),
-        unionName: (input.unionName ?? '').trim().slice(0, 60),
-        marketArea: input.marketArea.trim().slice(0, 120),
-        phone: input.phone.trim().slice(0, 25),
-        note: input.note.trim().slice(0, 300),
-        status: 'pending',
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-
-    const data = {
-      uid: input.uid,
+    const metaFields = {
       ownerName: input.ownerName.trim().slice(0, 80),
       shopName: input.shopName.trim().slice(0, 100),
       division: input.division.trim().slice(0, 40),
@@ -627,36 +769,71 @@ export async function submitSellerVerificationRequest(input: {
       unionName: (input.unionName ?? '').trim().slice(0, 60),
       marketArea: input.marketArea.trim().slice(0, 120),
       phone: input.phone.trim().slice(0, 25),
+      backupPhone: (input.backupPhone ?? '').trim().slice(0, 25),
+      nidNumber: (input.nidNumber ?? '').trim().slice(0, 40),
+      tradeLicenseNumber: (input.tradeLicenseNumber ?? '').trim().slice(0, 60),
+      hasNidFront: Boolean(input.hasNidFront),
+      hasNidBack: Boolean(input.hasNidBack),
+      hasTradeLicense: Boolean(input.hasTradeLicense),
+      hasShopPhoto: Boolean(input.hasShopPhoto),
+      hasOwnerSelfie: Boolean(input.hasOwnerSelfie),
+      docCount: Math.max(0, Math.min(5, Math.floor(Number(input.docCount ?? 0)))),
       note: input.note.trim().slice(0, 300),
-      status: 'pending',
-      adminNote: '',
-      feePaidBdt: fee,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
     };
 
-    if (fee > 0) {
-      const walletRef = doc(db, 'wallets', input.uid);
-      await runTransaction(db, async (tx) => {
-        const walletSnap = await tx.get(walletRef);
-        if (!walletSnap.exists()) {
-          throw new Error('Wallet balance not found. Please top up first.');
-        }
-        const curBal = Number(walletSnap.data().balanceBdt ?? 0);
-        const curSpent = Number(walletSnap.data().totalSpentBdt ?? 0);
-        if (curBal < fee) {
-          throw new Error(`Insufficient wallet balance (need ৳${fee}, have ৳${curBal}).`);
-        }
-        tx.update(walletRef, {
-          balanceBdt: curBal - fee,
-          totalSpentBdt: curSpent + fee,
-          lastSpendRef: `verify_${input.uid}`,
-          updatedAt: serverTimestamp(),
-        });
-        tx.set(verifRef, data);
+    const existing = await getDoc(verifRef);
+    if (existing.exists()) {
+      await updateDoc(verifRef, {
+        ...metaFields,
+        status: 'pending',
+        updatedAt: serverTimestamp(),
       });
     } else {
-      await setDoc(verifRef, data);
+      const data = {
+        uid: input.uid,
+        ...metaFields,
+        status: 'pending',
+        adminNote: '',
+        feePaidBdt: fee,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (fee > 0) {
+        const walletRef = doc(db, 'wallets', input.uid);
+        await runTransaction(db, async (tx) => {
+          const walletSnap = await tx.get(walletRef);
+          if (!walletSnap.exists()) {
+            throw new Error('Wallet balance not found. Please top up first.');
+          }
+          const curBal = Number(walletSnap.data().balanceBdt ?? 0);
+          const curSpent = Number(walletSnap.data().totalSpentBdt ?? 0);
+          if (curBal < fee) {
+            throw new Error(`Insufficient wallet balance (need ৳${fee}, have ৳${curBal}).`);
+          }
+          tx.update(walletRef, {
+            balanceBdt: curBal - fee,
+            totalSpentBdt: curSpent + fee,
+            lastSpendRef: `verify_${input.uid}`,
+            updatedAt: serverTimestamp(),
+          });
+          tx.set(verifRef, data);
+        });
+      } else {
+        await setDoc(verifRef, data);
+      }
+    }
+
+    // Upload newly selected KYC files into private owner/admin-only subcollection
+    if (input.pendingFiles) {
+      const entries = Object.entries(input.pendingFiles) as Array<
+        [PartsKycDocType, KycFilePayload | undefined]
+      >;
+      for (const [docType, payload] of entries) {
+        if (payload) {
+          await uploadVerificationDocument(input.uid, docType, payload);
+        }
+      }
     }
   } catch (err) {
     if (err instanceof Error && (err.message.includes('Wallet') || err.message.includes('Insufficient'))) {
@@ -1001,3 +1178,151 @@ export async function markPartsThreadRead(
     // Non-fatal
   }
 }
+
+function getSellerProfileStorageKey(uid: string): string {
+  return `unlocka2z_parts_seller_profile_${uid}`;
+}
+
+function sanitizeSellerProfilePayload(
+  input: Omit<PartsSellerProfileRecord, 'updatedAt'>
+): Omit<PartsSellerProfileRecord, 'updatedAt'> {
+  const validDelivery: PartsDeliveryOption =
+    input.deliveryOption === 'pickup_only' ||
+    input.deliveryOption === 'courier_cod' ||
+    input.deliveryOption === 'both'
+      ? input.deliveryOption
+      : 'both';
+  const division = (input.division || 'Dhaka').trim().slice(0, 40) || 'Dhaka';
+  const district = (input.district || 'Dhaka').trim().slice(0, 40) || 'Dhaka';
+  return {
+    uid: input.uid,
+    sellerName: (input.sellerName || '').trim().slice(0, PARTS_LIMITS.sellerNameMax),
+    shopName: (input.shopName || '').trim().slice(0, PARTS_LIMITS.shopNameMax),
+    division,
+    district,
+    upazila: (input.upazila || '').trim().slice(0, 60),
+    unionName: (input.unionName || '').trim().slice(0, 60),
+    area: (input.area || '').trim().slice(0, PARTS_LIMITS.areaMax),
+    contactPhone: (input.contactPhone || '').trim().slice(0, PARTS_LIMITS.phoneMax),
+    contactWhatsapp: (input.contactWhatsapp || '').trim().slice(0, PARTS_LIMITS.phoneMax),
+    hidePhone: Boolean(input.hidePhone),
+    callHours: (input.callHours || '').trim().slice(0, PARTS_LIMITS.callHoursMax),
+    deliveryOption: validDelivery,
+  };
+}
+
+export function readSavedPartsSellerProfileCache(
+  uid: string
+): PartsSellerProfileRecord | null {
+  if (!uid || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getSellerProfileStorageKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PartsSellerProfileRecord>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.district !== 'string' || parsed.district.trim().length < 2) {
+      return null;
+    }
+    return {
+      ...sanitizeSellerProfilePayload({
+        uid,
+        sellerName: String(parsed.sellerName || ''),
+        shopName: String(parsed.shopName || ''),
+        division: String(parsed.division || 'Dhaka'),
+        district: String(parsed.district || 'Dhaka'),
+        upazila: String(parsed.upazila || ''),
+        unionName: String(parsed.unionName || ''),
+        area: String(parsed.area || ''),
+        contactPhone: String(parsed.contactPhone || ''),
+        contactWhatsapp: String(parsed.contactWhatsapp || ''),
+        hidePhone: parsed.hidePhone !== false,
+        callHours: String(parsed.callHours || '10 AM - 9 PM'),
+        deliveryOption:
+          parsed.deliveryOption === 'pickup_only' ||
+          parsed.deliveryOption === 'courier_cod' ||
+          parsed.deliveryOption === 'both'
+            ? parsed.deliveryOption
+            : 'both',
+      }),
+      updatedAt: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPartsSellerProfile(
+  uid: string
+): Promise<PartsSellerProfileRecord | null> {
+  if (!uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'partsSellerProfiles', uid));
+    if (!snap.exists()) return readSavedPartsSellerProfileCache(uid);
+    const d = snap.data() as Record<string, unknown>;
+    const normalized = sanitizeSellerProfilePayload({
+      uid,
+      sellerName: String(d.sellerName || ''),
+      shopName: String(d.shopName || ''),
+      division: String(d.division || 'Dhaka'),
+      district: String(d.district || 'Dhaka'),
+      upazila: String(d.upazila || ''),
+      unionName: String(d.unionName || ''),
+      area: String(d.area || ''),
+      contactPhone: String(d.contactPhone || ''),
+      contactWhatsapp: String(d.contactWhatsapp || ''),
+      hidePhone: d.hidePhone !== false,
+      callHours: String(d.callHours || '10 AM - 9 PM'),
+      deliveryOption:
+        d.deliveryOption === 'pickup_only' ||
+        d.deliveryOption === 'courier_cod' ||
+        d.deliveryOption === 'both'
+          ? d.deliveryOption
+          : 'both',
+    });
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(
+          getSellerProfileStorageKey(uid),
+          JSON.stringify(normalized)
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
+    return {
+      ...normalized,
+      updatedAt: toDateOrNull(d.updatedAt),
+    };
+  } catch {
+    return readSavedPartsSellerProfileCache(uid);
+  }
+}
+
+export async function savePartsSellerProfile(
+  input: Omit<PartsSellerProfileRecord, 'updatedAt'>
+): Promise<PartsSellerProfileRecord> {
+  const clean = sanitizeSellerProfilePayload(input);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        getSellerProfileStorageKey(clean.uid),
+        JSON.stringify(clean)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  try {
+    await setDoc(doc(db, 'partsSellerProfiles', clean.uid), {
+      ...clean,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `partsSellerProfiles/${clean.uid}`);
+  }
+  return {
+    ...clean,
+    updatedAt: new Date(),
+  };
+}
+

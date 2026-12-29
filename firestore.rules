@@ -2110,6 +2110,12 @@ service cloud.firestore {
         : (days == 15 ? 180 : 100);
     }
 
+    function getPartsHubVerifyFee() {
+      return exists(/databases/$(database)/documents/siteContent/partsHubConfig)
+        ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.verifiedBadgeFeeBdt
+        : 500;
+    }
+
     function isValidPartsImageUrl(url) {
       return url is string &&
         url.size() <= 150000 &&
@@ -2189,7 +2195,9 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'uid', 'ownerName', 'shopName', 'division', 'district', 'upazila', 'unionName', 'marketArea',
-        'phone', 'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
+        'phone', 'backupPhone', 'nidNumber', 'tradeLicenseNumber',
+        'hasNidFront', 'hasNidBack', 'hasTradeLicense', 'hasShopPhoto', 'hasOwnerSelfie', 'docCount',
+        'note', 'status', 'adminNote', 'feePaidBdt', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
       data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 80 &&
@@ -2200,11 +2208,65 @@ service cloud.firestore {
       (!('unionName' in data) || (data.unionName is string && data.unionName.size() <= 60)) &&
       data.marketArea is string && data.marketArea.size() >= 2 && data.marketArea.size() <= 120 &&
       data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+      (!('backupPhone' in data) || (data.backupPhone is string && data.backupPhone.size() <= 25)) &&
+      (!('nidNumber' in data) || (data.nidNumber is string && data.nidNumber.size() <= 40)) &&
+      (!('tradeLicenseNumber' in data) || (data.tradeLicenseNumber is string && data.tradeLicenseNumber.size() <= 60)) &&
+      (!('hasNidFront' in data) || data.hasNidFront is bool) &&
+      (!('hasNidBack' in data) || data.hasNidBack is bool) &&
+      (!('hasTradeLicense' in data) || data.hasTradeLicense is bool) &&
+      (!('hasShopPhoto' in data) || data.hasShopPhoto is bool) &&
+      (!('hasOwnerSelfie' in data) || data.hasOwnerSelfie is bool) &&
+      (!('docCount' in data) || (data.docCount is int && data.docCount >= 0 && data.docCount <= 5)) &&
       data.note is string && data.note.size() <= 300 &&
       data.status in ['pending', 'verified', 'rejected'] &&
       data.adminNote is string && data.adminNote.size() <= 240 &&
       data.feePaidBdt is number && data.feePaidBdt >= 0 && data.feePaidBdt <= 10000 &&
       data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPartsVerificationDoc(data, uid, docId) {
+      return docId in ['nid_front', 'nid_back', 'trade_license', 'shop_photo', 'owner_selfie'] &&
+        data.keys().hasAll(['uid', 'docType', 'fileName', 'mimeType', 'dataUrl', 'sizeBytes', 'uploadedAt']) &&
+        data.keys().hasOnly(['uid', 'docType', 'fileName', 'mimeType', 'dataUrl', 'sizeBytes', 'uploadedAt']) &&
+        data.uid == uid &&
+        data.docType == docId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 720000 &&
+        (
+          (data.mimeType == 'application/pdf' && data.dataUrl.matches('^data:application/pdf;base64,.*')) ||
+          (data.mimeType == 'image/jpeg' && data.dataUrl.matches('^data:image/jpeg;base64,.*')) ||
+          (data.mimeType == 'image/png' && data.dataUrl.matches('^data:image/png;base64,.*')) ||
+          (data.mimeType == 'image/webp' && data.dataUrl.matches('^data:image/webp;base64,.*'))
+        ) &&
+        data.sizeBytes is int && data.sizeBytes >= 100 && data.sizeBytes <= 720000 &&
+        data.uploadedAt is timestamp;
+    }
+
+    function isValidPartsSellerProfile(data, uid) {
+      return data.keys().hasAll([
+        'uid', 'sellerName', 'shopName', 'division', 'district', 'upazila', 'unionName',
+        'area', 'contactPhone', 'contactWhatsapp', 'hidePhone', 'callHours', 'deliveryOption', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'sellerName', 'shopName', 'division', 'district', 'upazila', 'unionName',
+        'area', 'contactPhone', 'contactWhatsapp', 'hidePhone', 'callHours', 'deliveryOption', 'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == uid &&
+      data.sellerName is string && data.sellerName.size() <= 80 &&
+      data.shopName is string && data.shopName.size() <= 100 &&
+      data.division is string && data.division.size() >= 2 && data.division.size() <= 40 &&
+      data.district is string && data.district.size() >= 2 && data.district.size() <= 40 &&
+      data.upazila is string && data.upazila.size() <= 60 &&
+      data.unionName is string && data.unionName.size() <= 60 &&
+      data.area is string && data.area.size() <= 80 &&
+      data.contactPhone is string && data.contactPhone.size() <= 25 &&
+      data.contactWhatsapp is string && data.contactWhatsapp.size() <= 25 &&
+      data.hidePhone is bool &&
+      data.callHours is string && data.callHours.size() <= 60 &&
+      data.deliveryOption in ['pickup_only', 'courier_cod', 'both'] &&
       data.updatedAt is timestamp;
     }
 
@@ -2332,6 +2394,7 @@ service cloud.firestore {
                 incoming().feePaidBdt == existing().feePaidBdt &&
                 incoming().inquiriesCount == existing().inquiriesCount &&
                 incoming().status in ['active', 'sold', 'hidden', existing().status] &&
+                (existing().status != 'pending_review' || incoming().status in ['pending_review', 'hidden']) &&
                 (existing().status != 'rejected' || incoming().status in ['rejected', 'hidden']) &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'title', 'category', 'brand', 'model', 'condition', 'priceBdt',
@@ -2379,6 +2442,7 @@ service cloud.firestore {
           isAdmin() || (
             incoming().status == 'pending' &&
             incoming().adminNote == '' &&
+            incoming().feePaidBdt == getPartsHubVerifyFee() &&
             (
               incoming().feePaidBdt == 0 || (
                 exists(/databases/$(database)/documents/wallets/$(request.auth.uid)) &&
@@ -2403,11 +2467,53 @@ service cloud.firestore {
             incoming().feePaidBdt == existing().feePaidBdt &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'ownerName', 'shopName', 'division', 'district', 'upazila', 'unionName', 'marketArea',
-              'phone', 'note', 'status', 'updatedAt'
+              'phone', 'backupPhone', 'nidNumber', 'tradeLicenseNumber',
+              'hasNidFront', 'hasNidBack', 'hasTradeLicense', 'hasShopPhoto', 'hasOwnerSelfie', 'docCount',
+              'note', 'status', 'updatedAt'
             ])
           )
         );
       allow delete: if isValidId(uid) && isAdmin();
+
+      match /documents/{docId} {
+        allow get, list: if isValidId(uid) && isVerifiedUser() && (
+          request.auth.uid == uid || isAdmin()
+        );
+        allow create, update: if isValidId(uid) &&
+          isVerifiedUser() &&
+          isValidPartsVerificationDoc(incoming(), uid, docId) &&
+          incoming().uploadedAt == request.time && (
+            isAdmin() || (
+              request.auth.uid == uid && (
+                !exists(/databases/$(database)/documents/partsSellerVerifications/$(uid)) ||
+                get(/databases/$(database)/documents/partsSellerVerifications/$(uid)).data.status != 'verified'
+              )
+            )
+          );
+        allow delete: if isValidId(uid) && isVerifiedUser() && (
+          isAdmin() || (
+            request.auth.uid == uid && (
+              !exists(/databases/$(database)/documents/partsSellerVerifications/$(uid)) ||
+              get(/databases/$(database)/documents/partsSellerVerifications/$(uid)).data.status != 'verified'
+            )
+          )
+        );
+      }
+    }
+
+    match /partsSellerProfiles/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update: if isValidId(uid) &&
+        isVerifiedUser() &&
+        request.auth.uid == uid &&
+        isValidPartsSellerProfile(incoming(), uid) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isVerifiedUser() && (
+        request.auth.uid == uid || isAdmin()
+      );
     }
 
     match /partsReports/{reportId} {

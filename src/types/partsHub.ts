@@ -105,6 +105,15 @@ export interface PartsSellerVerificationRecord {
   unionName?: string;
   marketArea: string;
   phone: string;
+  backupPhone?: string;
+  nidNumber?: string;
+  tradeLicenseNumber?: string;
+  hasNidFront?: boolean;
+  hasNidBack?: boolean;
+  hasTradeLicense?: boolean;
+  hasShopPhoto?: boolean;
+  hasOwnerSelfie?: boolean;
+  docCount?: number;
   note: string;
   status: 'pending' | 'verified' | 'rejected';
   adminNote: string;
@@ -112,6 +121,97 @@ export interface PartsSellerVerificationRecord {
   createdAt?: Date | null;
   updatedAt?: Date | null;
 }
+
+export interface PartsSellerProfileRecord {
+  uid: string;
+  sellerName: string;
+  shopName: string;
+  division: string;
+  district: string;
+  upazila: string;
+  unionName: string;
+  area: string;
+  contactPhone: string;
+  contactWhatsapp: string;
+  hidePhone: boolean;
+  callHours: string;
+  deliveryOption: PartsDeliveryOption;
+  updatedAt?: Date | null;
+}
+
+export type PartsKycDocType =
+  | 'nid_front'
+  | 'nid_back'
+  | 'trade_license'
+  | 'shop_photo'
+  | 'owner_selfie';
+
+export type PartsKycMimeType =
+  | 'image/jpeg'
+  | 'image/png'
+  | 'image/webp'
+  | 'application/pdf';
+
+export interface PartsVerificationDocRecord {
+  id: PartsKycDocType;
+  uid: string;
+  docType: PartsKycDocType;
+  fileName: string;
+  mimeType: PartsKycMimeType;
+  dataUrl: string;
+  sizeBytes: number;
+  uploadedAt?: Date | null;
+}
+
+export const PARTS_KYC_DOC_SLOTS: Array<{
+  type: PartsKycDocType;
+  labelEn: string;
+  labelBn: string;
+  hintEn: string;
+  hintBn: string;
+  required: boolean;
+}> = [
+  {
+    type: 'nid_front',
+    labelEn: 'NID Card — Front Side',
+    labelBn: 'এনআইডি কার্ড (সামনের দিক)',
+    hintEn: 'Clear photo with readable name, photo & NID number',
+    hintBn: 'নাম, ছবি ও এনআইডি নাম্বার পরিষ্কার দেখা যায় এমন ছবি বা PDF',
+    required: true,
+  },
+  {
+    type: 'nid_back',
+    labelEn: 'NID Card — Back Side',
+    labelBn: 'এনআইডি কার্ড (পিছনের দিক)',
+    hintEn: 'Clear photo showing address & barcode',
+    hintBn: 'ঠিকানা ও বারকোড পরিষ্কার দেখা যায় এমন ছবি বা PDF',
+    required: true,
+  },
+  {
+    type: 'trade_license',
+    labelEn: 'Trade License (Image / PDF)',
+    labelBn: 'ট্রেড লাইসেন্স (ছবি / PDF)',
+    hintEn: 'Clear scan or mobile photo of valid shop license',
+    hintBn: 'দোকানের বৈধ ট্রেড লাইসেন্সের পরিষ্কার ছবি বা PDF',
+    required: true,
+  },
+  {
+    type: 'shop_photo',
+    labelEn: 'Shop Front / Signboard Photo',
+    labelBn: 'দোকানের সামনের ছবি / সাইনবোর্ড',
+    hintEn: 'Shows your shop nameplate or workbench clearly',
+    hintBn: 'দোকানের সাইনবোর্ড বা কাজের ডেস্কের পরিষ্কার ছবি',
+    required: true,
+  },
+  {
+    type: 'owner_selfie',
+    labelEn: 'Owner Selfie Holding NID',
+    labelBn: 'এনআইডি হাতে মালিকের সেলফি (ঐচ্ছিক কিন্তু দ্রুত ভেরিফাই)',
+    hintEn: 'Boosts approval speed & prevents fake shop accounts',
+    hintBn: 'দ্রুত ভেরিফাই ও ভুয়া অ্যাকাউন্ট প্রতিরোধের জন্য সহায়ক',
+    required: false,
+  },
+];
 
 export interface PartsReportRecord {
   id: string;
@@ -231,6 +331,8 @@ export const PARTS_LIMITS = {
   phoneMax: 25,
   callHoursMax: 60,
   imageMaxBytes: 145000,
+  kycDataUrlMaxBytes: 700000,
+  kycPdfMaxBytes: 500000,
   reportDetailsMin: 5,
   reportDetailsMax: 400,
   messageMax: 800,

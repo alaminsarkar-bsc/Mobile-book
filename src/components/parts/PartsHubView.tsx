@@ -32,19 +32,17 @@ import motherboardIcImg from '../../assets/images/part_motherboard_ic_tray_17984
 import repairToolsImg from '../../assets/images/part_repair_tools_kit_1798476815687.jpg';
 import {
   BANGLADESH_DIVISIONS,
-  findDistrictsByDivision,
   getAdminHierarchyTotals,
-  getUnionsByDistrictAndUpazila,
-  getUpazilasByDistrict,
   TOP_MOBILE_MARKETS,
 } from '../../data/bangladeshLocations';
 import {
   boostPartsListingWithWallet,
   deletePartsListing,
+  fetchPartsSellerProfile,
   markPartsThreadRead,
   openOrCreatePartsThread,
+  readSavedPartsSellerProfileCache,
   sendPartsMessage,
-  submitSellerVerificationRequest,
   subscribeToActivePartsListings,
   subscribeToMyPartsFavorites,
   subscribeToMyPartsListings,
@@ -69,6 +67,7 @@ import {
   type PartsHubConfig,
   type PartsListingRecord,
   type PartsMessageRecord,
+  type PartsSellerProfileRecord,
   type PartsSellerVerificationRecord,
   type PartsThreadRecord,
 } from '../../types/partsHub';
@@ -80,6 +79,7 @@ import {
 } from './PartsLocationModal';
 import { PartsPostModal } from './PartsPostModal';
 import { PartsDetailModal } from './PartsDetailModal';
+import { PartsKycVerificationModal } from './PartsKycVerificationModal';
 
 type HubTab = 'browse' | 'my_posts' | 'messages';
 type SortOption = 'featured' | 'newest' | 'price_asc' | 'price_desc';
@@ -130,6 +130,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
   const [myListings, setMyListings] = useState<PartsListingRecord[]>([]);
   const [myVerification, setMyVerification] =
     useState<PartsSellerVerificationRecord | null>(null);
+  const [sellerProfile, setSellerProfile] =
+    useState<PartsSellerProfileRecord | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [threads, setThreads] = useState<PartsThreadRecord[]>([]);
   const [activeThreadId, setActiveThreadId] = useState('');
@@ -165,17 +167,6 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     useState<PartsListingRecord | null>(null);
 
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
-  const [vShopName, setVShopName] = useState('');
-  const [vOwnerName, setVOwnerName] = useState('');
-  const [vDivision, setVDivision] = useState('Dhaka');
-  const [vDistrict, setVDistrict] = useState('Dhaka');
-  const [vUpazila, setVUpazila] = useState('');
-  const [vUnionName, setVUnionName] = useState('');
-  const [vMarketArea, setVMarketArea] = useState('');
-  const [vPhone, setVPhone] = useState('');
-  const [vNote, setVNote] = useState('');
-  const [vBusy, setVBusy] = useState(false);
-  const [vErr, setVErr] = useState('');
 
   const [toastMsg, setToastMsg] = useState('');
   const [ownerBusyId, setOwnerBusyId] = useState('');
@@ -208,17 +199,24 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     if (!user) {
       setMyListings([]);
       setMyVerification(null);
+      setSellerProfile(null);
       setFavoriteIds(new Set());
       setThreads([]);
       setActiveThreadId('');
       setMessages([]);
       return;
     }
+    let cancelled = false;
+    setSellerProfile(readSavedPartsSellerProfileCache(user.uid));
+    void fetchPartsSellerProfile(user.uid).then((prof) => {
+      if (!cancelled && prof) setSellerProfile(prof);
+    });
     const u1 = subscribeToMyPartsListings(user.uid, setMyListings);
     const u2 = subscribeToMySellerVerification(user.uid, setMyVerification);
     const u3 = subscribeToMyPartsFavorites(user.uid, setFavoriteIds);
     const u4 = subscribeToMyPartsThreads(user.uid, setThreads);
     return () => {
+      cancelled = true;
       u1();
       u2();
       u3();
@@ -548,66 +546,10 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
       onRequireAuth();
       return;
     }
-    setVShopName(myVerification?.shopName || '');
-    setVOwnerName(myVerification?.ownerName || user.displayName || '');
-    setVDivision(myVerification?.division || 'Dhaka');
-    setVDistrict(myVerification?.district || 'Dhaka');
-    setVUpazila(myVerification?.upazila || '');
-    setVUnionName(myVerification?.unionName || '');
-    setVMarketArea(myVerification?.marketArea || '');
-    setVPhone(myVerification?.phone || '');
-    setVNote(myVerification?.note || '');
-    setVErr('');
     setVerifyModalOpen(true);
   };
 
-  const handleVerificationSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    if (vShopName.trim().length < 2 || vPhone.trim().length < 6) {
-      setVErr('Please enter your shop name and active phone number.');
-      return;
-    }
-    const alreadyExists = Boolean(myVerification);
-    const feeToCharge = alreadyExists ? 0 : config.verifiedBadgeFeeBdt;
-    if (feeToCharge > 0 && walletBalanceBdt < feeToCharge) {
-      setVErr(
-        `Need ৳${feeToCharge} in wallet for Verified Shop application (Balance: ৳${walletBalanceBdt}).`
-      );
-      return;
-    }
-    setVBusy(true);
-    setVErr('');
-    try {
-      await submitSellerVerificationRequest({
-        uid: user.uid,
-        ownerName: vOwnerName || user.displayName || 'Shop Owner',
-        shopName: vShopName,
-        division: vDivision,
-        district: vDistrict,
-        upazila: vUpazila,
-        unionName: vUnionName,
-        marketArea: vMarketArea,
-        phone: vPhone,
-        note: vNote,
-        feeBdt: feeToCharge,
-      });
-      setVerifyModalOpen(false);
-      setToastMsg('Shop verification application sent to admin!');
-    } catch (err) {
-      setVErr(err instanceof Error ? err.message : 'Submission failed.');
-    } finally {
-      setVBusy(false);
-    }
-  };
-
   const activeThread = threads.find((t) => t.id === activeThreadId) || null;
-  const vDistricts = useMemo(() => findDistrictsByDivision(vDivision), [vDivision]);
-  const vUpazilas = useMemo(() => getUpazilasByDistrict(vDistrict), [vDistrict]);
-  const vUnions = useMemo(
-    () => getUnionsByDistrictAndUpazila(vDistrict, vUpazila),
-    [vDistrict, vUpazila]
-  );
 
   const renderFilterControls = () => (
     <div className="space-y-5">
@@ -1321,11 +1263,24 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed">
                   {myVerification?.status === 'verified'
-                    ? `Your shop "${myVerification.shopName}" displays the Verified badge across all listings.`
+                    ? isBn
+                      ? `আপনার শপ "${myVerification.shopName}"-এ ভেরিফাইড ব্যাজ চালু আছে।`
+                      : `Your shop "${myVerification.shopName}" displays the Verified badge across all listings.`
                     : myVerification?.status === 'pending'
-                    ? `Application for "${myVerification.shopName}" is waiting for admin verification.`
-                    : `Build instant buyer trust with a Verified Shop badge on every ad. One-time verification fee: ৳${config.verifiedBadgeFeeBdt}.`}
+                    ? isBn
+                      ? `"${myVerification.shopName}"-এর আবেদন অ্যাডমিন যাচাইয়ের অপেক্ষায় আছে।`
+                      : `Application for "${myVerification.shopName}" is waiting for admin verification.`
+                    : isBn
+                    ? `এনআইডি কার্ড, ট্রেড লাইসেন্স ও দোকানের ছবি দিয়ে ভেরিফাইড ব্যাজ নিন। এককালীন ফি: ৳${config.verifiedBadgeFeeBdt}।`
+                    : `Upload NID card, trade license & shop photo for a Verified Shop badge. One-time fee: ৳${config.verifiedBadgeFeeBdt}.`}
                 </p>
+                {myVerification && (
+                  <p className="text-[11px] font-medium text-slate-600 tabular-nums">
+                    {isBn
+                      ? `জমাকৃত ডকুমেন্ট: ${myVerification.docCount || 0} / 5টি (শুধুমাত্র অ্যাডমিনের জন্য সংরক্ষিত)`
+                      : `Submitted KYC docs: ${myVerification.docCount || 0} / 5 (kept private for admin review)`}
+                  </p>
+                )}
                 {myVerification?.adminNote && (
                   <p className="text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-lg">
                     Admin note: {myVerification.adminNote}
@@ -1336,7 +1291,13 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                   onClick={openVerificationModal}
                   className="min-h-[40px] px-4 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer"
                 >
-                  {myVerification ? 'Update Shop Details' : `Apply · ৳${config.verifiedBadgeFeeBdt}`}
+                  {myVerification
+                    ? isBn
+                      ? 'তথ্য ও ডকুমেন্ট আপডেট করুন'
+                      : 'Update Shop & KYC Docs'
+                    : isBn
+                    ? `আবেদন করুন · ৳${config.verifiedBadgeFeeBdt}`
+                    : `Apply · ৳${config.verifiedBadgeFeeBdt}`}
                 </button>
               </div>
             </div>
@@ -1705,22 +1666,99 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
           onClose={() => setPostModalOpen(false)}
           editingListing={editingListing}
           userUid={user.uid}
-          userDisplayName={user.displayName || user.email?.split('@')[0] || 'Technician'}
-          defaultShopName={myVerification?.shopName || ''}
-          defaultPhone={myVerification?.phone || ''}
-          defaultDistrict={myVerification?.district || 'Dhaka'}
+          userDisplayName={
+            sellerProfile?.sellerName ||
+            myVerification?.ownerName ||
+            user.displayName ||
+            user.email?.split('@')[0] ||
+            'Technician'
+          }
+          defaultShopName={
+            sellerProfile?.shopName ||
+            myVerification?.shopName ||
+            myListings[0]?.shopName ||
+            ''
+          }
+          defaultPhone={
+            sellerProfile?.contactPhone ||
+            myVerification?.phone ||
+            myListings[0]?.contactPhone ||
+            ''
+          }
+          defaultWhatsapp={
+            sellerProfile?.contactWhatsapp ||
+            myListings[0]?.contactWhatsapp ||
+            myVerification?.phone ||
+            ''
+          }
+          defaultDivision={
+            sellerProfile?.division ||
+            myVerification?.division ||
+            myListings[0]?.division ||
+            'Dhaka'
+          }
+          defaultDistrict={
+            sellerProfile?.district ||
+            myVerification?.district ||
+            myListings[0]?.district ||
+            'Dhaka'
+          }
+          defaultUpazila={
+            sellerProfile?.upazila ||
+            myVerification?.upazila ||
+            myListings[0]?.upazila ||
+            ''
+          }
+          defaultUnionName={
+            sellerProfile?.unionName ||
+            myVerification?.unionName ||
+            myListings[0]?.unionName ||
+            ''
+          }
+          defaultArea={
+            sellerProfile?.area ||
+            myVerification?.marketArea ||
+            myListings[0]?.area ||
+            ''
+          }
+          defaultCallHours={
+            sellerProfile?.callHours ||
+            myListings[0]?.callHours ||
+            '10 AM - 9 PM'
+          }
+          defaultHidePhone={
+            sellerProfile
+              ? sellerProfile.hidePhone
+              : myListings[0]
+              ? myListings[0].hidePhone
+              : true
+          }
+          defaultDeliveryOption={
+            sellerProfile?.deliveryOption ||
+            myListings[0]?.deliveryOption ||
+            'both'
+          }
+          savedProfile={sellerProfile}
+          isBn={isBn}
           isVerifiedSeller={isSellerVerified}
           isAdminUser={isAdmin}
           config={config}
           usedFreePostsThisMonth={usedFreePostsThisMonth}
           walletBalanceBdt={walletBalanceBdt}
           onOpenWalletTopUp={onOpenWalletTopUp}
+          onProfileSaved={(prof) => setSellerProfile(prof)}
           onSaved={(_id, created) => {
             setToastMsg(
               created
                 ? config.requireAdminApproval && !isAdmin
-                  ? 'Ad submitted for admin review!'
-                  : 'Your ad is now live across Bangladesh!'
+                  ? isBn
+                    ? 'বিজ্ঞাপন অ্যাডমিন রিভিউয়ের জন্য পাঠানো হয়েছে!'
+                    : 'Ad submitted for admin review!'
+                  : isBn
+                  ? 'আপনার বিজ্ঞাপন লাইভ হয়েছে! দোকানের ঠিকানাও সেভ রাখা হয়েছে।'
+                  : 'Your ad is live! Shop details saved for next time.'
+                : isBn
+                ? 'বিজ্ঞাপন আপডেট হয়েছে!'
                 : 'Listing updated!'
             );
             setActiveTab('my_posts');
@@ -1750,199 +1788,27 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         onOpenWalletTopUp={onOpenWalletTopUp}
       />
 
-      {/* Verified Shop Application Modal */}
-      {verifyModalOpen && (
-        <div
-          className="fixed inset-0 z-[96] bg-slate-950/60 flex items-center justify-center p-4"
-          onClick={() => setVerifyModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-white rounded-xl shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                Verified Shop Badge Application
-              </h2>
-              <button
-                type="button"
-                onClick={() => setVerifyModalOpen(false)}
-                className="w-8 h-8 rounded-md hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleVerificationSubmit} className="p-5 space-y-3.5">
-              {vErr && (
-                <p className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
-                  {vErr}
-                </p>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Shop Name *
-                  </label>
-                  <input
-                    required
-                    value={vShopName}
-                    onChange={(e) => setVShopName(e.target.value)}
-                    placeholder="e.g. Rahim Telecom"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Owner Name *
-                  </label>
-                  <input
-                    required
-                    value={vOwnerName}
-                    onChange={(e) => setVOwnerName(e.target.value)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Division
-                  </label>
-                  <select
-                    value={vDivision}
-                    onChange={(e) => {
-                      setVDivision(e.target.value);
-                      const d = findDistrictsByDivision(e.target.value);
-                      setVDistrict(d[0]?.nameEn || '');
-                      setVUpazila('');
-                      setVUnionName('');
-                    }}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {BANGLADESH_DIVISIONS.map((d) => (
-                      <option key={d.id} value={d.nameEn}>
-                        {d.nameEn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    District
-                  </label>
-                  <select
-                    value={vDistrict}
-                    onChange={(e) => {
-                      setVDistrict(e.target.value);
-                      setVUpazila('');
-                      setVUnionName('');
-                    }}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {vDistricts.map((dist) => (
-                      <option key={dist.nameEn} value={dist.nameEn}>
-                        {dist.nameEn}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Upazila / Thana
-                  </label>
-                  <select
-                    value={vUpazila}
-                    onChange={(e) => {
-                      setVUpazila(e.target.value);
-                      setVUnionName('');
-                    }}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    <option value="">Select Upazila / Thana</option>
-                    {vUpazilas.map((u) => (
-                      <option key={u.id} value={u.nameEn}>
-                        {u.nameEn} ({u.nameBn})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Union / Ward / Thana
-                  </label>
-                  <select
-                    value={vUnionName}
-                    disabled={!vUpazila || vUnions.length === 0}
-                    onChange={(e) => setVUnionName(e.target.value)}
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg bg-white disabled:bg-slate-50"
-                  >
-                    <option value="">
-                      {!vUpazila ? 'Select Upazila first' : vUnions.length === 0 ? 'Not listed' : 'Select Union / Ward'}
-                    </option>
-                    {vUnions.map((un) => (
-                      <option key={un.id} value={un.nameEn}>
-                        {un.nameEn} ({un.nameBn})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Market / Floor / Shop No.
-                  </label>
-                  <input
-                    value={vMarketArea}
-                    onChange={(e) => setVMarketArea(e.target.value)}
-                    placeholder="Motaleb Plaza, 3rd Floor"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Active Phone *
-                  </label>
-                  <input
-                    required
-                    value={vPhone}
-                    onChange={(e) => setVPhone(e.target.value)}
-                    placeholder="01XXXXXXXXX"
-                    className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Note (Trade license / experience)
-                </label>
-                <textarea
-                  rows={2}
-                  value={vNote}
-                  onChange={(e) => setVNote(e.target.value)}
-                  className="w-full p-3 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVerifyModalOpen(false)}
-                  className="h-10 px-4 text-xs font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={vBusy}
-                  className="h-10 px-5 text-xs font-semibold text-white bg-[#0B1F4D] hover:bg-[#132f73] rounded-lg inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  {vBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>
-                    {myVerification
-                      ? 'Save Update'
-                      : `Submit · ৳${config.verifiedBadgeFeeBdt}`}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Verified Shop KYC Application Modal */}
+      {user && (
+        <PartsKycVerificationModal
+          open={verifyModalOpen}
+          onClose={() => setVerifyModalOpen(false)}
+          uid={user.uid}
+          defaultOwnerName={user.displayName || ''}
+          existing={myVerification}
+          feeBdt={config.verifiedBadgeFeeBdt}
+          walletBalanceBdt={walletBalanceBdt}
+          isBn={isBn}
+          onOpenWalletTopUp={onOpenWalletTopUp}
+          onSubmitted={() => {
+            setVerifyModalOpen(false);
+            setToastMsg(
+              isBn
+                ? 'ভেরিফিকেশন আবেদন ও ডকুমেন্ট অ্যাডমিনের কাছে পাঠানো হয়েছে!'
+                : 'Shop verification & KYC documents sent for admin review!'
+            );
+          }}
+        />
       )}
     </div>
   );

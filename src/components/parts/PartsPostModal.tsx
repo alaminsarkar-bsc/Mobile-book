@@ -1,5 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, Loader2, ShieldCheck, Trash2, Wallet, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Camera,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  ShieldCheck,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
 import {
   BANGLADESH_DIVISIONS,
   findDistrictsByDivision,
@@ -9,6 +18,7 @@ import {
 import {
   compressPartsImageToDataUrl,
   createPartsListing,
+  savePartsSellerProfile,
   updatePartsListingOwner,
 } from '../../services/partsHubService';
 import {
@@ -22,6 +32,7 @@ import {
   type PartsDeliveryOption,
   type PartsHubConfig,
   type PartsListingRecord,
+  type PartsSellerProfileRecord,
 } from '../../types/partsHub';
 
 interface PartsPostModalProps {
@@ -32,13 +43,24 @@ interface PartsPostModalProps {
   userDisplayName: string;
   defaultShopName: string;
   defaultPhone: string;
+  defaultWhatsapp?: string;
+  defaultDivision?: string;
   defaultDistrict: string;
+  defaultUpazila?: string;
+  defaultUnionName?: string;
+  defaultArea?: string;
+  defaultCallHours?: string;
+  defaultHidePhone?: boolean;
+  defaultDeliveryOption?: PartsDeliveryOption;
+  savedProfile?: PartsSellerProfileRecord | null;
+  isBn?: boolean;
   isVerifiedSeller: boolean;
   isAdminUser: boolean;
   config: PartsHubConfig;
   usedFreePostsThisMonth: number;
   walletBalanceBdt: number;
   onOpenWalletTopUp: () => void;
+  onProfileSaved?: (profile: PartsSellerProfileRecord) => void;
   onSaved: (listingId: string, created: boolean) => void;
 }
 
@@ -50,13 +72,24 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
   userDisplayName,
   defaultShopName,
   defaultPhone,
+  defaultWhatsapp = '',
+  defaultDivision = '',
   defaultDistrict,
+  defaultUpazila = '',
+  defaultUnionName = '',
+  defaultArea = '',
+  defaultCallHours = '10 AM - 9 PM',
+  defaultHidePhone = true,
+  defaultDeliveryOption = 'both',
+  savedProfile = null,
+  isBn = false,
   isVerifiedSeller,
   isAdminUser,
   config,
   usedFreePostsThisMonth,
   walletBalanceBdt,
   onOpenWalletTopUp,
+  onProfileSaved,
   onSaved,
 }) => {
   const [title, setTitle] = useState('');
@@ -85,10 +118,14 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
   const [imageUrl, setImageUrl] = useState('');
   const [extraImageUrl, setExtraImageUrl] = useState('');
   const [agreedTerms, setAgreedTerms] = useState(true);
+  const [saveAsDefault, setSaveAsDefault] = useState(true);
+  const [autoFilledFromSaved, setAutoFilledFromSaved] = useState(false);
 
   const [uploadingSlot, setUploadingSlot] = useState<1 | 2 | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const shopSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -112,18 +149,37 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setDescription(editingListing.description);
       setSellerName(editingListing.sellerName);
       setShopName(editingListing.shopName);
-      setContactPhone(editingListing.contactPhone);
-      setContactWhatsapp(editingListing.contactWhatsapp);
+      setContactPhone(editingListing.contactPhone || savedProfile?.contactPhone || defaultPhone || '');
+      setContactWhatsapp(
+        editingListing.contactWhatsapp || savedProfile?.contactWhatsapp || defaultWhatsapp || ''
+      );
       setHidePhone(editingListing.hidePhone);
-      setCallHours(editingListing.callHours || '10 AM - 9 PM');
+      setCallHours(editingListing.callHours || savedProfile?.callHours || defaultCallHours || '10 AM - 9 PM');
       setImageUrl(editingListing.imageUrl);
       setExtraImageUrl(editingListing.extraImageUrl);
       setAgreedTerms(true);
+      setSaveAsDefault(false);
+      setAutoFilledFromSaved(false);
     } else {
+      const initDistrict = savedProfile?.district || defaultDistrict || 'Dhaka';
       const initDiv =
+        savedProfile?.division ||
+        defaultDivision ||
         BANGLADESH_DIVISIONS.find((d) =>
-          d.districts.some((dist) => dist.nameEn === defaultDistrict)
-        )?.nameEn || 'Dhaka';
+          d.districts.some((dist) => dist.nameEn === initDistrict)
+        )?.nameEn ||
+        'Dhaka';
+      const initUpazila = savedProfile?.upazila ?? defaultUpazila ?? '';
+      const initUnion = savedProfile?.unionName ?? defaultUnionName ?? '';
+      const initArea = savedProfile?.area ?? defaultArea ?? '';
+      const initShop = savedProfile?.shopName || defaultShopName || '';
+      const initSeller = savedProfile?.sellerName || userDisplayName || '';
+      const initPhone = savedProfile?.contactPhone || defaultPhone || '';
+      const initWhatsapp = savedProfile?.contactWhatsapp || defaultWhatsapp || initPhone || '';
+      const initCallHours = savedProfile?.callHours || defaultCallHours || '10 AM - 9 PM';
+      const initHidePhone = savedProfile ? savedProfile.hidePhone : defaultHidePhone;
+      const initDelivery = savedProfile?.deliveryOption || defaultDeliveryOption || 'both';
+
       setTitle('');
       setCategory('display');
       setBrand('Samsung');
@@ -133,24 +189,44 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setNegotiable(true);
       setQuantity('1');
       setWarrantyNote('');
-      setDeliveryOption('both');
+      setDeliveryOption(initDelivery);
       setDivision(initDiv);
-      setDistrict(defaultDistrict || 'Dhaka');
-      setUpazila('');
-      setUnionName('');
-      setArea('');
+      setDistrict(initDistrict);
+      setUpazila(initUpazila);
+      setUnionName(initUnion);
+      setArea(initArea);
       setDescription('');
-      setSellerName(userDisplayName || '');
-      setShopName(defaultShopName || '');
-      setContactPhone(defaultPhone || '');
-      setContactWhatsapp(defaultPhone || '');
-      setHidePhone(true);
-      setCallHours('10 AM - 9 PM');
+      setSellerName(initSeller);
+      setShopName(initShop);
+      setContactPhone(initPhone);
+      setContactWhatsapp(initWhatsapp);
+      setHidePhone(initHidePhone);
+      setCallHours(initCallHours);
       setImageUrl('');
       setExtraImageUrl('');
       setAgreedTerms(true);
+      setSaveAsDefault(true);
+      setAutoFilledFromSaved(
+        Boolean(savedProfile || defaultArea || defaultUpazila || defaultShopName || defaultPhone)
+      );
     }
-  }, [open, editingListing, userDisplayName, defaultShopName, defaultPhone, defaultDistrict]);
+  }, [
+    open,
+    editingListing,
+    savedProfile,
+    userDisplayName,
+    defaultShopName,
+    defaultPhone,
+    defaultWhatsapp,
+    defaultDivision,
+    defaultDistrict,
+    defaultUpazila,
+    defaultUnionName,
+    defaultArea,
+    defaultCallHours,
+    defaultHidePhone,
+    defaultDeliveryOption,
+  ]);
 
   const districts = useMemo(
     () => findDistrictsByDivision(division),
@@ -301,6 +377,28 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
         });
         onSaved(newId, true);
       }
+      if (saveAsDefault) {
+        try {
+          const saved = await savePartsSellerProfile({
+            uid: userUid,
+            sellerName: sellerName.trim() || userDisplayName || 'Technician',
+            shopName: shopName.trim(),
+            division,
+            district,
+            upazila,
+            unionName,
+            area: area.trim(),
+            contactPhone: contactPhone.trim(),
+            contactWhatsapp: contactWhatsapp.trim(),
+            hidePhone,
+            callHours: callHours.trim(),
+            deliveryOption,
+          });
+          onProfileSaved?.(saved);
+        } catch {
+          // Non-fatal: listing itself already saved
+        }
+      }
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -378,6 +476,43 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           {errorMsg && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
               {errorMsg}
+            </div>
+          )}
+
+          {/* Auto-filled Saved Shop Defaults Banner */}
+          {!editingListing && autoFilledFromSaved && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-950 min-w-0">
+                  <p className="font-semibold">
+                    {isBn
+                      ? 'সেভ করা দোকানের ঠিকানা ও নাম্বার অটো-ফিল হয়েছে'
+                      : 'Saved shop address & contact auto-filled'}
+                  </p>
+                  <p className="text-[11px] text-emerald-800 truncate">
+                    {[
+                      shopName || sellerName,
+                      area,
+                      unionName,
+                      upazila,
+                      district,
+                      contactWhatsapp || contactPhone,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  shopSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="text-[11px] font-semibold text-emerald-900 underline underline-offset-2 shrink-0 cursor-pointer"
+              >
+                {isBn ? 'পরিবর্তন করুন' : 'Change'}
+              </button>
             </div>
           )}
 
@@ -596,7 +731,21 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           </div>
 
           {/* Location: Division -> District -> Upazila/Thana -> Union -> Market */}
-          <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div
+            ref={shopSectionRef}
+            className="pt-4 border-t border-slate-200 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#0B1F4D]" />
+                <span>
+                  {isBn
+                    ? 'দোকানের স্থায়ী ঠিকানা (একবার বসালে সেভ থাকবে)'
+                    : 'Shop Address (Saved for future ads)'}
+                </span>
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Division *
@@ -700,6 +849,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                   <option key={m} value={m} />
                 ))}
               </datalist>
+            </div>
             </div>
           </div>
 
@@ -811,6 +961,25 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                 </div>
               </div>
             )}
+
+            <label className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-[#0B1F4D]/[0.03] border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={saveAsDefault}
+                onChange={(e) => setSaveAsDefault(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span className="text-xs text-slate-700 leading-relaxed">
+                <strong className="text-slate-900">
+                  {isBn
+                    ? 'দোকানের নাম, ঠিকানা, ফোন ও হোয়াটসঅ্যাপ স্থায়ীভাবে সেভ রাখুন'
+                    : 'Save shop name, address, phone & WhatsApp as permanent default'}
+                </strong>{' '}
+                {isBn
+                  ? '— পরের বিজ্ঞাপন দেওয়ার সময় আর বারবার লিখতে হবে না; শুধু পণ্যের নাম, মডেল, দাম ও ছবি দিলেই হবে।'
+                  : '— auto-filled on every future ad so you only enter item model, price & photos.'}
+              </span>
+            </label>
           </div>
 
           <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">

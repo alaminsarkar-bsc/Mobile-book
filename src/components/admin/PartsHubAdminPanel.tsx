@@ -2,22 +2,29 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BadgeCheck,
   CheckCircle2,
+  Download,
   EyeOff,
+  FileText,
   Flag,
   Loader2,
+  Lock,
   Plus,
   Save,
   Search,
+  ShieldCheck,
   Sparkles,
   Store,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   adminResolvePartsReport,
   adminResolveSellerVerification,
   adminUpdatePartsListing,
   createPartsListing,
+  deleteAllVerificationDocumentsAdmin,
   deletePartsListing,
+  fetchVerificationDocuments,
   savePartsHubConfigAdmin,
   subscribeToAllPartsListingsAdmin,
   subscribeToAllSellerVerificationsAdmin,
@@ -26,13 +33,20 @@ import {
 } from '../../services/partsHubService';
 import {
   DEFAULT_PARTS_HUB_CONFIG,
+  PARTS_KYC_DOC_SLOTS,
   PARTS_REPORT_REASONS,
   type PartsHubConfig,
+  type PartsKycDocType,
   type PartsListingRecord,
   type PartsListingStatus,
   type PartsReportRecord,
   type PartsSellerVerificationRecord,
+  type PartsVerificationDocRecord,
 } from '../../types/partsHub';
+import {
+  downloadSafeKycFile,
+  isSafeKycDataUrl,
+} from '../parts/PartsKycVerificationModal';
 
 type AdminSubTab = 'listings' | 'verifications' | 'reports' | 'pricing';
 
@@ -159,6 +173,27 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
   const [seeding, setSeeding] = useState(false);
   const [notice, setNotice] = useState('');
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+
+  const [inspectingVerification, setInspectingVerification] =
+    useState<PartsSellerVerificationRecord | null>(null);
+  const [kycDocs, setKycDocs] = useState<
+    Partial<Record<PartsKycDocType, PartsVerificationDocRecord>>
+  >({});
+  const [loadingKycDocs, setLoadingKycDocs] = useState(false);
+  const [kycError, setKycError] = useState('');
+  const [purgingDocs, setPurgingDocs] = useState(false);
+  const [confirmPurge, setConfirmPurge] = useState(false);
+  const [zoomDoc, setZoomDoc] = useState<{
+    label: string;
+    dataUrl: string;
+    mimeType: string;
+    fileName: string;
+  } | null>(null);
+  const [checkState, setCheckState] = useState({
+    nidMatches: false,
+    licenseValid: false,
+    shopVerified: false,
+  });
 
   useEffect(() => {
     const u1 = subscribeToPartsHubConfig(setConfig);
@@ -308,11 +343,67 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
           ? 'Shop marked as Verified across all their ads.'
           : 'Verification request rejected.'
       );
+      if (inspectingVerification?.uid === uid) {
+        setInspectingVerification((prev) => (prev ? { ...prev, status } : null));
+      }
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Verification update failed.');
     } finally {
       setBusyId('');
     }
+  };
+
+  const openKycInspector = async (v: PartsSellerVerificationRecord) => {
+    setInspectingVerification(v);
+    setKycDocs({});
+    setKycError('');
+    setConfirmPurge(false);
+    setZoomDoc(null);
+    setCheckState({
+      nidMatches: v.status === 'verified',
+      licenseValid: v.status === 'verified',
+      shopVerified: v.status === 'verified',
+    });
+    setLoadingKycDocs(true);
+    try {
+      const docs = await fetchVerificationDocuments(v.uid);
+      setKycDocs(docs);
+    } catch (err) {
+      setKycError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to load private verification documents.'
+      );
+    } finally {
+      setLoadingKycDocs(false);
+    }
+  };
+
+  const handlePurgeKycDocs = async (uid: string) => {
+    setPurgingDocs(true);
+    setKycError('');
+    try {
+      await deleteAllVerificationDocumentsAdmin(uid);
+      setKycDocs({});
+      setConfirmPurge(false);
+      setInspectingVerification((prev) =>
+        prev ? { ...prev, docCount: 0 } : null
+      );
+      setNotice('Uploaded KYC documents permanently purged for privacy.');
+    } catch (err) {
+      setKycError(
+        err instanceof Error ? err.message : 'Failed to purge KYC documents.'
+      );
+    } finally {
+      setPurgingDocs(false);
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   };
 
   const handleResolveReport = async (
@@ -587,7 +678,7 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             verifications.map((v) => (
               <div key={v.uid} className="p-4 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                  <div className="space-y-1 min-w-0">
                     <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                       <span>{v.shopName}</span>
                       {v.status === 'verified' && (
@@ -598,24 +689,61 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
                       Owner: {v.ownerName} ·{' '}
                       {[v.marketArea, v.unionName, v.upazila, v.district, v.division]
                         .filter(Boolean)
-                        .join(', ')}{' '}
-                      · Phone: {v.phone}
+                        .join(', ')}
+                    </p>
+                    <p className="text-xs text-slate-700 tabular-nums">
+                      Phone: <span className="font-semibold">{v.phone}</span>
+                      {v.backupPhone ? (
+                        <>
+                          {' '}
+                          · Backup: <span className="font-medium">{v.backupPhone}</span>
+                        </>
+                      ) : null}
+                      {v.nidNumber ? (
+                        <>
+                          {' '}
+                          · NID: <span className="font-semibold">{v.nidNumber}</span>
+                        </>
+                      ) : null}
+                      {v.tradeLicenseNumber ? (
+                        <>
+                          {' '}
+                          · Trade Lic.:{' '}
+                          <span className="font-semibold">{v.tradeLicenseNumber}</span>
+                        </>
+                      ) : null}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-600 flex items-center gap-1.5 tabular-nums">
+                      <Lock className="w-3 h-3 text-slate-400" />
+                      <span>
+                        Private KYC Documents: {v.docCount || 0} / {PARTS_KYC_DOC_SLOTS.length} uploaded
+                      </span>
                     </p>
                     {v.note && (
-                      <p className="text-xs text-slate-600 mt-1">{v.note}</p>
+                      <p className="text-xs text-slate-600">{v.note}</p>
                     )}
                   </div>
-                  <span
-                    className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${
-                      v.status === 'verified'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : v.status === 'pending'
-                        ? 'bg-amber-50 text-amber-800'
-                        : 'bg-rose-50 text-rose-800'
-                    }`}
-                  >
-                    {v.status}
-                  </span>
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <span
+                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${
+                        v.status === 'verified'
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : v.status === 'pending'
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-rose-50 text-rose-800'
+                      }`}
+                    >
+                      {v.status}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void openKycInspector(v)}
+                      className="h-8 px-3 rounded-md border border-slate-300 hover:bg-slate-50 text-[#0B1F4D] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <span>Inspect KYC Docs</span>
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -632,7 +760,7 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
                     type="button"
                     disabled={busyId === v.uid}
                     onClick={() => void handleResolveVerification(v.uid, 'verified')}
-                    className="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                    className="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                   >
                     Approve Verified
                   </button>
@@ -640,7 +768,7 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
                     type="button"
                     disabled={busyId === v.uid}
                     onClick={() => void handleResolveVerification(v.uid, 'rejected')}
-                    className="h-8 px-3 rounded-md border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
+                    className="h-8 px-3 rounded-md border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-60"
                   >
                     Reject
                   </button>
@@ -863,6 +991,385 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             <span>Save Pricing &amp; Rules</span>
           </button>
         </form>
+      )}
+
+      {/* Private KYC Review Modal */}
+      {inspectingVerification && (
+        <div
+          className="fixed inset-0 z-[105] bg-slate-950/70 flex items-center justify-center p-3 sm:p-5"
+          onClick={() => {
+            if (!zoomDoc) setInspectingVerification(null);
+          }}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[92vh] bg-white rounded-xl shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0">
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="truncate">{inspectingVerification.shopName}</span>
+                  <span
+                    className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded shrink-0 ${
+                      inspectingVerification.status === 'verified'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : inspectingVerification.status === 'pending'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-rose-50 text-rose-800'
+                    }`}
+                  >
+                    {inspectingVerification.status}
+                  </span>
+                </h3>
+                <p className="text-xs text-slate-600 tabular-nums">
+                  Owner: {inspectingVerification.ownerName} · Phone:{' '}
+                  {inspectingVerification.phone}
+                  {inspectingVerification.backupPhone
+                    ? ` · Backup: ${inspectingVerification.backupPhone}`
+                    : ''}
+                  {inspectingVerification.nidNumber
+                    ? ` · NID: ${inspectingVerification.nidNumber}`
+                    : ''}
+                  {inspectingVerification.tradeLicenseNumber
+                    ? ` · Trade Lic.: ${inspectingVerification.tradeLicenseNumber}`
+                    : ''}
+                </p>
+                <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <Lock className="w-3 h-3 text-slate-400" />
+                  <span>
+                    Private admin-only review — buyers can never see these documents.
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectingVerification(null)}
+                className="w-8 h-8 rounded-md hover:bg-slate-100 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                aria-label="Close KYC review"
+              >
+                <X className="w-4 h-4 text-slate-600" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto space-y-5 flex-1 bg-slate-50/60">
+              {kycError && (
+                <div className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2.5">
+                  {kycError}
+                </div>
+              )}
+
+              {loadingKycDocs ? (
+                <div className="py-16 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
+                  <Loader2 className="w-5 h-5 animate-spin text-[#0B1F4D]" />
+                  <span>Loading encrypted private documents...</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {PARTS_KYC_DOC_SLOTS.map((slot) => {
+                    const docRecord = kycDocs[slot.type];
+                    const safeUrl =
+                      docRecord &&
+                      isSafeKycDataUrl(docRecord.dataUrl, docRecord.mimeType)
+                        ? docRecord.dataUrl
+                        : '';
+                    const isPdf = docRecord?.mimeType === 'application/pdf';
+
+                    return (
+                      <div
+                        key={slot.type}
+                        className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-col gap-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900">
+                              {slot.labelEn}
+                            </p>
+                            <p className="text-[11px] text-slate-500">{slot.hintEn}</p>
+                          </div>
+                          <span
+                            className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded shrink-0 ${
+                              docRecord && safeUrl
+                                ? 'bg-emerald-50 text-emerald-800'
+                                : slot.required
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {docRecord && safeUrl
+                              ? 'Uploaded'
+                              : slot.required
+                              ? 'Missing'
+                              : 'Optional'}
+                          </span>
+                        </div>
+
+                        {docRecord && safeUrl ? (
+                          isPdf ? (
+                            <div className="border border-slate-200 bg-slate-50 rounded-lg p-4 flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-lg bg-[#0B1F4D]/10 text-[#0B1F4D] inline-flex items-center justify-center shrink-0">
+                                  <FileText className="w-5 h-5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-slate-800 truncate">
+                                    {docRecord.fileName}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 tabular-nums">
+                                    PDF · {formatFileSize(docRecord.sizeBytes)}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadSafeKycFile(
+                                    safeUrl,
+                                    docRecord.mimeType,
+                                    docRecord.fileName
+                                  )
+                                }
+                                className="h-8 px-3 rounded-md bg-[#0B1F4D] hover:bg-[#132f73] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Download</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setZoomDoc({
+                                    label: slot.labelEn,
+                                    dataUrl: safeUrl,
+                                    mimeType: docRecord.mimeType,
+                                    fileName: docRecord.fileName,
+                                  })
+                                }
+                                className="w-full h-44 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 hover:border-[#0B1F4D] transition-colors cursor-zoom-in block"
+                              >
+                                <img
+                                  src={safeUrl}
+                                  alt={slot.labelEn}
+                                  className="w-full h-full object-contain"
+                                />
+                              </button>
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                <span className="truncate tabular-nums">
+                                  {docRecord.fileName} · {formatFileSize(docRecord.sizeBytes)}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setZoomDoc({
+                                        label: slot.labelEn,
+                                        dataUrl: safeUrl,
+                                        mimeType: docRecord.mimeType,
+                                        fileName: docRecord.fileName,
+                                      })
+                                    }
+                                    className="font-semibold text-[#0B1F4D] hover:underline cursor-pointer"
+                                  >
+                                    Zoom
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      downloadSafeKycFile(
+                                        safeUrl,
+                                        docRecord.mimeType,
+                                        docRecord.fileName
+                                      )
+                                    }
+                                    className="font-semibold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                    <span>Save</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        ) : (
+                          <div className="h-28 rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-[11px] text-slate-400">
+                            No file uploaded for this slot
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Quick Admin Verification Checklist */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+                <p className="text-xs font-bold text-slate-900">
+                  Admin Verification Checklist
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-slate-700">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checkState.nidMatches}
+                      onChange={(e) =>
+                        setCheckState((p) => ({ ...p, nidMatches: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>NID matches owner &amp; number</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checkState.licenseValid}
+                      onChange={(e) =>
+                        setCheckState((p) => ({ ...p, licenseValid: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Trade license valid</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checkState.shopVerified}
+                      onChange={(e) =>
+                        setCheckState((p) => ({ ...p, shopVerified: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 text-emerald-700"
+                    />
+                    <span>Shop signboard &amp; phone OK</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2">
+                {Object.keys(kycDocs).length > 0 &&
+                  (!confirmPurge ? (
+                    <button
+                      type="button"
+                      disabled={purgingDocs}
+                      onClick={() => setConfirmPurge(true)}
+                      className="h-9 px-3 rounded-lg border border-slate-200 hover:bg-rose-50 hover:border-rose-200 text-slate-600 hover:text-rose-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Purge Docs</span>
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={purgingDocs}
+                        onClick={() => void handlePurgeKycDocs(inspectingVerification.uid)}
+                        className="h-9 px-3 rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {purgingDocs && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>Confirm Permanent Purge</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={purgingDocs}
+                        onClick={() => setConfirmPurge(false)}
+                        className="h-9 px-2.5 rounded-lg text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[260px]">
+                <input
+                  type="text"
+                  value={
+                    noteDrafts[inspectingVerification.uid] ??
+                    inspectingVerification.adminNote ??
+                    ''
+                  }
+                  onChange={(e) =>
+                    setNoteDrafts((p) => ({
+                      ...p,
+                      [inspectingVerification.uid]: e.target.value,
+                    }))
+                  }
+                  placeholder="Admin note (shown to seller)..."
+                  className="flex-1 max-w-xs h-9 px-3 text-xs border border-slate-300 rounded-lg"
+                />
+                <button
+                  type="button"
+                  disabled={busyId === inspectingVerification.uid}
+                  onClick={() =>
+                    void handleResolveVerification(inspectingVerification.uid, 'rejected')
+                  }
+                  className="h-9 px-3.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === inspectingVerification.uid}
+                  onClick={() =>
+                    void handleResolveVerification(inspectingVerification.uid, 'verified')
+                  }
+                  className="h-9 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  {busyId === inspectingVerification.uid && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>Approve Verified</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-size Image Lightbox */}
+      {zoomDoc && isSafeKycDataUrl(zoomDoc.dataUrl, zoomDoc.mimeType) && (
+        <div
+          className="fixed inset-0 z-[115] bg-slate-950/90 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoomDoc(null)}
+        >
+          <div
+            className="w-full max-w-5xl flex items-center justify-between gap-3 mb-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-sm font-semibold truncate">{zoomDoc.label}</p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadSafeKycFile(zoomDoc.dataUrl, zoomDoc.mimeType, zoomDoc.fileName)
+                }
+                className="h-8 px-3 rounded-md bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoomDoc(null)}
+                className="w-8 h-8 rounded-md bg-white/15 hover:bg-white/25 inline-flex items-center justify-center cursor-pointer"
+                aria-label="Close lightbox"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <img
+            src={zoomDoc.dataUrl}
+            alt={zoomDoc.label}
+            className="max-w-full max-h-[82vh] rounded-lg object-contain bg-white/5"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
       )}
     </div>
   );
