@@ -1054,6 +1054,15 @@
         "verifiedBadgeFeeBdt": { "type": "number" },
         "requireAdminApproval": { "type": "boolean" },
         "promoBannerText": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "urgentFeeBdt": { "type": "number" },
+        "bumpFeeBdt": { "type": "number" },
+        "renewFeeBdt": { "type": "number" },
+        "listingExpiryDays": { "type": "integer" },
+        "escrowEnabled": { "type": "boolean" },
+        "escrowCommissionPercent": { "type": "number" },
+        "starterPlanFeeBdt": { "type": "number" },
+        "proPlanFeeBdt": { "type": "number" },
+        "wholesalePlanFeeBdt": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -1095,6 +1104,7 @@
         "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
         "imageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
         "extraImageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "galleryUrls": { "type": "array", "items": { "type": "string", "maxLength": 150000 } },
         "contactPhone": { "type": "string", "minLength": 0, "maxLength": 25 },
         "contactWhatsapp": { "type": "string", "minLength": 0, "maxLength": 25 },
         "hidePhone": { "type": "boolean" },
@@ -1102,6 +1112,12 @@
         "isFeatured": { "type": "boolean" },
         "boostExpiresAt": { "type": "string", "format": "date-time" },
         "boostDays": { "type": "integer" },
+        "isUrgent": { "type": "boolean" },
+        "urgentExpiresAt": { "type": "string", "format": "date-time" },
+        "bumpedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "safeDealEnabled": { "type": "boolean" },
+        "viewsCount": { "type": "integer" },
         "status": { "type": "string", "enum": ["active", "pending_review", "sold", "hidden", "rejected"] },
         "isPaidPost": { "type": "boolean" },
         "feePaidBdt": { "type": "number" },
@@ -1243,6 +1259,122 @@
         "deliveryOption",
         "updatedAt"
       ]
+    },
+    "PartsSellerMembership": {
+      "title": "PartsSellerMembership",
+      "description": "Monthly recurring Parts Hub shop membership plan (starter, pro, wholesale) with post quota and free boosts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["starter", "pro", "wholesale"] },
+        "planLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "monthlyPostLimit": { "type": "integer" },
+        "freeBoostsRemaining": { "type": "integer" },
+        "feePaidBdt": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "expired"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "planId", "planLabel", "monthlyPostLimit", "freeBoostsRemaining", "feePaidBdt", "status", "startedAt", "expiresAt", "updatedAt"]
+    },
+    "PartsWantedRequest": {
+      "title": "PartsWantedRequest",
+      "description": "Buyer/technician Wanted / Looking-For-Part request post visible to all shops.",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["display", "ic_pmic_cpu", "motherboard", "dead_board", "charging_flex", "camera_speaker", "battery", "tools_machine", "accessory"] },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "budgetMaxBdt": { "type": "number" },
+        "division": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "district": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "upazila": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "unionName": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "details": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "fulfilled", "closed"] },
+        "responsesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerUid", "buyerName", "title", "category", "brand", "model", "budgetMaxBdt", "division", "district", "upazila", "unionName", "details", "status", "responsesCount", "createdAt", "updatedAt"]
+    },
+    "PartsSellerReview": {
+      "title": "PartsSellerReview",
+      "description": "Public star rating and review for a Parts Hub shop keyed by {sellerUid}_{reviewerUid}.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "listingId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerUid", "reviewerUid", "reviewerName", "listingId", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "PartsSafeDeal": {
+      "title": "PartsSafeDeal",
+      "description": "Escrow Safe Deal order protected by UnlockA2Z with platform commission.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "itemAmountBdt": { "type": "number" },
+        "commissionPercent": { "type": "number" },
+        "commissionBdt": { "type": "number" },
+        "sellerPayoutBdt": { "type": "number" },
+        "courierName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "trackingNumber": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["funded", "shipped", "buyer_confirmed", "delivered_released", "disputed", "refunded"] },
+        "buyerNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "adminNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "listingTitle", "buyerUid", "buyerName", "sellerUid", "sellerName", "itemAmountBdt", "commissionPercent", "commissionBdt", "sellerPayoutBdt", "courierName", "trackingNumber", "status", "buyerNote", "adminNote", "createdAt", "updatedAt"]
+    },
+    "PartsSavedAlert": {
+      "title": "PartsSavedAlert",
+      "description": "Private saved search/model alert owned by a user to match new listings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "keyword": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "district": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "maxPriceBdt": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "keyword", "category", "district", "maxPriceBdt", "active", "createdAt"]
+    },
+    "PartsSponsorBanner": {
+      "title": "PartsSponsorBanner",
+      "description": "Paid sponsor advertisement banner managed by Admin for wholesalers and importers.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subtitle": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 150000 },
+        "targetUrl": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "placement": { "type": "string", "enum": ["top", "mid_feed", "wanted"] },
+        "district": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "isActive": { "type": "boolean" },
+        "clicksCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "imageUrl", "targetUrl", "placement", "district", "isActive", "clicksCount", "createdAt", "updatedAt"]
     },
     "PartsReport": {
       "title": "PartsReport",
@@ -1481,6 +1613,30 @@
     "/partsFavorites/{favId}": {
       "schema": { "$ref": "#/entities/PartsFavorite" },
       "description": "User saved Parts Hub listing bookmarks keyed by {uid}_{listingId}."
+    },
+    "/partsSellerMemberships/{uid}": {
+      "schema": { "$ref": "#/entities/PartsSellerMembership" },
+      "description": "Monthly recurring Parts Hub shop membership plan keyed by seller UID."
+    },
+    "/partsWantedRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PartsWantedRequest" },
+      "description": "Public buyer/technician Wanted / Looking-For-Part request posts."
+    },
+    "/partsSellerReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/PartsSellerReview" },
+      "description": "Public star ratings and reviews for Parts Hub shops keyed by {sellerUid}_{reviewerUid}."
+    },
+    "/partsSafeDeals/{dealId}": {
+      "schema": { "$ref": "#/entities/PartsSafeDeal" },
+      "description": "Private UnlockA2Z Safe Deal (escrow commission) orders accessible strictly to buyer, seller, and admin."
+    },
+    "/partsSavedAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PartsSavedAlert" },
+      "description": "Private saved search/model alerts owned by a signed-in user."
+    },
+    "/partsSponsorBanners/{bannerId}": {
+      "schema": { "$ref": "#/entities/PartsSponsorBanner" },
+      "description": "Admin-managed paid wholesaler/importer sponsor banners displayed in Parts Hub."
     }
   }
 }

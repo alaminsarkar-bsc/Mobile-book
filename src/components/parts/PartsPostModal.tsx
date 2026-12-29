@@ -58,6 +58,7 @@ interface PartsPostModalProps {
   isAdminUser: boolean;
   config: PartsHubConfig;
   usedFreePostsThisMonth: number;
+  monthlyPostLimit?: number;
   walletBalanceBdt: number;
   onOpenWalletTopUp: () => void;
   onProfileSaved?: (profile: PartsSellerProfileRecord) => void;
@@ -87,6 +88,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
   isAdminUser,
   config,
   usedFreePostsThisMonth,
+  monthlyPostLimit,
   walletBalanceBdt,
   onOpenWalletTopUp,
   onProfileSaved,
@@ -115,13 +117,13 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
   const [contactWhatsapp, setContactWhatsapp] = useState(defaultPhone);
   const [hidePhone, setHidePhone] = useState(true);
   const [callHours, setCallHours] = useState('10 AM - 9 PM');
-  const [imageUrl, setImageUrl] = useState('');
-  const [extraImageUrl, setExtraImageUrl] = useState('');
+  const [galleryUrls, setGalleryUrls] = useState<string[]>([]);
+  const [safeDealEnabled, setSafeDealEnabled] = useState(true);
   const [agreedTerms, setAgreedTerms] = useState(true);
   const [saveAsDefault, setSaveAsDefault] = useState(true);
   const [autoFilledFromSaved, setAutoFilledFromSaved] = useState(false);
 
-  const [uploadingSlot, setUploadingSlot] = useState<1 | 2 | null>(null);
+  const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -155,8 +157,12 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       );
       setHidePhone(editingListing.hidePhone);
       setCallHours(editingListing.callHours || savedProfile?.callHours || defaultCallHours || '10 AM - 9 PM');
-      setImageUrl(editingListing.imageUrl);
-      setExtraImageUrl(editingListing.extraImageUrl);
+      const existingGallery =
+        editingListing.galleryUrls && editingListing.galleryUrls.length > 0
+          ? editingListing.galleryUrls
+          : [editingListing.imageUrl, editingListing.extraImageUrl].filter(Boolean);
+      setGalleryUrls(existingGallery.slice(0, 5));
+      setSafeDealEnabled(Boolean(editingListing.safeDealEnabled));
       setAgreedTerms(true);
       setSaveAsDefault(false);
       setAutoFilledFromSaved(false);
@@ -202,8 +208,8 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setContactWhatsapp(initWhatsapp);
       setHidePhone(initHidePhone);
       setCallHours(initCallHours);
-      setImageUrl('');
-      setExtraImageUrl('');
+      setGalleryUrls([]);
+      setSafeDealEnabled(config.escrowEnabled);
       setAgreedTerms(true);
       setSaveAsDefault(true);
       setAutoFilledFromSaved(
@@ -246,9 +252,10 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
 
   if (!open) return null;
 
+  const effectiveMonthlyLimit = Math.max(config.freePostsPerMonth, monthlyPostLimit ?? 0);
   const freeRemaining = Math.max(
     0,
-    config.freePostsPerMonth - usedFreePostsThisMonth
+    effectiveMonthlyLimit - usedFreePostsThisMonth
   );
   const feeToPayBdt =
     editingListing || isAdminUser || freeRemaining > 0
@@ -256,7 +263,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       : config.extraPostFeeBdt;
 
   const handlePhotoUpload = async (
-    slot: 1 | 2,
+    slot: number,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
@@ -265,9 +272,17 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
     setErrorMsg('');
     setUploadingSlot(slot);
     try {
-      const compressed = await compressPartsImageToDataUrl(file);
-      if (slot === 1) setImageUrl(compressed);
-      else setExtraImageUrl(compressed);
+      // Compress each photo <= ~105 KB so 5 photos stay safely under Firestore's 1 MiB doc limit
+      const compressed = await compressPartsImageToDataUrl(file, 720, 105000);
+      setGalleryUrls((prev) => {
+        const next = [...prev];
+        if (slot < next.length) {
+          next[slot] = compressed;
+        } else {
+          next.push(compressed);
+        }
+        return next.slice(0, 5);
+      });
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Photo upload failed.'
@@ -275,6 +290,10 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
     } finally {
       setUploadingSlot(null);
     }
+  };
+
+  const handleRemovePhoto = (idx: number) => {
+    setGalleryUrls((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -315,6 +334,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
 
     setSubmitting(true);
     try {
+      const cleanGallery = galleryUrls.filter(Boolean).slice(0, 5);
       if (editingListing) {
         await updatePartsListingOwner(editingListing.id, {
           title: title.trim(),
@@ -333,8 +353,10 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           unionName,
           area: area.trim(),
           description: description.trim(),
-          imageUrl,
-          extraImageUrl,
+          imageUrl: cleanGallery[0] || '',
+          extraImageUrl: cleanGallery[1] || '',
+          galleryUrls: cleanGallery,
+          safeDealEnabled: Boolean(config.escrowEnabled && safeDealEnabled),
           contactPhone: hidePhone ? '' : contactPhone.trim(),
           contactWhatsapp: hidePhone ? '' : contactWhatsapp.trim(),
           hidePhone,
@@ -366,8 +388,11 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           unionName,
           area,
           description,
-          imageUrl,
-          extraImageUrl,
+          imageUrl: cleanGallery[0] || '',
+          extraImageUrl: cleanGallery[1] || '',
+          galleryUrls: cleanGallery,
+          safeDealEnabled: Boolean(config.escrowEnabled && safeDealEnabled),
+          expiryDays: config.listingExpiryDays || 30,
           contactPhone,
           contactWhatsapp,
           hidePhone,
@@ -447,7 +472,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
                     <strong className="text-emerald-700">Free Post</strong>
                     <span className="mx-1.5 text-slate-400">·</span>
                     <span className="tabular-nums">
-                      {freeRemaining} of {config.freePostsPerMonth} free posts remaining this month
+                      {freeRemaining} of {effectiveMonthlyLimit} quota posts remaining this month
                     </span>
                   </span>
                 ) : (
@@ -516,59 +541,69 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
             </div>
           )}
 
-          {/* Photos */}
+          {/* Photos (up to 5) */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Photos (up to 2 real images)
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {([1, 2] as const).map((slot) => {
-                const url = slot === 1 ? imageUrl : extraImageUrl;
-                const isLoading = uploadingSlot === slot;
-                return (
-                  <div
-                    key={slot}
-                    className="relative aspect-[4/3] rounded-lg border border-dashed border-slate-300 bg-slate-50 overflow-hidden flex items-center justify-center"
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                {isBn
+                  ? `ছবি (সর্বোচ্চ ৫টি আসল ছবি) — ${galleryUrls.length}/5`
+                  : `Photos (up to 5 real images) — ${galleryUrls.length}/5`}
+              </label>
+              <span className="text-[11px] text-slate-400">
+                {isBn ? 'প্রথম ছবি কভার হিসেবে দেখাবে' : 'First photo is cover image'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {galleryUrls.map((url, idx) => (
+                <div
+                  key={`${idx}-${url.slice(-12)}`}
+                  className="relative aspect-[4/3] rounded-lg border border-slate-200 bg-slate-50 overflow-hidden"
+                >
+                  <img
+                    src={url}
+                    alt={`Listing photo ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                  {idx === 0 && (
+                    <span className="absolute bottom-1 left-1 text-[9px] font-semibold bg-slate-900/75 text-white px-1.5 py-0.5 rounded">
+                      Cover
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePhoto(idx)}
+                    className="absolute top-1 right-1 w-6 h-6 rounded-md bg-slate-900/75 text-white inline-flex items-center justify-center cursor-pointer hover:bg-rose-600"
+                    aria-label="Remove photo"
                   >
-                    {url ? (
-                      <>
-                        <img
-                          src={url}
-                          alt={`Listing photo ${slot}`}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            slot === 1 ? setImageUrl('') : setExtraImageUrl('')
-                          }
-                          className="absolute top-1.5 right-1.5 w-7 h-7 rounded-md bg-slate-900/75 text-white inline-flex items-center justify-center cursor-pointer hover:bg-rose-600"
-                          aria-label="Remove photo"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <label className="w-full h-full flex flex-col items-center justify-center gap-1.5 cursor-pointer text-slate-500 hover:text-[#0B1F4D] transition-colors">
-                        {isLoading ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                          <Camera className="w-5 h-5" />
-                        )}
-                        <span className="text-[11px] font-medium">
-                          {slot === 1 ? 'Main Photo' : 'Extra Photo'}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => void handlePhotoUpload(slot, e)}
-                        />
-                      </label>
-                    )}
-                  </div>
-                );
-              })}
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+              {galleryUrls.length < 5 && (
+                <label className="aspect-[4/3] rounded-lg border border-dashed border-slate-300 bg-slate-50 hover:border-[#0B1F4D] hover:text-[#0B1F4D] flex flex-col items-center justify-center gap-1 cursor-pointer text-slate-500 transition-colors">
+                  {uploadingSlot !== null ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Camera className="w-5 h-5" />
+                  )}
+                  <span className="text-[11px] font-medium">
+                    {galleryUrls.length === 0
+                      ? isBn
+                        ? 'কভার ছবি'
+                        : 'Cover Photo'
+                      : isBn
+                      ? 'আরও ছবি'
+                      : `Photo ${galleryUrls.length + 1}`}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploadingSlot !== null}
+                    onChange={(e) => void handlePhotoUpload(galleryUrls.length, e)}
+                  />
+                </label>
+              )}
             </div>
           </div>
 
@@ -981,6 +1016,30 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
               </span>
             </label>
           </div>
+
+          {config.escrowEnabled && (
+            <label className="flex items-start gap-2.5 p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={safeDealEnabled}
+                onChange={(e) => setSafeDealEnabled(e.target.checked)}
+                className="mt-0.5"
+              />
+              <div>
+                <span className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  {isBn
+                    ? `UnlockA2Z সেফ ডিল (Escrow) চালু রাখুন (${config.escrowCommissionPercent}% সার্ভিস ফি)`
+                    : `Enable UnlockA2Z Safe Deal Escrow (${config.escrowCommissionPercent}% service fee)`}
+                </span>
+                <span className="text-[11px] text-emerald-900/80 block mt-0.5">
+                  {isBn
+                    ? 'ক্রেতার টাকা অ্যাডমিন ওয়ালেটে নিরাপদ থাকবে; পণ্য বুঝে পেলে আপনার ওয়ালেটে পেআউট ছাড়া হবে।'
+                    : 'Buyer funds are held securely by UnlockA2Z until courier delivery is confirmed, then released to your wallet minus platform fee.'}
+                </span>
+              </div>
+            </label>
+          )}
 
           <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
             <input

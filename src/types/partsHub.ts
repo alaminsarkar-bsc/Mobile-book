@@ -38,6 +38,15 @@ export interface PartsHubConfig {
   boost7DaysFeeBdt: number;
   boost15DaysFeeBdt: number;
   verifiedBadgeFeeBdt: number;
+  urgentFeeBdt: number;
+  bumpFeeBdt: number;
+  renewFeeBdt: number;
+  listingExpiryDays: number;
+  escrowEnabled: boolean;
+  escrowCommissionPercent: number;
+  starterPlanFeeBdt: number;
+  proPlanFeeBdt: number;
+  wholesalePlanFeeBdt: number;
   requireAdminApproval: boolean;
   promoBannerText: string;
   updatedAt?: Date | null;
@@ -50,6 +59,15 @@ export const DEFAULT_PARTS_HUB_CONFIG: PartsHubConfig = {
   boost7DaysFeeBdt: 100,
   boost15DaysFeeBdt: 180,
   verifiedBadgeFeeBdt: 500,
+  urgentFeeBdt: 50,
+  bumpFeeBdt: 20,
+  renewFeeBdt: 20,
+  listingExpiryDays: 30,
+  escrowEnabled: true,
+  escrowCommissionPercent: 3,
+  starterPlanFeeBdt: 299,
+  proPlanFeeBdt: 599,
+  wholesalePlanFeeBdt: 999,
   requireAdminApproval: false,
   promoBannerText: 'Launch Offer: First 5 posts every month are free across all 64 districts.',
 };
@@ -78,6 +96,7 @@ export interface PartsListingRecord {
   description: string;
   imageUrl: string;
   extraImageUrl: string;
+  galleryUrls?: string[];
   contactPhone: string;
   contactWhatsapp: string;
   hidePhone: boolean;
@@ -85,11 +104,160 @@ export interface PartsListingRecord {
   isFeatured: boolean;
   boostExpiresAt?: Date | null;
   boostDays: number;
+  isUrgent?: boolean;
+  urgentExpiresAt?: Date | null;
+  bumpedAt?: Date | null;
+  expiresAt?: Date | null;
+  safeDealEnabled?: boolean;
+  viewsCount?: number;
   status: PartsListingStatus;
   isPaidPost: boolean;
   feePaidBdt: number;
   inquiriesCount: number;
   monthKey: string;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export type PartsPlanId = 'starter' | 'pro' | 'wholesale';
+
+export interface PartsMembershipPlanSpec {
+  id: PartsPlanId;
+  labelEn: string;
+  labelBn: string;
+  monthlyPostLimit: number;
+  includedFreeBoosts: number;
+  perksEn: string[];
+  perksBn: string[];
+}
+
+export const PARTS_MEMBERSHIP_PLANS: PartsMembershipPlanSpec[] = [
+  {
+    id: 'starter',
+    labelEn: 'Starter Shop',
+    labelBn: 'স্টার্টার শপ',
+    monthlyPostLimit: 20,
+    includedFreeBoosts: 1,
+    perksEn: ['20 listings per month', '1 free 7-day Featured Boost', 'Shareable Mini-Shop link'],
+    perksBn: ['মাসে ২০টি বিজ্ঞাপন', '১টি ফ্রি ৭-দিনের Featured Boost', 'শেয়ারযোগ্য মিনি-শপ লিংক'],
+  },
+  {
+    id: 'pro',
+    labelEn: 'Pro Shop',
+    labelBn: 'প্রো শপ',
+    monthlyPostLimit: 60,
+    includedFreeBoosts: 3,
+    perksEn: ['60 listings per month', '3 free 7-day Featured Boosts', 'Priority placement & Mini-Shop'],
+    perksBn: ['মাসে ৬০টি বিজ্ঞাপন', '৩টি ফ্রি ৭-দিনের Featured Boost', 'প্রায়োরিটি প্লেসমেন্ট ও মিনি-শপ'],
+  },
+  {
+    id: 'wholesale',
+    labelEn: 'Wholesale Partner',
+    labelBn: 'হোলসেল পার্টনার',
+    monthlyPostLimit: 200,
+    includedFreeBoosts: 8,
+    perksEn: ['200 listings per month', '8 free 7-day Featured Boosts', 'Best for importers & hubs'],
+    perksBn: ['মাসে ২০০টি বিজ্ঞাপন', '৮টি ফ্রি ৭-দিনের Featured Boost', 'ইম্পোর্টার ও বড় হোলসেলারদের জন্য সেরা'],
+  },
+];
+
+export interface PartsSellerMembershipRecord {
+  uid: string;
+  planId: PartsPlanId;
+  planLabel: string;
+  monthlyPostLimit: number;
+  freeBoostsRemaining: number;
+  feePaidBdt: number;
+  status: 'active' | 'expired';
+  startedAt?: Date | null;
+  expiresAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export interface PartsWantedRequestRecord {
+  id: string;
+  buyerUid: string;
+  buyerName: string;
+  title: string;
+  category: PartsCategory;
+  brand: string;
+  model: string;
+  budgetMaxBdt: number;
+  division: string;
+  district: string;
+  upazila: string;
+  unionName: string;
+  details: string;
+  status: 'open' | 'fulfilled' | 'closed';
+  responsesCount: number;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export interface PartsSellerReviewRecord {
+  id: string;
+  sellerUid: string;
+  reviewerUid: string;
+  reviewerName: string;
+  listingId: string;
+  rating: number;
+  comment: string;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export type PartsSafeDealStatus =
+  | 'funded'
+  | 'shipped'
+  | 'buyer_confirmed'
+  | 'delivered_released'
+  | 'disputed'
+  | 'refunded';
+
+export interface PartsSafeDealRecord {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  buyerUid: string;
+  buyerName: string;
+  sellerUid: string;
+  sellerName: string;
+  itemAmountBdt: number;
+  commissionPercent: number;
+  commissionBdt: number;
+  sellerPayoutBdt: number;
+  courierName: string;
+  trackingNumber: string;
+  status: PartsSafeDealStatus;
+  buyerNote: string;
+  adminNote: string;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export interface PartsSavedAlertRecord {
+  id: string;
+  uid: string;
+  keyword: string;
+  category: string;
+  district: string;
+  maxPriceBdt: number;
+  active: boolean;
+  createdAt?: Date | null;
+}
+
+export type PartsBannerPlacement = 'top' | 'mid_feed' | 'wanted';
+
+export interface PartsSponsorBannerRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  targetUrl: string;
+  placement: PartsBannerPlacement;
+  district: string;
+  isActive: boolean;
+  clicksCount: number;
   createdAt?: Date | null;
   updatedAt?: Date | null;
 }

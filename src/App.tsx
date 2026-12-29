@@ -314,6 +314,7 @@ function AppShell() {
   const [initialServiceId, setInitialServiceId] = useState('');
   const [initialDeskId, setInitialDeskId] = useState('');
   const [initialListingId, setInitialListingId] = useState('');
+  const [initialShopUid, setInitialShopUid] = useState('');
   const [exitToastVisible, setExitToastVisible] = useState(false);
 
   const historyInitializedRef = useRef(false);
@@ -514,6 +515,7 @@ function AppShell() {
     const urlService = params.get('service')?.trim();
     const urlDesk = params.get('desk')?.trim();
     const urlListing = params.get('listing')?.trim();
+    const urlShop = params.get('shop')?.trim();
     const isValidAccountTab = (t: string | undefined): t is AccountTab =>
       t === 'overview' ||
       t === 'wallet' ||
@@ -542,6 +544,9 @@ function AppShell() {
     }
     if (urlListing) {
       setInitialListingId(urlListing);
+    }
+    if (urlShop) {
+      setInitialShopUid(urlShop);
     }
 
     if (urlChat === '1') {
@@ -2804,6 +2809,7 @@ function AppShell() {
             isAdmin={isAdmin}
             wallet={wallet}
             initialListingId={initialListingId}
+            initialShopUid={initialShopUid}
             onRequireAuth={() => void handleSignIn('google')}
             onOpenWalletTopUp={() => {
               setAccountTab('wallet');

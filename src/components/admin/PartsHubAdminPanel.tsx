@@ -21,6 +21,7 @@ import {
   adminResolvePartsReport,
   adminResolveSellerVerification,
   adminUpdatePartsListing,
+  compressPartsImageToDataUrl,
   createPartsListing,
   deleteAllVerificationDocumentsAdmin,
   deletePartsListing,
@@ -32,15 +33,30 @@ import {
   subscribeToPartsReportsAdmin,
 } from '../../services/partsHubService';
 import {
+  adminResolveSafeDeal,
+  deleteSponsorBannerAdmin,
+  saveSponsorBannerAdmin,
+  subscribeToAllMembershipsAdmin,
+  subscribeToAllSafeDealsAdmin,
+  subscribeToAllSponsorBannersAdmin,
+} from '../../services/partsMarketplaceExtrasService';
+import {
+  BANGLADESH_DIVISIONS,
+} from '../../data/bangladeshLocations';
+import {
   DEFAULT_PARTS_HUB_CONFIG,
   PARTS_KYC_DOC_SLOTS,
   PARTS_REPORT_REASONS,
+  type PartsBannerPlacement,
   type PartsHubConfig,
   type PartsKycDocType,
   type PartsListingRecord,
   type PartsListingStatus,
   type PartsReportRecord,
+  type PartsSafeDealRecord,
+  type PartsSellerMembershipRecord,
   type PartsSellerVerificationRecord,
+  type PartsSponsorBannerRecord,
   type PartsVerificationDocRecord,
 } from '../../types/partsHub';
 import {
@@ -48,7 +64,14 @@ import {
   isSafeKycDataUrl,
 } from '../parts/PartsKycVerificationModal';
 
-type AdminSubTab = 'listings' | 'verifications' | 'reports' | 'pricing';
+type AdminSubTab =
+  | 'listings'
+  | 'verifications'
+  | 'reports'
+  | 'safe_deals'
+  | 'banners'
+  | 'plans'
+  | 'pricing';
 
 interface PartsHubAdminPanelProps {
   adminUid: string;
@@ -165,6 +188,29 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
   const [listings, setListings] = useState<PartsListingRecord[]>([]);
   const [verifications, setVerifications] = useState<PartsSellerVerificationRecord[]>([]);
   const [reports, setReports] = useState<PartsReportRecord[]>([]);
+  const [safeDeals, setSafeDeals] = useState<PartsSafeDealRecord[]>([]);
+  const [banners, setBanners] = useState<PartsSponsorBannerRecord[]>([]);
+  const [memberships, setMemberships] = useState<PartsSellerMembershipRecord[]>([]);
+
+  const [bannerDraft, setBannerDraft] = useState<{
+    id?: string;
+    title: string;
+    subtitle: string;
+    imageUrl: string;
+    targetUrl: string;
+    placement: PartsBannerPlacement;
+    district: string;
+    isActive: boolean;
+  }>({
+    title: '',
+    subtitle: '',
+    imageUrl: '',
+    targetUrl: '',
+    placement: 'top',
+    district: '',
+    isActive: true,
+  });
+  const [savingBanner, setSavingBanner] = useState(false);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'featured' | PartsListingStatus>('all');
@@ -200,11 +246,17 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
     const u2 = subscribeToAllPartsListingsAdmin(setListings);
     const u3 = subscribeToAllSellerVerificationsAdmin(setVerifications);
     const u4 = subscribeToPartsReportsAdmin(setReports);
+    const u5 = subscribeToAllSafeDealsAdmin(setSafeDeals);
+    const u6 = subscribeToAllSponsorBannersAdmin(setBanners);
+    const u7 = subscribeToAllMembershipsAdmin(setMemberships);
     return () => {
       u1();
       u2();
       u3();
       u4();
+      u5();
+      u6();
+      u7();
     };
   }, []);
 
@@ -221,8 +273,24 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
       featured: listings.filter((l) => l.isFeatured).length,
       pendingVerify: verifications.filter((v) => v.status === 'pending').length,
       openReports: reports.filter((r) => r.status === 'open').length,
+      openDeals: safeDeals.filter(
+        (d) =>
+          d.status === 'funded' ||
+          d.status === 'shipped' ||
+          d.status === 'buyer_confirmed' ||
+          d.status === 'disputed'
+      ).length,
+      activeMemberships: memberships.filter((m) => m.status === 'active').length,
     };
-  }, [listings, verifications, reports]);
+  }, [listings, verifications, reports, safeDeals, memberships]);
+
+  const allDistrictNames = useMemo(
+    () =>
+      BANGLADESH_DIVISIONS.flatMap((d) =>
+        d.districts.map((dist) => dist.nameEn)
+      ).sort(),
+    []
+  );
 
   const filteredListings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -250,14 +318,91 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
         boost7DaysFeeBdt: config.boost7DaysFeeBdt,
         boost15DaysFeeBdt: config.boost15DaysFeeBdt,
         verifiedBadgeFeeBdt: config.verifiedBadgeFeeBdt,
+        urgentFeeBdt: config.urgentFeeBdt,
+        bumpFeeBdt: config.bumpFeeBdt,
+        renewFeeBdt: config.renewFeeBdt,
+        listingExpiryDays: config.listingExpiryDays,
+        escrowEnabled: config.escrowEnabled,
+        escrowCommissionPercent: config.escrowCommissionPercent,
+        starterPlanFeeBdt: config.starterPlanFeeBdt,
+        proPlanFeeBdt: config.proPlanFeeBdt,
+        wholesalePlanFeeBdt: config.wholesalePlanFeeBdt,
         requireAdminApproval: config.requireAdminApproval,
         promoBannerText: config.promoBannerText,
       });
-      setNotice('Parts Hub pricing & rules saved.');
+      setNotice('Parts Hub pricing, escrow & membership rules saved.');
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Failed to save config.');
     } finally {
       setSavingCfg(false);
+    }
+  };
+
+  const handleResolveDeal = async (
+    deal: PartsSafeDealRecord,
+    action: 'release_seller' | 'refund_buyer'
+  ) => {
+    setBusyId(deal.id);
+    try {
+      await adminResolveSafeDeal(deal, action, noteDrafts[deal.id] || '');
+      setNotice(
+        action === 'release_seller'
+          ? `Released ৳${deal.sellerPayoutBdt.toLocaleString()} to seller wallet (platform fee ৳${deal.commissionBdt}).`
+          : `Refunded ৳${deal.itemAmountBdt.toLocaleString()} back to buyer wallet.`
+      );
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Escrow resolution failed.');
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressPartsImageToDataUrl(file, 960, 140000);
+      setBannerDraft((prev) => ({ ...prev, imageUrl: dataUrl }));
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Banner upload failed.');
+    }
+  };
+
+  const handleSaveBanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bannerDraft.title.trim()) {
+      onError?.('Banner title is required.');
+      return;
+    }
+    setSavingBanner(true);
+    try {
+      await saveSponsorBannerAdmin(
+        {
+          title: bannerDraft.title,
+          subtitle: bannerDraft.subtitle,
+          imageUrl: bannerDraft.imageUrl,
+          targetUrl: bannerDraft.targetUrl,
+          placement: bannerDraft.placement,
+          district: bannerDraft.district,
+          isActive: bannerDraft.isActive,
+        },
+        bannerDraft.id
+      );
+      setBannerDraft({
+        title: '',
+        subtitle: '',
+        imageUrl: '',
+        targetUrl: '',
+        placement: 'top',
+        district: '',
+        isActive: true,
+      });
+      setNotice('Sponsor banner saved.');
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Failed to save banner.');
+    } finally {
+      setSavingBanner(false);
     }
   };
 
@@ -497,6 +642,9 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             { id: 'listings', label: 'Listings', badge: counts.pending },
             { id: 'verifications', label: 'Shop Verifications', badge: counts.pendingVerify },
             { id: 'reports', label: 'Reports', badge: counts.openReports },
+            { id: 'safe_deals', label: 'Safe Deals', badge: counts.openDeals },
+            { id: 'banners', label: 'Banners', badge: banners.length },
+            { id: 'plans', label: 'Memberships', badge: counts.activeMemberships },
             { id: 'pricing', label: 'Pricing & Rules', badge: 0 },
           ] as const
         ).map((t) => (
@@ -858,11 +1006,305 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
         </div>
       )}
 
+      {/* Safe Deals Escrow Sub-Tab */}
+      {subTab === 'safe_deals' && (
+        <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+          {safeDeals.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500">
+              No Safe Deal escrow orders yet.
+            </div>
+          ) : (
+            safeDeals.map((deal) => {
+              const resolvable =
+                deal.status !== 'delivered_released' && deal.status !== 'refunded';
+              return (
+                <div key={deal.id} className="p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-sm font-bold text-slate-900">{deal.listingTitle}</p>
+                      <p className="text-xs text-slate-600 tabular-nums">
+                        Buyer: <strong>{deal.buyerName}</strong> → Seller:{' '}
+                        <strong>{deal.sellerName}</strong> · Hold:{' '}
+                        <strong>৳{deal.itemAmountBdt.toLocaleString()}</strong> · Commission:{' '}
+                        <strong>৳{deal.commissionBdt}</strong> ({deal.commissionPercent}%) · Payout:{' '}
+                        <strong>৳{deal.sellerPayoutBdt.toLocaleString()}</strong>
+                      </p>
+                      {deal.courierName && (
+                        <p className="text-xs text-slate-500">
+                          Courier: {deal.courierName} · Tracking: {deal.trackingNumber}
+                        </p>
+                      )}
+                      {deal.buyerNote && (
+                        <p className="text-xs text-slate-500">Note: {deal.buyerNote}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded shrink-0 ${
+                        deal.status === 'delivered_released'
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : deal.status === 'disputed'
+                          ? 'bg-rose-50 text-rose-800'
+                          : deal.status === 'refunded'
+                          ? 'bg-slate-200 text-slate-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {deal.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  {resolvable && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Admin resolution note..."
+                        value={noteDrafts[deal.id] || ''}
+                        onChange={(e) =>
+                          setNoteDrafts((p) => ({ ...p, [deal.id]: e.target.value }))
+                        }
+                        className="flex-1 min-w-[180px] h-8 px-3 text-xs border border-slate-300 rounded-md"
+                      />
+                      <button
+                        type="button"
+                        disabled={busyId === deal.id}
+                        onClick={() => void handleResolveDeal(deal, 'release_seller')}
+                        className="h-8 px-3 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        Release ৳{deal.sellerPayoutBdt.toLocaleString()} to Seller
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === deal.id}
+                        onClick={() => void handleResolveDeal(deal, 'refund_buyer')}
+                        className="h-8 px-3 rounded-md border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        Refund ৳{deal.itemAmountBdt.toLocaleString()} to Buyer
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Sponsor Banners Sub-Tab */}
+      {subTab === 'banners' && (
+        <div className="space-y-4">
+          <form
+            onSubmit={(e) => void handleSaveBanner(e)}
+            className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
+          >
+            <h3 className="text-sm font-bold text-slate-900">
+              {bannerDraft.id ? 'Edit Sponsor Banner' : 'Add Paid Wholesaler / Importer Banner'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <input
+                type="text"
+                required
+                maxLength={100}
+                value={bannerDraft.title}
+                onChange={(e) => setBannerDraft({ ...bannerDraft, title: e.target.value })}
+                placeholder="Banner Title *"
+                className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
+              />
+              <input
+                type="text"
+                maxLength={180}
+                value={bannerDraft.subtitle}
+                onChange={(e) => setBannerDraft({ ...bannerDraft, subtitle: e.target.value })}
+                placeholder="Short offer subtitle"
+                className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
+              />
+              <input
+                type="url"
+                value={bannerDraft.targetUrl}
+                onChange={(e) => setBannerDraft({ ...bannerDraft, targetUrl: e.target.value })}
+                placeholder="Target link (https://...)"
+                className="h-9 px-3 text-xs border border-slate-300 rounded-lg"
+              />
+              <select
+                value={bannerDraft.placement}
+                onChange={(e) =>
+                  setBannerDraft({
+                    ...bannerDraft,
+                    placement: e.target.value as PartsBannerPlacement,
+                  })
+                }
+                className="h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-lg"
+              >
+                <option value="top">Top of Browse Feed</option>
+                <option value="mid_feed">Bottom / Mid Feed</option>
+                <option value="wanted">Wanted Requests Board</option>
+              </select>
+              <select
+                value={bannerDraft.district}
+                onChange={(e) => setBannerDraft({ ...bannerDraft, district: e.target.value })}
+                className="h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-lg"
+              >
+                <option value="">All 64 Districts (Nationwide)</option>
+                {allDistrictNames.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <div className="flex items-center gap-2">
+                <label className="h-9 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-medium inline-flex items-center cursor-pointer">
+                  <span>{bannerDraft.imageUrl ? 'Replace Image' : 'Upload Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handleBannerImageUpload(e)}
+                  />
+                </label>
+                <label className="flex items-center gap-1.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bannerDraft.isActive}
+                    onChange={(e) =>
+                      setBannerDraft({ ...bannerDraft, isActive: e.target.checked })
+                    }
+                  />
+                  <span>Active</span>
+                </label>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={savingBanner}
+                className="h-9 px-4 rounded-lg bg-[#0B1F4D] text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingBanner ? 'Saving...' : bannerDraft.id ? 'Update Banner' : 'Publish Banner'}
+              </button>
+              {bannerDraft.id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBannerDraft({
+                      title: '',
+                      subtitle: '',
+                      imageUrl: '',
+                      targetUrl: '',
+                      placement: 'top',
+                      district: '',
+                      isActive: true,
+                    })
+                  }
+                  className="h-9 px-3 text-xs text-slate-600 cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+            {banners.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500">
+                No sponsor banners yet.
+              </div>
+            ) : (
+              banners.map((b) => (
+                <div
+                  key={b.id}
+                  className="p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {b.imageUrl && (
+                      <img
+                        src={b.imageUrl}
+                        alt={b.title}
+                        className="w-20 h-12 object-cover rounded border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">{b.title}</p>
+                      <p className="text-xs text-slate-500 tabular-nums">
+                        {b.placement} · {b.district || 'All BD'} ·{' '}
+                        {b.isActive ? 'Active' : 'Paused'} · {b.clicksCount} clicks
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBannerDraft({
+                          id: b.id,
+                          title: b.title,
+                          subtitle: b.subtitle,
+                          imageUrl: b.imageUrl,
+                          targetUrl: b.targetUrl,
+                          placement: b.placement,
+                          district: b.district,
+                          isActive: b.isActive,
+                        })
+                      }
+                      className="h-8 px-2.5 rounded border border-slate-300 text-xs font-semibold cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteSponsorBannerAdmin(b.id)}
+                      className="h-8 w-8 rounded border border-rose-200 text-rose-700 inline-flex items-center justify-center cursor-pointer"
+                      aria-label="Delete banner"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Active Shop Memberships Sub-Tab */}
+      {subTab === 'plans' && (
+        <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+          {memberships.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500">
+              No shop memberships purchased yet.
+            </div>
+          ) : (
+            memberships.map((m) => (
+              <div
+                key={m.uid}
+                className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <div>
+                  <p className="font-bold text-slate-900">
+                    {m.planLabel}{' '}
+                    <span className="font-mono font-normal text-slate-500">({m.uid.slice(0, 10)}...)</span>
+                  </p>
+                  <p className="text-slate-500 tabular-nums">
+                    Limit: {m.monthlyPostLimit} ads/mo · Free boosts left: {m.freeBoostsRemaining} · Paid: ৳{m.feePaidBdt}
+                  </p>
+                </div>
+                <span
+                  className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded ${
+                    m.status === 'active'
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {m.status}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
       {/* Pricing & Rules Sub-Tab */}
       {subTab === 'pricing' && (
         <form
           onSubmit={handleSaveConfig}
-          className="bg-white border border-slate-200 rounded-xl p-5 space-y-5 max-w-2xl"
+          className="bg-white border border-slate-200 rounded-xl p-5 space-y-5 max-w-3xl"
         >
           <div className="flex flex-wrap gap-6">
             <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
@@ -883,12 +1325,22 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
               />
               <span>Require Admin Approval Before Publish</span>
             </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-emerald-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={config.escrowEnabled}
+                onChange={(e) =>
+                  setConfig({ ...config, escrowEnabled: e.target.checked })
+                }
+              />
+              <span>Enable Safe Deal Escrow</span>
+            </label>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Free Posts / Month (per seller)
+                Free Posts / Month
               </label>
               <input
                 type="number"
@@ -918,7 +1370,22 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                7-Day Featured Boost Fee (BDT ৳)
+                Listing Expiry (Days)
+              </label>
+              <input
+                type="number"
+                min={7}
+                max={180}
+                value={config.listingExpiryDays}
+                onChange={(e) =>
+                  setConfig({ ...config, listingExpiryDays: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                7-Day Featured Boost (৳)
               </label>
               <input
                 type="number"
@@ -933,7 +1400,7 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                15-Day Featured Boost Fee (BDT ৳)
+                15-Day Featured Boost (৳)
               </label>
               <input
                 type="number"
@@ -948,7 +1415,52 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Verified Shop Badge Fee (BDT ৳)
+                Urgent Badge 7d Fee (৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={5000}
+                value={config.urgentFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, urgentFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Bump Up Fee (৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={2000}
+                value={config.bumpFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, bumpFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Renew Expired Ad Fee (৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={2000}
+                value={config.renewFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, renewFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Verified Shop Badge Fee (৳)
               </label>
               <input
                 type="number"
@@ -957,6 +1469,66 @@ export const PartsHubAdminPanel: React.FC<PartsHubAdminPanelProps> = ({
                 value={config.verifiedBadgeFeeBdt}
                 onChange={(e) =>
                   setConfig({ ...config, verifiedBadgeFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Safe Deal Commission (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={config.escrowCommissionPercent}
+                onChange={(e) =>
+                  setConfig({ ...config, escrowCommissionPercent: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Starter Plan (30d ৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50000}
+                value={config.starterPlanFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, starterPlanFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Pro Plan (30d ৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50000}
+                value={config.proPlanFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, proPlanFeeBdt: Number(e.target.value) })
+                }
+                className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Wholesale Plan (30d ৳)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={50000}
+                value={config.wholesalePlanFeeBdt}
+                onChange={(e) =>
+                  setConfig({ ...config, wholesalePlanFeeBdt: Number(e.target.value) })
                 }
                 className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg tabular-nums"
               />

@@ -64,6 +64,18 @@ function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRe
   const boostExp = toDateOrNull(d.boostExpiresAt);
   const stillBoosted =
     Boolean(d.isFeatured) && (!boostExp || boostExp.getTime() > Date.now());
+  const urgentExp = toDateOrNull(d.urgentExpiresAt);
+  const stillUrgent =
+    Boolean(d.isUrgent) && (!urgentExp || urgentExp.getTime() > Date.now());
+  const rawGallery = Array.isArray(d.galleryUrls)
+    ? d.galleryUrls.filter((u): u is string => typeof u === 'string' && u.length > 0).slice(0, 5)
+    : [];
+  const imageUrl = String(d.imageUrl ?? '');
+  const extraImageUrl = String(d.extraImageUrl ?? '');
+  const galleryUrls =
+    rawGallery.length > 0
+      ? rawGallery
+      : [imageUrl, extraImageUrl].filter(Boolean);
   return {
     id,
     sellerUid: String(d.sellerUid ?? ''),
@@ -86,8 +98,9 @@ function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRe
     unionName: String(d.unionName ?? ''),
     area: String(d.area ?? ''),
     description: String(d.description ?? ''),
-    imageUrl: String(d.imageUrl ?? ''),
-    extraImageUrl: String(d.extraImageUrl ?? ''),
+    imageUrl,
+    extraImageUrl,
+    galleryUrls,
     contactPhone: String(d.contactPhone ?? ''),
     contactWhatsapp: String(d.contactWhatsapp ?? ''),
     hidePhone: Boolean(d.hidePhone),
@@ -95,6 +108,12 @@ function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRe
     isFeatured: stillBoosted,
     boostExpiresAt: boostExp,
     boostDays: Number(d.boostDays ?? 0),
+    isUrgent: stillUrgent,
+    urgentExpiresAt: urgentExp,
+    bumpedAt: toDateOrNull(d.bumpedAt),
+    expiresAt: toDateOrNull(d.expiresAt),
+    safeDealEnabled: Boolean(d.safeDealEnabled),
+    viewsCount: Number(d.viewsCount ?? 0),
     status: (d.status as PartsListingStatus) || 'active',
     isPaidPost: Boolean(d.isPaidPost),
     feePaidBdt: Number(d.feePaidBdt ?? 0),
@@ -166,6 +185,15 @@ export function subscribeToPartsHubConfig(
         boost7DaysFeeBdt: Math.max(0, Number(d.boost7DaysFeeBdt ?? 100)),
         boost15DaysFeeBdt: Math.max(0, Number(d.boost15DaysFeeBdt ?? 180)),
         verifiedBadgeFeeBdt: Math.max(0, Number(d.verifiedBadgeFeeBdt ?? 500)),
+        urgentFeeBdt: Math.max(0, Number(d.urgentFeeBdt ?? 50)),
+        bumpFeeBdt: Math.max(0, Number(d.bumpFeeBdt ?? 20)),
+        renewFeeBdt: Math.max(0, Number(d.renewFeeBdt ?? 20)),
+        listingExpiryDays: Math.min(180, Math.max(7, Math.floor(Number(d.listingExpiryDays ?? 30)))),
+        escrowEnabled: d.escrowEnabled !== false,
+        escrowCommissionPercent: Math.min(20, Math.max(0, Number(d.escrowCommissionPercent ?? 3))),
+        starterPlanFeeBdt: Math.max(0, Number(d.starterPlanFeeBdt ?? 299)),
+        proPlanFeeBdt: Math.max(0, Number(d.proPlanFeeBdt ?? 599)),
+        wholesalePlanFeeBdt: Math.max(0, Number(d.wholesalePlanFeeBdt ?? 999)),
         requireAdminApproval: Boolean(d.requireAdminApproval),
         promoBannerText: String(d.promoBannerText ?? ''),
         updatedAt: toDateOrNull(d.updatedAt),
@@ -190,6 +218,15 @@ export async function savePartsHubConfigAdmin(
       boost7DaysFeeBdt: Math.min(5000, Math.max(0, Number(cfg.boost7DaysFeeBdt) || 0)),
       boost15DaysFeeBdt: Math.min(10000, Math.max(0, Number(cfg.boost15DaysFeeBdt) || 0)),
       verifiedBadgeFeeBdt: Math.min(10000, Math.max(0, Number(cfg.verifiedBadgeFeeBdt) || 0)),
+      urgentFeeBdt: Math.min(5000, Math.max(0, Number(cfg.urgentFeeBdt) || 0)),
+      bumpFeeBdt: Math.min(2000, Math.max(0, Number(cfg.bumpFeeBdt) || 0)),
+      renewFeeBdt: Math.min(2000, Math.max(0, Number(cfg.renewFeeBdt) || 0)),
+      listingExpiryDays: Math.min(180, Math.max(7, Math.floor(Number(cfg.listingExpiryDays) || 30))),
+      escrowEnabled: Boolean(cfg.escrowEnabled),
+      escrowCommissionPercent: Math.min(20, Math.max(0, Number(cfg.escrowCommissionPercent) || 0)),
+      starterPlanFeeBdt: Math.min(20000, Math.max(0, Number(cfg.starterPlanFeeBdt) || 0)),
+      proPlanFeeBdt: Math.min(50000, Math.max(0, Number(cfg.proPlanFeeBdt) || 0)),
+      wholesalePlanFeeBdt: Math.min(100000, Math.max(0, Number(cfg.wholesalePlanFeeBdt) || 0)),
       requireAdminApproval: Boolean(cfg.requireAdminApproval),
       promoBannerText: String(cfg.promoBannerText || '').trim().slice(0, 200),
       updatedAt: serverTimestamp(),
@@ -201,7 +238,7 @@ export async function savePartsHubConfigAdmin(
 
 export function subscribeToActivePartsListings(
   onData: (items: PartsListingRecord[]) => void,
-  maxItems = 120
+  maxItems = 150
 ): Unsubscribe {
   const q = query(
     collection(db, 'partsListings'),
@@ -211,13 +248,15 @@ export function subscribeToActivePartsListings(
   return onSnapshot(
     q,
     (snap) => {
-      const list = snap.docs.map((docSnap) =>
-        mapPartsListing(docSnap.id, docSnap.data())
-      );
+      const nowMs = Date.now();
+      const list = snap.docs
+        .map((docSnap) => mapPartsListing(docSnap.id, docSnap.data()))
+        .filter((item) => !item.expiresAt || item.expiresAt.getTime() > nowMs);
       list.sort((a, b) => {
         if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
-        const at = a.createdAt ? a.createdAt.getTime() : 0;
-        const bt = b.createdAt ? b.createdAt.getTime() : 0;
+        if (Boolean(a.isUrgent) !== Boolean(b.isUrgent)) return a.isUrgent ? -1 : 1;
+        const at = (a.bumpedAt ?? a.createdAt)?.getTime() ?? 0;
+        const bt = (b.bumpedAt ?? b.createdAt)?.getTime() ?? 0;
         return bt - at;
       });
       onData(list);
@@ -292,6 +331,9 @@ export interface CreatePartsListingInput {
   description: string;
   imageUrl: string;
   extraImageUrl: string;
+  galleryUrls?: string[];
+  safeDealEnabled?: boolean;
+  expiryDays?: number;
   contactPhone: string;
   contactWhatsapp: string;
   hidePhone: boolean;
@@ -311,6 +353,16 @@ export async function createPartsListing(
 
   const cleanPhone = input.hidePhone ? '' : input.contactPhone.trim().slice(0, PARTS_LIMITS.phoneMax);
   const cleanWa = input.hidePhone ? '' : input.contactWhatsapp.trim().slice(0, PARTS_LIMITS.phoneMax);
+  const gallery = (
+    input.galleryUrls && input.galleryUrls.length > 0
+      ? input.galleryUrls
+      : [input.imageUrl, input.extraImageUrl]
+  )
+    .map((u) => (u || '').trim().slice(0, 150000))
+    .filter(Boolean)
+    .slice(0, 5);
+  const expDays = Math.min(180, Math.max(7, Math.floor(Number(input.expiryDays ?? 30))));
+  const expiresAt = Timestamp.fromMillis(Date.now() + expDays * 24 * 60 * 60 * 1000);
 
   const payload = {
     sellerUid: input.sellerUid,
@@ -333,8 +385,9 @@ export async function createPartsListing(
     unionName: (input.unionName ?? '').trim().slice(0, 60),
     area: input.area.trim().slice(0, PARTS_LIMITS.areaMax),
     description: input.description.trim().slice(0, PARTS_LIMITS.descriptionMax),
-    imageUrl: input.imageUrl.trim().slice(0, 150000),
-    extraImageUrl: input.extraImageUrl.trim().slice(0, 150000),
+    imageUrl: gallery[0] || '',
+    extraImageUrl: gallery[1] || '',
+    galleryUrls: gallery,
     contactPhone: cleanPhone,
     contactWhatsapp: cleanWa,
     hidePhone: Boolean(input.hidePhone),
@@ -342,6 +395,12 @@ export async function createPartsListing(
     isFeatured: false,
     boostExpiresAt: null,
     boostDays: 0,
+    isUrgent: false,
+    urgentExpiresAt: null,
+    bumpedAt: serverTimestamp(),
+    expiresAt,
+    safeDealEnabled: Boolean(input.safeDealEnabled),
+    viewsCount: 0,
     status,
     isPaidPost: fee > 0,
     feePaidBdt: fee,
@@ -407,6 +466,8 @@ export async function updatePartsListingOwner(
       | 'description'
       | 'imageUrl'
       | 'extraImageUrl'
+      | 'galleryUrls'
+      | 'safeDealEnabled'
       | 'contactPhone'
       | 'contactWhatsapp'
       | 'hidePhone'
@@ -435,9 +496,19 @@ export async function boostPartsListingWithWallet(
   feeBdt: number
 ): Promise<void> {
   const listingRef = doc(db, 'partsListings', listingId);
-  const walletRef = doc(db, 'wallets', uid);
   const expiresAt = Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000);
+  const fee = Math.max(0, Number(feeBdt) || 0);
   try {
+    if (fee === 0) {
+      await updateDoc(listingRef, {
+        isFeatured: true,
+        boostDays: days,
+        boostExpiresAt: expiresAt,
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+    const walletRef = doc(db, 'wallets', uid);
     await runTransaction(db, async (tx) => {
       const walletSnap = await tx.get(walletRef);
       if (!walletSnap.exists()) {
@@ -445,12 +516,12 @@ export async function boostPartsListingWithWallet(
       }
       const currentBal = Number(walletSnap.data().balanceBdt ?? 0);
       const currentSpent = Number(walletSnap.data().totalSpentBdt ?? 0);
-      if (currentBal < feeBdt) {
-        throw new Error(`Insufficient wallet balance (need ৳${feeBdt}, have ৳${currentBal}).`);
+      if (currentBal < fee) {
+        throw new Error(`Insufficient wallet balance (need ৳${fee}, have ৳${currentBal}).`);
       }
       tx.update(walletRef, {
-        balanceBdt: currentBal - feeBdt,
-        totalSpentBdt: currentSpent + feeBdt,
+        balanceBdt: currentBal - fee,
+        totalSpentBdt: currentSpent + fee,
         lastSpendRef: `${listingId}_boost`,
         updatedAt: serverTimestamp(),
       });

@@ -1,18 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpCircle,
   BadgeCheck,
   Bookmark,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   Clock,
   Cpu,
   Edit3,
+  Eye,
   Flag,
+  Flame,
   Loader2,
   MapPin,
   MessageSquare,
   Phone,
+  RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  Store,
   Trash2,
   Truck,
   X,
@@ -24,6 +32,14 @@ import {
   updatePartsListingOwner,
 } from '../../services/partsHubService';
 import {
+  boostListingWithMembershipCredit,
+  bumpPartsListingWithWallet,
+  createSafeDealOrder,
+  markPartsListingUrgentWithWallet,
+  recordPartsListingView,
+  renewPartsListingWithWallet,
+} from '../../services/partsMarketplaceExtrasService';
+import {
   getCategoryLabel,
   getConditionLabel,
   getDeliveryLabel,
@@ -31,6 +47,7 @@ import {
   type PartsHubConfig,
   type PartsListingRecord,
   type PartsReportReason,
+  type PartsSellerMembershipRecord,
 } from '../../types/partsHub';
 import { QuickShareLinkButton } from '../QuickShareLinkButton';
 
@@ -39,9 +56,11 @@ interface PartsDetailModalProps {
   onClose: () => void;
   isBn: boolean;
   currentUid: string | null;
+  currentUserName?: string;
   isAdminUser: boolean;
   isSaved: boolean;
   config: PartsHubConfig;
+  myMembership?: PartsSellerMembershipRecord | null;
   walletBalanceBdt: number;
   fallbackImage: string;
   onRequireAuth: () => void;
@@ -49,6 +68,8 @@ interface PartsDetailModalProps {
   onStartChat: (listing: PartsListingRecord) => void;
   onEditListing: (listing: PartsListingRecord) => void;
   onOpenWalletTopUp: () => void;
+  onOpenShop?: (sellerUid: string, sellerName: string) => void;
+  onSafeDealCreated?: () => void;
 }
 
 export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
@@ -56,9 +77,11 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
   onClose,
   isBn,
   currentUid,
+  currentUserName = 'Buyer',
   isAdminUser,
   isSaved,
   config,
+  myMembership = null,
   walletBalanceBdt,
   fallbackImage,
   onRequireAuth,
@@ -66,6 +89,8 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
   onStartChat,
   onEditListing,
   onOpenWalletTopUp,
+  onOpenShop,
+  onSafeDealCreated,
 }) => {
   const [activePhoto, setActivePhoto] = useState(0);
   const [reportOpen, setReportOpen] = useState(false);
@@ -76,12 +101,62 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
   const [busyAction, setBusyAction] = useState('');
   const [actionMsg, setActionMsg] = useState('');
   const [actionErr, setActionErr] = useState('');
+  const [escrowOpen, setEscrowOpen] = useState(false);
+  const [escrowNote, setEscrowNote] = useState('');
+
+  // Reset gallery & messages when opening a different listing
+  useEffect(() => {
+    setActivePhoto(0);
+    setActionMsg('');
+    setActionErr('');
+    setReportStatus('');
+    setReportOpen(false);
+    setEscrowOpen(false);
+    setEscrowNote('');
+  }, [listing?.id]);
+
+  // Increment view counter once per session when another user views this ad
+  useEffect(() => {
+    if (!listing?.id) return;
+    void recordPartsListingView(listing.id, currentUid, listing.sellerUid);
+  }, [listing?.id, currentUid, listing?.sellerUid]);
+
+  // Update browser title & OG meta tags while viewing a listing
+  useEffect(() => {
+    if (!listing) return;
+    const prevTitle = document.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    const ogTitleEl = document.querySelector('meta[property="og:title"]');
+    const ogDescEl = document.querySelector('meta[property="og:description"]');
+    const prevDesc = descEl?.getAttribute('content') || '';
+    const prevOgTitle = ogTitleEl?.getAttribute('content') || '';
+    const prevOgDesc = ogDescEl?.getAttribute('content') || '';
+
+    const titleText = `${listing.title} — ৳${listing.priceBdt.toLocaleString()} | UnlockA2Z Parts Hub`;
+    const descText = `${listing.district}${listing.area ? `, ${listing.area}` : ''} · ${listing.brand} ${listing.model} · ${listing.description.slice(0, 120)}`;
+    document.title = titleText;
+    if (descEl) descEl.setAttribute('content', descText);
+    if (ogTitleEl) ogTitleEl.setAttribute('content', titleText);
+    if (ogDescEl) ogDescEl.setAttribute('content', descText);
+
+    return () => {
+      document.title = prevTitle;
+      if (descEl && prevDesc) descEl.setAttribute('content', prevDesc);
+      if (ogTitleEl && prevOgTitle) ogTitleEl.setAttribute('content', prevOgTitle);
+      if (ogDescEl && prevOgDesc) ogDescEl.setAttribute('content', prevOgDesc);
+    };
+  }, [listing]);
 
   if (!listing) return null;
 
   const isOwner = Boolean(currentUid && currentUid === listing.sellerUid);
-  const photos = [listing.imageUrl, listing.extraImageUrl].filter(Boolean);
-  const displayedPhoto = photos[activePhoto] || fallbackImage;
+  const rawGallery =
+    listing.galleryUrls && listing.galleryUrls.length > 0
+      ? listing.galleryUrls
+      : [listing.imageUrl, listing.extraImageUrl];
+  const photos = rawGallery.filter(Boolean).slice(0, 5);
+  const safePhotoIndex = activePhoto >= photos.length ? 0 : activePhoto;
+  const displayedPhoto = photos[safePhotoIndex] || fallbackImage;
 
   const postedLabel = listing.createdAt
     ? listing.createdAt.toLocaleDateString('en-GB', {
@@ -90,6 +165,22 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
         year: 'numeric',
       })
     : 'Recently';
+
+  const expiryLabel = listing.expiresAt
+    ? listing.expiresAt.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+      })
+    : '';
+  const isExpired = Boolean(
+    listing.expiresAt && listing.expiresAt.getTime() < Date.now()
+  );
+
+  const commissionPct = config.escrowCommissionPercent;
+  const commissionBdt = Math.floor((listing.priceBdt * commissionPct) / 100);
+  const sellerPayoutBdt = listing.priceBdt - commissionBdt;
+  const freeBoostsLeft =
+    myMembership?.status === 'active' ? myMembership.freeBoostsRemaining : 0;
 
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,7 +218,7 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
       return;
     }
     const fee = days === 15 ? config.boost15DaysFeeBdt : config.boost7DaysFeeBdt;
-    if (walletBalanceBdt < fee) {
+    if (fee > 0 && walletBalanceBdt < fee) {
       setActionErr(`Need ৳${fee} in wallet (available ৳${walletBalanceBdt}).`);
       return;
     }
@@ -139,6 +230,127 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
       setActionMsg(`Listing boosted to Featured for ${days} days!`);
     } catch (err) {
       setActionErr(err instanceof Error ? err.message : 'Boost failed.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleFreeCreditBoost = async () => {
+    if (!currentUid) return;
+    setBusyAction('boost_credit');
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await boostListingWithMembershipCredit(listing.id, currentUid);
+      setActionMsg('Listing boosted for 7 days using 1 free membership credit!');
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Boost failed.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleUrgent = async () => {
+    if (!currentUid) return;
+    const fee = config.urgentFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setActionErr(`Need ৳${fee} in wallet (available ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setBusyAction('urgent');
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await markPartsListingUrgentWithWallet(listing.id, currentUid, fee);
+      setActionMsg('Urgent badge activated for 7 days!');
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Action failed.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleBump = async () => {
+    if (!currentUid) return;
+    const fee = config.bumpFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setActionErr(`Need ৳${fee} in wallet (available ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setBusyAction('bump');
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await bumpPartsListingWithWallet(listing.id, currentUid, fee);
+      setActionMsg('Listing bumped to the top of the marketplace!');
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Bump failed.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleRenew = async () => {
+    if (!currentUid) return;
+    const fee = config.renewFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setActionErr(`Need ৳${fee} in wallet (available ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setBusyAction('renew');
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await renewPartsListingWithWallet(
+        listing.id,
+        currentUid,
+        config.listingExpiryDays || 30,
+        fee
+      );
+      setActionMsg(`Listing renewed for ${config.listingExpiryDays || 30} days!`);
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Renew failed.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handlePlaceSafeDeal = async () => {
+    if (!currentUid) {
+      onRequireAuth();
+      return;
+    }
+    if (walletBalanceBdt < listing.priceBdt) {
+      setActionErr(
+        `Insufficient wallet balance for Safe Deal (need ৳${listing.priceBdt.toLocaleString()}, available ৳${walletBalanceBdt.toLocaleString()}).`
+      );
+      return;
+    }
+    setBusyAction('safedeal');
+    setActionErr('');
+    setActionMsg('');
+    try {
+      await createSafeDealOrder({
+        listingId: listing.id,
+        listingTitle: listing.title,
+        buyerUid: currentUid,
+        buyerName: currentUserName,
+        sellerUid: listing.sellerUid,
+        sellerName: listing.shopName || listing.sellerName,
+        itemAmountBdt: listing.priceBdt,
+        commissionPercent: commissionPct,
+        buyerNote: escrowNote,
+      });
+      setEscrowOpen(false);
+      setEscrowNote('');
+      setActionMsg(
+        isBn
+          ? 'সেফ ডিল অর্ডার চালু হয়েছে! টাকা নিরাপদে হোল্ডে আছে।'
+          : 'Safe Deal escrow order placed! Track it in My Posts → Safe Deals.'
+      );
+      onSafeDealCreated?.();
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Safe Deal order failed.');
     } finally {
       setBusyAction('');
     }
@@ -251,27 +463,60 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
-                {listing.isFeatured && (
-                  <span className="absolute top-3 left-3 bg-[#0B1F4D] text-white text-[11px] font-semibold px-2.5 py-1 rounded">
-                    Featured
-                  </span>
-                )}
+                <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                  {listing.isFeatured && (
+                    <span className="bg-[#0B1F4D] text-white text-[11px] font-semibold px-2.5 py-1 rounded">
+                      Featured
+                    </span>
+                  )}
+                  {listing.isUrgent && (
+                    <span className="bg-rose-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded inline-flex items-center gap-1">
+                      <Flame className="w-3 h-3" />
+                      Urgent
+                    </span>
+                  )}
+                </div>
                 {listing.status === 'sold' && (
                   <span className="absolute top-3 right-3 bg-rose-700 text-white text-[11px] font-semibold px-2.5 py-1 rounded">
                     Sold Out
                   </span>
                 )}
+                {photos.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActivePhoto((prev) => (prev - 1 + photos.length) % photos.length)
+                      }
+                      aria-label="Previous photo"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-900/65 text-white inline-flex items-center justify-center hover:bg-slate-900 cursor-pointer"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActivePhoto((prev) => (prev + 1) % photos.length)}
+                      aria-label="Next photo"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-slate-900/65 text-white inline-flex items-center justify-center hover:bg-slate-900 cursor-pointer"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <span className="absolute bottom-2.5 right-2.5 bg-slate-900/70 text-white text-[11px] font-mono px-2 py-0.5 rounded tabular-nums">
+                      {safePhotoIndex + 1}/{photos.length}
+                    </span>
+                  </>
+                )}
               </div>
 
               {photos.length > 1 && (
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
                   {photos.map((p, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setActivePhoto(idx)}
-                      className={`w-20 aspect-[4/3] rounded-lg overflow-hidden border-2 cursor-pointer ${
-                        activePhoto === idx
+                      className={`w-20 shrink-0 aspect-[4/3] rounded-lg overflow-hidden border-2 cursor-pointer ${
+                        safePhotoIndex === idx
                           ? 'border-[#0B1F4D]'
                           : 'border-slate-200 opacity-70 hover:opacity-100'
                       }`}
@@ -359,24 +604,64 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>{postedLabel}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      {listing.inquiriesCount} inquiries
+                    {expiryLabel && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className={isExpired ? 'text-rose-700 font-semibold' : ''}>
+                          {isExpired ? 'Expired' : `Exp. ${expiryLabel}`}
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-500 tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-slate-400" />
+                      {listing.viewsCount ?? 0} {isBn ? 'ভিউ' : 'views'}
                     </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{listing.inquiriesCount} inquiries</span>
+                    {config.escrowEnabled && listing.safeDealEnabled && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          Safe Deal
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
+                {/* Seller Block + Mini-Shop Link */}
                 <div className="border-t border-slate-100 pt-3.5 space-y-1">
                   <p className="text-xs text-slate-500">Seller</p>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold text-slate-900">
-                      {listing.shopName || listing.sellerName}
-                    </span>
-                    {listing.sellerVerified && (
-                      <BadgeCheck
-                        className="w-4 h-4 text-emerald-600 shrink-0"
-                        aria-label="Verified Seller"
-                      />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-bold text-slate-900 truncate">
+                        {listing.shopName || listing.sellerName}
+                      </span>
+                      {listing.sellerVerified && (
+                        <BadgeCheck
+                          className="w-4 h-4 text-emerald-600 shrink-0"
+                          aria-label="Verified Seller"
+                        />
+                      )}
+                    </div>
+                    {onOpenShop && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenShop(
+                            listing.sellerUid,
+                            listing.shopName || listing.sellerName
+                          );
+                        }}
+                        className="text-xs font-semibold text-[#0B1F4D] hover:underline inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        <span>{isBn ? 'মিনি-শপ' : 'Visit Shop'}</span>
+                      </button>
                     )}
                   </div>
                   {listing.shopName && (
@@ -426,6 +711,91 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                       <span>Chat In App</span>
                     </button>
 
+                    {/* Safe Deal Escrow Checkout */}
+                    {config.escrowEnabled &&
+                      listing.safeDealEnabled &&
+                      listing.status === 'active' &&
+                      listing.priceBdt >= 50 && (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 space-y-2.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                                <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                                <span>
+                                  {isBn ? 'UnlockA2Z সেফ ডিল (Escrow)' : 'Buy with Safe Deal Escrow'}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-emerald-900/80 mt-0.5 tabular-nums">
+                                {isBn
+                                  ? `কুরিয়ারে পণ্য পেয়ে কনফার্ম না করা পর্যন্ত টাকা নিরাপদে থাকবে (${commissionPct}% ফি = ৳${commissionBdt})।`
+                                  : `Funds held safely until you confirm delivery (${commissionPct}% fee = ৳${commissionBdt}; seller receives ৳${sellerPayoutBdt.toLocaleString()}).`}
+                              </p>
+                            </div>
+                          </div>
+                          {!escrowOpen ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!currentUid) onRequireAuth();
+                                else setEscrowOpen(true);
+                              }}
+                              className="w-full min-h-[38px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              {isBn
+                                ? `সেফ ডিল অর্ডার করুন · ৳${listing.priceBdt.toLocaleString()}`
+                                : `Order via Safe Deal · ৳${listing.priceBdt.toLocaleString()}`}
+                            </button>
+                          ) : (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                maxLength={250}
+                                value={escrowNote}
+                                onChange={(e) => setEscrowNote(e.target.value)}
+                                placeholder={
+                                  isBn
+                                    ? 'কুরিয়ার ঠিকানা / নির্দেশনা লিখুন...'
+                                    : 'Courier address or note for seller...'
+                                }
+                                className="w-full h-9 px-3 text-xs bg-white border border-emerald-300 rounded-md"
+                              />
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-900 tabular-nums">
+                                <span>Wallet Balance: ৳{walletBalanceBdt.toLocaleString()}</span>
+                                {walletBalanceBdt < listing.priceBdt && (
+                                  <button
+                                    type="button"
+                                    onClick={onOpenWalletTopUp}
+                                    className="font-semibold underline cursor-pointer"
+                                  >
+                                    Top up Wallet
+                                  </button>
+                                )}
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEscrowOpen(false)}
+                                  className="h-8 px-2.5 text-xs text-slate-600 cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyAction === 'safedeal'}
+                                  onClick={() => void handlePlaceSafeDeal()}
+                                  className="h-8 px-3.5 rounded-md bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  {busyAction === 'safedeal' && (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  )}
+                                  <span>Confirm Hold · ৳{listing.priceBdt.toLocaleString()}</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                     {!listing.hidePhone && (
                       <div className="grid grid-cols-2 gap-2">
                         {listing.contactPhone && (
@@ -460,39 +830,94 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                 ) : (
                   <div className="space-y-2.5 pt-1">
                     <p className="text-xs font-semibold text-slate-700">
-                      Manage Your Listing
+                      Manage &amp; Promote Listing
                     </p>
                     {!listing.isFeatured && listing.status === 'active' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          disabled={Boolean(busyAction)}
-                          onClick={() => void handleBoost(7)}
-                          className="min-h-[40px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
-                        >
-                          {busyAction === 'boost_7' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          )}
-                          <span>Boost 7d · ৳{config.boost7DaysFeeBdt}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={Boolean(busyAction)}
-                          onClick={() => void handleBoost(15)}
-                          className="min-h-[40px] px-2.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132f73] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
-                        >
-                          {busyAction === 'boost_15' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          )}
-                          <span>Boost 15d · ৳{config.boost15DaysFeeBdt}</span>
-                        </button>
+                      <div className="space-y-2">
+                        {freeBoostsLeft > 0 && (
+                          <button
+                            type="button"
+                            disabled={Boolean(busyAction)}
+                            onClick={() => void handleFreeCreditBoost()}
+                            className="w-full min-h-[38px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                          >
+                            {busyAction === 'boost_credit' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              Use Free Plan Boost 7d ({freeBoostsLeft} left)
+                            </span>
+                          </button>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={Boolean(busyAction)}
+                            onClick={() => void handleBoost(7)}
+                            className="min-h-[38px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                          >
+                            {busyAction === 'boost_7' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
+                            )}
+                            <span>Boost 7d · ৳{config.boost7DaysFeeBdt}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(busyAction)}
+                            onClick={() => void handleBoost(15)}
+                            className="min-h-[38px] px-2.5 rounded-lg bg-[#0B1F4D] hover:bg-[#132f73] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                          >
+                            {busyAction === 'boost_15' ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
+                            )}
+                            <span>Boost 15d · ৳{config.boost15DaysFeeBdt}</span>
+                          </button>
+                        </div>
                       </div>
                     )}
-                    {!listing.isFeatured && walletBalanceBdt < config.boost7DaysFeeBdt && (
+
+                    {/* Urgent / Bump Up / Renew Quick Upgrades */}
+                    <div className="grid grid-cols-3 gap-2">
+                      {!listing.isUrgent && listing.status === 'active' && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyAction)}
+                          onClick={() => void handleUrgent()}
+                          className="min-h-[36px] px-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <Flame className="w-3 h-3" />
+                          <span>Urgent ৳{config.urgentFeeBdt}</span>
+                        </button>
+                      )}
+                      {listing.status === 'active' && (
+                        <button
+                          type="button"
+                          disabled={Boolean(busyAction)}
+                          onClick={() => void handleBump()}
+                          className="min-h-[36px] px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                        >
+                          <ArrowUpCircle className="w-3 h-3 text-[#0B1F4D]" />
+                          <span>Bump ৳{config.bumpFeeBdt}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={Boolean(busyAction)}
+                        onClick={() => void handleRenew()}
+                        className="min-h-[36px] px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                      >
+                        <RefreshCw className="w-3 h-3 text-emerald-700" />
+                        <span>Renew ৳{config.renewFeeBdt}</span>
+                      </button>
+                    </div>
+
+                    {walletBalanceBdt < config.boost7DaysFeeBdt && (
                       <button
                         type="button"
                         onClick={onOpenWalletTopUp}
@@ -540,7 +965,7 @@ export const PartsDetailModal: React.FC<PartsDetailModalProps> = ({
                 <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed flex items-start gap-2">
                   <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    Verify part condition on video before courier shipment. Prefer cash-on-delivery (COD) or shop pickup for high-value motherboards and displays.
+                    Verify part condition on video before courier shipment. Prefer Safe Deal escrow, COD, or shop pickup for high-value motherboards and displays.
                   </span>
                 </div>
 

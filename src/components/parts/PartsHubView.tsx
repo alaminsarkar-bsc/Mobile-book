@@ -22,9 +22,14 @@ import {
   Wallet,
   X,
   ArrowLeft,
+  ArrowUpCircle,
+  ExternalLink,
+  Eye,
   EyeOff,
+  Flame,
   Phone,
   PackageOpen,
+  RefreshCw,
 } from 'lucide-react';
 import heroBannerImg from '../../assets/images/parts_hub_hero_banner_1798476815553.jpg';
 import oledDisplayImg from '../../assets/images/part_oled_display_set_1798476815443.jpg';
@@ -54,6 +59,18 @@ import {
   updatePartsListingOwner,
 } from '../../services/partsHubService';
 import {
+  boostListingWithMembershipCredit,
+  bumpPartsListingWithWallet,
+  incrementSponsorBannerClick,
+  markPartsListingUrgentWithWallet,
+  renewPartsListingWithWallet,
+  subscribeToActiveSponsorBanners,
+  subscribeToMySafeDeals,
+  subscribeToMySavedAlerts,
+  subscribeToMySellerMembership,
+  subscribeToOpenWantedRequests,
+} from '../../services/partsMarketplaceExtrasService';
+import {
   DEFAULT_PARTS_HUB_CONFIG,
   getCategoryLabel,
   getConditionLabel,
@@ -67,9 +84,14 @@ import {
   type PartsHubConfig,
   type PartsListingRecord,
   type PartsMessageRecord,
+  type PartsSafeDealRecord,
+  type PartsSavedAlertRecord,
+  type PartsSellerMembershipRecord,
   type PartsSellerProfileRecord,
   type PartsSellerVerificationRecord,
+  type PartsSponsorBannerRecord,
   type PartsThreadRecord,
+  type PartsWantedRequestRecord,
 } from '../../types/partsHub';
 import type { WalletRecord } from '../../types/bookStore';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -80,8 +102,11 @@ import {
 import { PartsPostModal } from './PartsPostModal';
 import { PartsDetailModal } from './PartsDetailModal';
 import { PartsKycVerificationModal } from './PartsKycVerificationModal';
+import { PartsMiniShopModal } from './PartsMiniShopModal';
+import { PartsWantedPanel } from './PartsWantedPanel';
+import { PartsMembershipAndDealsPanel } from './PartsMembershipAndDealsPanel';
 
-type HubTab = 'browse' | 'my_posts' | 'messages';
+type HubTab = 'browse' | 'wanted' | 'my_posts' | 'messages';
 type SortOption = 'featured' | 'newest' | 'price_asc' | 'price_desc';
 
 interface PartsHubViewProps {
@@ -90,8 +115,14 @@ interface PartsHubViewProps {
   isAdmin: boolean;
   wallet: WalletRecord | null;
   initialListingId?: string;
+  initialShopUid?: string;
   onRequireAuth: () => void;
   onOpenWalletTopUp: () => void;
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  const trimmed = (url || '').trim();
+  return /^https?:\/\//i.test(trimmed);
 }
 
 function getCategoryFallbackImage(category: PartsCategory): string {
@@ -118,6 +149,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
   isAdmin,
   wallet,
   initialListingId = '',
+  initialShopUid = '',
   onRequireAuth,
   onOpenWalletTopUp,
 }) => {
@@ -167,12 +199,25 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     useState<PartsListingRecord | null>(null);
 
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [miniShopState, setMiniShopState] = useState<{
+    open: boolean;
+    sellerUid: string;
+    sellerName: string;
+  }>({ open: false, sellerUid: '', sellerName: '' });
+
+  const [myMembership, setMyMembership] =
+    useState<PartsSellerMembershipRecord | null>(null);
+  const [mySafeDeals, setMySafeDeals] = useState<PartsSafeDealRecord[]>([]);
+  const [myAlerts, setMyAlerts] = useState<PartsSavedAlertRecord[]>([]);
+  const [wantedRequests, setWantedRequests] = useState<PartsWantedRequestRecord[]>([]);
+  const [sponsorBanners, setSponsorBanners] = useState<PartsSponsorBannerRecord[]>([]);
 
   const [toastMsg, setToastMsg] = useState('');
   const [ownerBusyId, setOwnerBusyId] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const deepLinkOpenedRef = useRef(false);
+  const deepLinkShopOpenedRef = useRef(false);
 
   // Toast auto clear
   useEffect(() => {
@@ -188,9 +233,13 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
       setListings(items);
       setLoadingListings(false);
     }, 150);
+    const unsubWanted = subscribeToOpenWantedRequests(setWantedRequests, 80);
+    const unsubBanners = subscribeToActiveSponsorBanners(setSponsorBanners);
     return () => {
       unsubCfg();
       unsubList();
+      unsubWanted();
+      unsubBanners();
     };
   }, []);
 
@@ -200,6 +249,9 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
       setMyListings([]);
       setMyVerification(null);
       setSellerProfile(null);
+      setMyMembership(null);
+      setMySafeDeals([]);
+      setMyAlerts([]);
       setFavoriteIds(new Set());
       setThreads([]);
       setActiveThreadId('');
@@ -215,12 +267,18 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     const u2 = subscribeToMySellerVerification(user.uid, setMyVerification);
     const u3 = subscribeToMyPartsFavorites(user.uid, setFavoriteIds);
     const u4 = subscribeToMyPartsThreads(user.uid, setThreads);
+    const u5 = subscribeToMySellerMembership(user.uid, setMyMembership);
+    const u6 = subscribeToMySafeDeals(user.uid, setMySafeDeals);
+    const u7 = subscribeToMySavedAlerts(user.uid, setMyAlerts);
     return () => {
       cancelled = true;
       u1();
       u2();
       u3();
       u4();
+      u5();
+      u6();
+      u7();
     };
   }, [user]);
 
@@ -235,6 +293,18 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
       deepLinkOpenedRef.current = true;
     }
   }, [initialListingId, listings]);
+
+  // Deep link mini-shop open (?view=parts&shop=<uid>)
+  useEffect(() => {
+    if (deepLinkShopOpenedRef.current || !initialShopUid) return;
+    const match = listings.find((l) => l.sellerUid === initialShopUid);
+    setMiniShopState({
+      open: true,
+      sellerUid: initialShopUid,
+      sellerName: match?.shopName || match?.sellerName || 'Verified Shop',
+    });
+    deepLinkShopOpenedRef.current = true;
+  }, [initialShopUid, listings]);
 
   // Keep selected listing fresh when Firestore updates
   useEffect(() => {
@@ -292,10 +362,40 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     ).length;
   }, [myListings, currentMonthKey]);
 
+  const effectiveMonthlyLimit =
+    myMembership?.status === 'active'
+      ? Math.max(config.freePostsPerMonth, myMembership.monthlyPostLimit)
+      : config.freePostsPerMonth;
+  const freeBoostsLeft =
+    myMembership?.status === 'active' ? myMembership.freeBoostsRemaining : 0;
+
   const isSellerVerified =
     isAdmin || myVerification?.status === 'verified';
 
   const walletBalanceBdt = wallet?.balanceBdt ?? 0;
+
+  const visibleTopBanner = useMemo(
+    () =>
+      sponsorBanners.find(
+        (b) =>
+          b.placement === 'top' &&
+          (!b.district || !locationFilter.district || b.district === locationFilter.district)
+      ) || null,
+    [sponsorBanners, locationFilter.district]
+  );
+  const visibleMidBanner = useMemo(
+    () =>
+      sponsorBanners.find(
+        (b) =>
+          b.placement === 'mid_feed' &&
+          (!b.district || !locationFilter.district || b.district === locationFilter.district)
+      ) || null,
+    [sponsorBanners, locationFilter.district]
+  );
+  const visibleWantedBanner = useMemo(
+    () => sponsorBanners.find((b) => b.placement === 'wanted') || null,
+    [sponsorBanners]
+  );
 
   const filteredListings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -363,11 +463,14 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
       if (sortBy === 'price_asc') return a.priceBdt - b.priceBdt;
       if (sortBy === 'price_desc') return b.priceBdt - a.priceBdt;
       if (sortBy === 'newest') {
-        return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
+        return (b.bumpedAt?.getTime() ?? b.createdAt?.getTime() ?? 0) -
+          (a.bumpedAt?.getTime() ?? a.createdAt?.getTime() ?? 0);
       }
-      // featured first
+      // featured -> urgent -> bumpedAt/createdAt
       if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
-      return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
+      if (Boolean(a.isUrgent) !== Boolean(b.isUrgent)) return a.isUrgent ? -1 : 1;
+      return (b.bumpedAt?.getTime() ?? b.createdAt?.getTime() ?? 0) -
+        (a.bumpedAt?.getTime() ?? a.createdAt?.getTime() ?? 0);
     });
     return list;
   }, [
@@ -500,7 +603,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
   const handleOwnerBoost = async (item: PartsListingRecord, days: 7 | 15) => {
     if (!user) return;
     const fee = days === 15 ? config.boost15DaysFeeBdt : config.boost7DaysFeeBdt;
-    if (walletBalanceBdt < fee) {
+    if (fee > 0 && walletBalanceBdt < fee) {
       setToastMsg(`Need ৳${fee} in wallet (Balance: ৳${walletBalanceBdt}).`);
       return;
     }
@@ -513,6 +616,122 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
     } finally {
       setOwnerBusyId('');
     }
+  };
+
+  const handleOwnerFreeCreditBoost = async (item: PartsListingRecord) => {
+    if (!user) return;
+    setOwnerBusyId(`${item.id}_credit`);
+    try {
+      await boostListingWithMembershipCredit(item.id, user.uid);
+      setToastMsg('Featured for 7 days using 1 free membership boost credit!');
+    } catch (err) {
+      setToastMsg(err instanceof Error ? err.message : 'Boost failed.');
+    } finally {
+      setOwnerBusyId('');
+    }
+  };
+
+  const handleOwnerUrgent = async (item: PartsListingRecord) => {
+    if (!user) return;
+    const fee = config.urgentFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setToastMsg(`Need ৳${fee} in wallet (Balance: ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setOwnerBusyId(`${item.id}_urgent`);
+    try {
+      await markPartsListingUrgentWithWallet(item.id, user.uid, fee);
+      setToastMsg('Urgent badge activated for 7 days!');
+    } catch (err) {
+      setToastMsg(err instanceof Error ? err.message : 'Update failed.');
+    } finally {
+      setOwnerBusyId('');
+    }
+  };
+
+  const handleOwnerBump = async (item: PartsListingRecord) => {
+    if (!user) return;
+    const fee = config.bumpFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setToastMsg(`Need ৳${fee} in wallet (Balance: ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setOwnerBusyId(`${item.id}_bump`);
+    try {
+      await bumpPartsListingWithWallet(item.id, user.uid, fee);
+      setToastMsg('Listing bumped to top of feed!');
+    } catch (err) {
+      setToastMsg(err instanceof Error ? err.message : 'Bump failed.');
+    } finally {
+      setOwnerBusyId('');
+    }
+  };
+
+  const handleOwnerRenew = async (item: PartsListingRecord) => {
+    if (!user) return;
+    const fee = config.renewFeeBdt;
+    if (fee > 0 && walletBalanceBdt < fee) {
+      setToastMsg(`Need ৳${fee} in wallet (Balance: ৳${walletBalanceBdt}).`);
+      return;
+    }
+    setOwnerBusyId(`${item.id}_renew`);
+    try {
+      await renewPartsListingWithWallet(
+        item.id,
+        user.uid,
+        config.listingExpiryDays || 30,
+        fee
+      );
+      setToastMsg(`Listing renewed for ${config.listingExpiryDays || 30} days!`);
+    } catch (err) {
+      setToastMsg(err instanceof Error ? err.message : 'Renew failed.');
+    } finally {
+      setOwnerBusyId('');
+    }
+  };
+
+  const renderSponsorBanner = (banner: PartsSponsorBannerRecord | null) => {
+    if (!banner) return null;
+    const href = isSafeHttpUrl(banner.targetUrl) ? banner.targetUrl : '';
+    const inner = (
+      <div className="bg-white border border-slate-200 hover:border-[#0B1F4D] rounded-xl overflow-hidden flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 transition-colors">
+        {banner.imageUrl && (
+          <img
+            src={banner.imageUrl}
+            alt={banner.title}
+            referrerPolicy="no-referrer"
+            className="w-full sm:w-44 h-24 object-cover rounded-lg border border-slate-100 shrink-0"
+          />
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700">
+            Sponsored Wholesaler{banner.district ? ` · ${banner.district}` : ''}
+          </span>
+          <h3 className="text-sm font-bold text-slate-900 truncate">{banner.title}</h3>
+          {banner.subtitle && (
+            <p className="text-xs text-slate-600 line-clamp-2">{banner.subtitle}</p>
+          )}
+        </div>
+        {href && (
+          <span className="text-xs font-semibold text-[#0B1F4D] inline-flex items-center gap-1 shrink-0">
+            <span>Visit</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </span>
+        )}
+      </div>
+    );
+    if (!href) return inner;
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => void incrementSponsorBannerClick(banner.id)}
+        className="block"
+      >
+        {inner}
+      </a>
+    );
   };
 
   const handleOwnerToggleSold = async (item: PartsListingRecord) => {
@@ -853,7 +1072,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
             {(
               [
                 { id: 'browse', label: isBn ? 'মার্কেটপ্লেস' : 'Browse Market', count: 0 },
-                { id: 'my_posts', label: isBn ? 'আমার বিজ্ঞাপন' : 'My Posts', count: myListings.length },
+                { id: 'wanted', label: isBn ? 'পার্টস খুঁজছি' : 'Wanted', count: wantedRequests.length },
+                { id: 'my_posts', label: isBn ? 'আমার শপ ও ডিল' : 'My Posts', count: myListings.length },
                 { id: 'messages', label: isBn ? 'মেসেজ ইনবক্স' : 'Messages', count: unreadThreadsCount },
               ] as const
             ).map((tab) => {
@@ -924,6 +1144,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         {/* BROWSE TAB */}
         {activeTab === 'browse' && (
           <div className="space-y-5">
+            {renderSponsorBanner(visibleTopBanner)}
             {/* Popular Mobile Markets Strip */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               <button
@@ -1109,11 +1330,19 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                             />
-                            {item.isFeatured && (
-                              <span className="absolute top-2.5 left-2.5 bg-[#0B1F4D] text-white text-[10px] font-semibold tracking-wide px-2 py-1 rounded">
-                                Featured
-                              </span>
-                            )}
+                            <div className="absolute top-2.5 left-2.5 flex items-center gap-1">
+                              {item.isFeatured && (
+                                <span className="bg-[#0B1F4D] text-white text-[10px] font-semibold tracking-wide px-2 py-1 rounded">
+                                  Featured
+                                </span>
+                              )}
+                              {item.isUrgent && (
+                                <span className="bg-rose-700 text-white text-[10px] font-semibold tracking-wide px-2 py-1 rounded inline-flex items-center gap-0.5">
+                                  <Flame className="w-2.5 h-2.5" />
+                                  Urgent
+                                </span>
+                              )}
+                            </div>
                             <button
                               type="button"
                               aria-label={isSaved ? 'Remove bookmark' : 'Save ad'}
@@ -1131,6 +1360,11 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                                 className={`w-3.5 h-3.5 ${isSaved ? 'fill-amber-600' : ''}`}
                               />
                             </button>
+                            {item.galleryUrls && item.galleryUrls.length > 1 && (
+                              <span className="absolute bottom-2 right-2 bg-slate-900/70 text-white text-[10px] font-mono px-1.5 py-0.5 rounded tabular-nums">
+                                {item.galleryUrls.length} photos
+                              </span>
+                            )}
                           </div>
 
                           <div className="p-4 flex-1 flex flex-col gap-2">
@@ -1150,37 +1384,54 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                               {item.title}
                             </h3>
 
-                            <div className="flex items-baseline gap-2 pt-0.5">
-                              <span className="text-lg font-bold text-[#0B1F4D] tabular-nums">
-                                ৳ {item.priceBdt.toLocaleString('en-US')}
-                              </span>
-                              {item.negotiable && (
-                                <span className="text-[11px] text-slate-400">
-                                  Negotiable
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <div className="flex items-baseline gap-2 min-w-0">
+                                <span className="text-lg font-bold text-[#0B1F4D] tabular-nums">
+                                  ৳ {item.priceBdt.toLocaleString('en-US')}
+                                </span>
+                                {item.negotiable && (
+                                  <span className="text-[11px] text-slate-400">
+                                    Neg.
+                                  </span>
+                                )}
+                              </div>
+                              {config.escrowEnabled && item.safeDealEnabled && (
+                                <span className="text-[10px] font-semibold text-emerald-800 inline-flex items-center gap-0.5 shrink-0">
+                                  <ShieldCheck className="w-3 h-3" />
+                                  Safe Deal
                                 </span>
                               )}
                             </div>
 
                             <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-500">
-                              <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMiniShopState({
+                                    open: true,
+                                    sellerUid: item.sellerUid,
+                                    sellerName: item.shopName || item.sellerName,
+                                  });
+                                }}
+                                className="inline-flex items-center gap-1 min-w-0 truncate hover:text-[#0B1F4D] hover:underline cursor-pointer"
+                              >
                                 <span className="truncate font-medium text-slate-700">
                                   {item.shopName || item.sellerName}
                                 </span>
                                 {item.sellerVerified && (
                                   <BadgeCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                 )}
-                              </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 shrink-0">
+                              </button>
+                              <span className="inline-flex items-center gap-2 text-[11px] text-slate-500 shrink-0 tabular-nums">
+                                <span className="inline-flex items-center gap-0.5">
+                                  <Eye className="w-3 h-3 text-slate-400" />
+                                  {item.viewsCount ?? 0}
+                                </span>
                                 {item.hidePhone ? (
-                                  <>
-                                    <MessageSquare className="w-3 h-3 text-[#0B1F4D]" />
-                                    <span>Chat</span>
-                                  </>
+                                  <MessageSquare className="w-3 h-3 text-[#0B1F4D]" />
                                 ) : (
-                                  <>
-                                    <Phone className="w-3 h-3 text-emerald-700" />
-                                    <span>Call</span>
-                                  </>
+                                  <Phone className="w-3 h-3 text-emerald-700" />
                                 )}
                               </span>
                             </div>
@@ -1190,8 +1441,38 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                     })}
                   </div>
                 )}
+
+                {renderSponsorBanner(visibleMidBanner)}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* WANTED / LOOKING-FOR-PART TAB */}
+        {activeTab === 'wanted' && (
+          <div className="space-y-5">
+            {renderSponsorBanner(visibleWantedBanner)}
+            <PartsWantedPanel
+              requests={wantedRequests}
+              currentUid={user?.uid || null}
+              currentUserName={
+                sellerProfile?.sellerName ||
+                user?.displayName ||
+                user?.email?.split('@')[0] ||
+                'Technician'
+              }
+              isBn={isBn}
+              onRequireAuth={onRequireAuth}
+              onNotify={(msg) => setToastMsg(msg)}
+              onRespondToRequest={(req) => {
+                setToastMsg(
+                  isBn
+                    ? `অফার কাউন্ট যুক্ত হয়েছে! "${req.title}"-এর জন্য আপনার শপে বিজ্ঞাপন দিন বা ইন-অ্যাপে জানান।`
+                    : `Response recorded for "${req.title}"! Post your matching ad or share your Mini-Shop link.`
+                );
+                handleOpenPostModal(null);
+              }}
+            />
           </div>
         )}
 
@@ -1203,10 +1484,15 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-900">
-                    Monthly Free Post Quota
+                    Monthly Post Quota
+                    {myMembership?.status === 'active' && (
+                      <span className="ml-1.5 text-[11px] font-semibold text-emerald-700">
+                        ({myMembership.planLabel})
+                      </span>
+                    )}
                   </h2>
                   <span className="text-xs font-mono font-bold text-[#0B1F4D] tabular-nums">
-                    {usedFreePostsThisMonth} / {config.freePostsPerMonth}
+                    {usedFreePostsThisMonth} / {effectiveMonthlyLimit}
                   </span>
                 </div>
                 <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
@@ -1215,8 +1501,8 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                     style={{
                       width: `${Math.min(
                         100,
-                        config.freePostsPerMonth > 0
-                          ? (usedFreePostsThisMonth / config.freePostsPerMonth) * 100
+                        effectiveMonthlyLimit > 0
+                          ? (usedFreePostsThisMonth / effectiveMonthlyLimit) * 100
                           : 100
                       )}%`,
                     }}
@@ -1227,7 +1513,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                   <strong className="text-slate-800 tabular-nums">
                     ৳{config.extraPostFeeBdt}
                   </strong>{' '}
-                  from your wallet. Boost ads for 7 days (৳{config.boost7DaysFeeBdt}) or 15 days (৳{config.boost15DaysFeeBdt}).
+                  from your wallet. Urgent ৳{config.urgentFeeBdt} · Bump ৳{config.bumpFeeBdt} · Boost 7d ৳{config.boost7DaysFeeBdt}.
                 </p>
                 <div className="pt-1">
                   <button
@@ -1393,6 +1679,17 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {!item.isFeatured && item.status === 'active' && freeBoostsLeft > 0 && (
+                            <button
+                              type="button"
+                              disabled={Boolean(ownerBusyId)}
+                              onClick={() => void handleOwnerFreeCreditBoost(item)}
+                              className="h-8 px-2.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              <span>Free Boost</span>
+                            </button>
+                          )}
                           {!item.isFeatured && item.status === 'active' && (
                             <button
                               type="button"
@@ -1404,6 +1701,37 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                               <span>Boost 7d</span>
                             </button>
                           )}
+                          {!item.isUrgent && item.status === 'active' && (
+                            <button
+                              type="button"
+                              disabled={Boolean(ownerBusyId)}
+                              onClick={() => void handleOwnerUrgent(item)}
+                              className="h-8 px-2.5 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Flame className="w-3 h-3" />
+                              <span>Urgent</span>
+                            </button>
+                          )}
+                          {item.status === 'active' && (
+                            <button
+                              type="button"
+                              disabled={Boolean(ownerBusyId)}
+                              onClick={() => void handleOwnerBump(item)}
+                              className="h-8 px-2.5 rounded-md border border-slate-300 hover:bg-white text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ArrowUpCircle className="w-3 h-3 text-[#0B1F4D]" />
+                              <span>Bump</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={Boolean(ownerBusyId)}
+                            onClick={() => void handleOwnerRenew(item)}
+                            className="h-8 px-2.5 rounded-md border border-slate-300 hover:bg-white text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3 text-emerald-700" />
+                            <span>Renew</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleOpenPostModal(item)}
@@ -1436,6 +1764,34 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
                 </div>
               )}
             </div>
+
+            {user && (
+              <PartsMembershipAndDealsPanel
+                uid={user.uid}
+                config={config}
+                walletBalanceBdt={walletBalanceBdt}
+                isBn={isBn}
+                myMembership={myMembership}
+                mySafeDeals={mySafeDeals}
+                myAlerts={myAlerts}
+                activeListings={listings}
+                onOpenWalletTopUp={onOpenWalletTopUp}
+                onNotify={(msg) => setToastMsg(msg)}
+                onSearchAlertClick={(alert) => {
+                  setSearchQuery(alert.keyword || '');
+                  setCategoryFilter((alert.category as '' | PartsCategory) || '');
+                  setLocationFilter({
+                    division: '',
+                    district: alert.district || '',
+                    upazila: '',
+                    unionName: '',
+                    area: '',
+                  });
+                  setMaxPrice(alert.maxPriceBdt > 0 ? String(alert.maxPriceBdt) : '');
+                  setActiveTab('browse');
+                }}
+              />
+            )}
           </div>
         )}
 
@@ -1744,6 +2100,7 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
           isAdminUser={isAdmin}
           config={config}
           usedFreePostsThisMonth={usedFreePostsThisMonth}
+          monthlyPostLimit={effectiveMonthlyLimit}
           walletBalanceBdt={walletBalanceBdt}
           onOpenWalletTopUp={onOpenWalletTopUp}
           onProfileSaved={(prof) => setSellerProfile(prof)}
@@ -1772,9 +2129,16 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         onClose={() => setSelectedListing(null)}
         isBn={isBn}
         currentUid={user?.uid || null}
+        currentUserName={
+          sellerProfile?.sellerName ||
+          user?.displayName ||
+          user?.email?.split('@')[0] ||
+          'Buyer'
+        }
         isAdminUser={isAdmin}
         isSaved={selectedListing ? favoriteIds.has(selectedListing.id) : false}
         config={config}
+        myMembership={myMembership}
         walletBalanceBdt={walletBalanceBdt}
         fallbackImage={
           selectedListing
@@ -1786,6 +2150,32 @@ export const PartsHubView: React.FC<PartsHubViewProps> = ({
         onStartChat={(item) => void handleStartChat(item)}
         onEditListing={(item) => handleOpenPostModal(item)}
         onOpenWalletTopUp={onOpenWalletTopUp}
+        onOpenShop={(sellerUid, sellerName) =>
+          setMiniShopState({ open: true, sellerUid, sellerName })
+        }
+        onSafeDealCreated={() => setActiveTab('my_posts')}
+      />
+
+      {/* Shareable Mini-Shop Modal */}
+      <PartsMiniShopModal
+        open={miniShopState.open}
+        sellerUid={miniShopState.sellerUid}
+        sellerNameHint={miniShopState.sellerName}
+        listings={listings}
+        currentUid={user?.uid || null}
+        currentUserName={
+          sellerProfile?.sellerName ||
+          user?.displayName ||
+          user?.email?.split('@')[0] ||
+          'Technician'
+        }
+        isBn={isBn}
+        getFallbackImage={(item) => getCategoryFallbackImage(item.category)}
+        onClose={() =>
+          setMiniShopState((prev) => ({ ...prev, open: false }))
+        }
+        onSelectListing={(item) => setSelectedListing(item)}
+        onRequireAuth={onRequireAuth}
       />
 
       {/* Verified Shop KYC Application Modal */}
