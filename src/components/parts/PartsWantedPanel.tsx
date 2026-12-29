@@ -15,6 +15,7 @@ import {
   getUnionsByDistrictAndUpazila,
   getUpazilasByDistrict,
 } from '../../data/bangladeshLocations';
+import { formatPartsError } from '../../services/partsHubService';
 import {
   createWantedRequest,
   deleteWantedRequest,
@@ -130,7 +131,14 @@ export const PartsWantedPanel: React.FC<PartsWantedPanelProps> = ({
           : 'Wanted request posted! Shops can respond directly.'
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not post request.');
+      setErrorMsg(
+        formatPartsError(
+          err,
+          isBn,
+          'Could not post request. Please try again.',
+          'রিকোয়েস্ট পোস্ট করা যায়নি। আবার চেষ্টা করুন।'
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -183,7 +191,7 @@ export const PartsWantedPanel: React.FC<PartsWantedPanelProps> = ({
             {isBn ? 'আপনার কোন পার্টস দরকার?' : 'What part are you looking for?'}
           </h3>
           {errorMsg && (
-            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 break-words overflow-hidden max-w-full">
               {errorMsg}
             </p>
           )}

@@ -60,6 +60,47 @@ function makeSafeId(prefix: string): string {
   return `${prefix}_${rand}`;
 }
 
+export function formatPartsError(
+  err: unknown,
+  isBn: boolean,
+  fallbackEn: string,
+  fallbackBn?: string
+): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission-denied') ||
+    lower.includes('permission_denied')
+  ) {
+    return isBn
+      ? 'অনুমতি সমস্যা হয়েছে। অনুগ্রহ করে পেজটি রিফ্রেশ করুন, যাচাইকৃত Gmail অ্যাকাউন্টে লগইন আছেন কি না দেখে আবার চেষ্টা করুন।'
+      : 'Permission check failed. Please refresh the page, make sure you are signed in with a verified email account, and try again.';
+  }
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+    return isBn
+      ? 'আজকের সার্ভার লিমিট শেষ হয়েছে। অনুগ্রহ করে কিছুক্ষণ পরে বা আগামীকাল আবার চেষ্টা করুন।'
+      : 'Daily database quota exceeded. Please try again later.';
+  }
+  if (lower.includes('network') || lower.includes('offline') || lower.includes('unavailable')) {
+    return isBn
+      ? 'ইন্টারনেট সংযোগে সমস্যা হয়েছে। নেটওয়ার্ক চেক করে আবার চেষ্টা করুন।'
+      : 'Network connection error. Please check your internet and try again.';
+  }
+  if (raw.trim().startsWith('{') && raw.includes('"authInfo"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error && !parsed.error.toLowerCase().includes('permission')) {
+        return parsed.error;
+      }
+    } catch {
+      // Fall through to friendly fallback
+    }
+    return isBn ? (fallbackBn || fallbackEn) : fallbackEn;
+  }
+  return raw || (isBn ? (fallbackBn || fallbackEn) : fallbackEn);
+}
+
 function mapPartsListing(id: string, d: Record<string, unknown>): PartsListingRecord {
   const boostExp = toDateOrNull(d.boostExpiresAt);
   const stillBoosted =
@@ -348,8 +389,33 @@ export async function createPartsListing(
   const listingId = makeSafeId('part');
   const listingRef = doc(db, 'partsListings', listingId);
   const fee = input.isAdminUser ? 0 : Math.max(0, Number(input.feeToPayBdt) || 0);
+
+  // Sync live admin-approval setting and verification status so stale client state never triggers permission-denied
+  let liveRequiresApproval = input.requireAdminApproval;
+  let liveSellerVerified = Boolean(input.sellerVerified || input.isAdminUser);
+  if (!input.isAdminUser) {
+    try {
+      const cfgSnap = await getDoc(doc(db, 'siteContent', 'partsHubConfig'));
+      if (cfgSnap.exists()) {
+        liveRequiresApproval = Boolean(cfgSnap.data().requireAdminApproval);
+      } else {
+        liveRequiresApproval = false;
+      }
+    } catch {
+      // Keep client-provided flag if offline/read fails
+    }
+    if (liveSellerVerified) {
+      try {
+        const verSnap = await getDoc(doc(db, 'partsSellerVerifications', input.sellerUid));
+        liveSellerVerified = verSnap.exists() && verSnap.data().status === 'verified';
+      } catch {
+        liveSellerVerified = false;
+      }
+    }
+  }
+
   const status: PartsListingStatus =
-    !input.isAdminUser && input.requireAdminApproval ? 'pending_review' : 'active';
+    !input.isAdminUser && liveRequiresApproval ? 'pending_review' : 'active';
 
   const cleanPhone = input.hidePhone ? '' : input.contactPhone.trim().slice(0, PARTS_LIMITS.phoneMax);
   const cleanWa = input.hidePhone ? '' : input.contactWhatsapp.trim().slice(0, PARTS_LIMITS.phoneMax);
@@ -359,19 +425,34 @@ export async function createPartsListing(
       : [input.imageUrl, input.extraImageUrl]
   )
     .map((u) => (u || '').trim().slice(0, 150000))
-    .filter(Boolean)
+    .filter(
+      (u) =>
+        u.startsWith('https://') ||
+        u.startsWith('data:image/jpeg;base64,') ||
+        u.startsWith('data:image/jpg;base64,') ||
+        u.startsWith('data:image/png;base64,') ||
+        u.startsWith('data:image/webp;base64,')
+    )
     .slice(0, 5);
   const expDays = Math.min(180, Math.max(7, Math.floor(Number(input.expiryDays ?? 30))));
   const expiresAt = Timestamp.fromMillis(Date.now() + expDays * 24 * 60 * 60 * 1000);
 
+  const rawSellerName = input.sellerName.trim().slice(0, PARTS_LIMITS.sellerNameMax);
+  const cleanSellerName = rawSellerName.length >= 2 ? rawSellerName : 'Technician';
+  const rawDivision = input.division.trim().slice(0, 40);
+  const cleanDivision = rawDivision.length >= 2 ? rawDivision : 'Dhaka';
+  const rawDistrict = input.district.trim().slice(0, 40);
+  const cleanDistrict = rawDistrict.length >= 2 ? rawDistrict : 'Dhaka';
+  const cleanBrand = input.brand.trim().slice(0, PARTS_LIMITS.brandMax) || 'Universal';
+
   const payload = {
     sellerUid: input.sellerUid,
-    sellerName: input.sellerName.trim().slice(0, PARTS_LIMITS.sellerNameMax) || 'Technician',
+    sellerName: cleanSellerName,
     shopName: input.shopName.trim().slice(0, PARTS_LIMITS.shopNameMax),
-    sellerVerified: Boolean(input.sellerVerified || input.isAdminUser),
+    sellerVerified: liveSellerVerified,
     title: input.title.trim().slice(0, PARTS_LIMITS.titleMax),
     category: input.category,
-    brand: input.brand.trim().slice(0, PARTS_LIMITS.brandMax),
+    brand: cleanBrand,
     model: input.model.trim().slice(0, PARTS_LIMITS.modelMax),
     condition: input.condition,
     priceBdt: Math.max(0, Math.min(500000, Math.round(Number(input.priceBdt) || 0))),
@@ -379,8 +460,8 @@ export async function createPartsListing(
     quantity: Math.max(1, Math.min(10000, Math.floor(Number(input.quantity) || 1))),
     warrantyNote: input.warrantyNote.trim().slice(0, PARTS_LIMITS.warrantyMax),
     deliveryOption: input.deliveryOption,
-    division: input.division.trim().slice(0, 40),
-    district: input.district.trim().slice(0, 40),
+    division: cleanDivision,
+    district: cleanDistrict,
     upazila: (input.upazila ?? '').trim().slice(0, 60),
     unionName: (input.unionName ?? '').trim().slice(0, 60),
     area: input.area.trim().slice(0, PARTS_LIMITS.areaMax),
@@ -479,9 +560,41 @@ export async function updatePartsListingOwner(
   >
 ): Promise<void> {
   const path = `partsListings/${listingId}`;
+  const cleanUpdates: Record<string, unknown> = { ...updates };
+  if (typeof cleanUpdates.sellerName === 'string') {
+    const trimmed = cleanUpdates.sellerName.trim().slice(0, PARTS_LIMITS.sellerNameMax);
+    cleanUpdates.sellerName = trimmed.length >= 2 ? trimmed : 'Technician';
+  }
+  if (typeof cleanUpdates.brand === 'string') {
+    cleanUpdates.brand = cleanUpdates.brand.trim().slice(0, PARTS_LIMITS.brandMax) || 'Universal';
+  }
+  if (typeof cleanUpdates.division === 'string') {
+    const trimmed = cleanUpdates.division.trim().slice(0, 40);
+    cleanUpdates.division = trimmed.length >= 2 ? trimmed : 'Dhaka';
+  }
+  if (typeof cleanUpdates.district === 'string') {
+    const trimmed = cleanUpdates.district.trim().slice(0, 40);
+    cleanUpdates.district = trimmed.length >= 2 ? trimmed : 'Dhaka';
+  }
+  if (Array.isArray(cleanUpdates.galleryUrls)) {
+    const cleanGallery = cleanUpdates.galleryUrls
+      .map((u) => String(u || '').trim().slice(0, 150000))
+      .filter(
+        (u) =>
+          u.startsWith('https://') ||
+          u.startsWith('data:image/jpeg;base64,') ||
+          u.startsWith('data:image/jpg;base64,') ||
+          u.startsWith('data:image/png;base64,') ||
+          u.startsWith('data:image/webp;base64,')
+      )
+      .slice(0, 5);
+    cleanUpdates.galleryUrls = cleanGallery;
+    cleanUpdates.imageUrl = cleanGallery[0] || '';
+    cleanUpdates.extraImageUrl = cleanGallery[1] || '';
+  }
   try {
     await updateDoc(doc(db, 'partsListings', listingId), {
-      ...updates,
+      ...cleanUpdates,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1153,7 +1266,7 @@ export async function openOrCreatePartsThread(input: {
         buyerUid: input.buyerUid,
         buyerName: input.buyerName.trim().slice(0, 80) || 'Buyer',
         sellerUid: input.listing.sellerUid,
-        sellerName: input.listing.shopName || input.listing.sellerName || 'Seller',
+        sellerName: (input.listing.shopName || input.listing.sellerName || 'Seller').trim().slice(0, 80),
         lastMessage: '',
         lastSenderUid: '',
         unreadByBuyer: false,

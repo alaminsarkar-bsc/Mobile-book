@@ -18,6 +18,7 @@ import {
 import {
   compressPartsImageToDataUrl,
   createPartsListing,
+  formatPartsError,
   savePartsSellerProfile,
   updatePartsListingOwner,
 } from '../../services/partsHubService';
@@ -321,6 +322,14 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       setErrorMsg('Please enter a valid phone number, or switch to In-App Chat Only.');
       return;
     }
+    if (sellerName.trim().length > 0 && sellerName.trim().length < 2) {
+      setErrorMsg(
+        isBn
+          ? 'অনুগ্রহ করে আপনার পুরো নাম লিখুন (কমপক্ষে ২ অক্ষর)।'
+          : 'Please enter your name (at least 2 characters).'
+      );
+      return;
+    }
     if (!agreedTerms) {
       setErrorMsg('Please confirm the item details are accurate.');
       return;
@@ -427,7 +436,12 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
       onClose();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Could not save listing.'
+        formatPartsError(
+          err,
+          isBn,
+          'Could not save listing. Please try again.',
+          'বিজ্ঞাপনটি প্রকাশ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+        )
       );
     } finally {
       setSubmitting(false);
@@ -499,7 +513,7 @@ export const PartsPostModal: React.FC<PartsPostModalProps> = ({
           )}
 
           {errorMsg && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800 break-words overflow-hidden max-w-full">
               {errorMsg}
             </div>
           )}

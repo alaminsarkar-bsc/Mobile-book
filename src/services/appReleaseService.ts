@@ -31,9 +31,10 @@ type CachedReleases = {
 };
 
 export const GITHUB_REPO = 'alaminsarkar-bsc/Mobile-book';
-const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=30`;
-const CACHE_KEY = 'unlocka2z_github_releases_v3';
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=50`;
+const CACHE_KEY = 'unlocka2z_github_releases_v4';
+const LAST_KNOWN_KEY = 'unlocka2z_github_releases_last_known_v1';
+const CACHE_TTL_MS = 10 * 60 * 1000;
 
 let inFlightPromise: Promise<CachedReleases | null> | null = null;
 
@@ -194,9 +195,28 @@ function readCache(): CachedReleases | null {
   return null;
 }
 
+function readLastKnown(): CachedReleases | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_KNOWN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedReleases>;
+    if (!parsed.android && !parsed.windows) return null;
+    return {
+      checkedAt: Number(parsed.checkedAt ?? 0),
+      android: parsed.android ?? null,
+      windows: parsed.windows ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function writeCache(data: CachedReleases): void {
   try {
     window.sessionStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    if (data.android || data.windows) {
+      window.localStorage.setItem(LAST_KNOWN_KEY, JSON.stringify(data));
+    }
   } catch {
     // Ignore storage error
   }
@@ -213,9 +233,9 @@ async function fetchAllLatestReleases(): Promise<CachedReleases | null> {
     headers: { Accept: 'application/vnd.github+json' },
   })
     .then(async (res) => {
-      if (!res.ok) return null;
+      if (!res.ok) return readLastKnown();
       const json: unknown = await res.json();
-      if (!Array.isArray(json)) return null;
+      if (!Array.isArray(json)) return readLastKnown();
       const payload: CachedReleases = {
         checkedAt: Date.now(),
         android: pickLatestForPlatform(json as GitHubRelease[], 'android'),
@@ -224,7 +244,7 @@ async function fetchAllLatestReleases(): Promise<CachedReleases | null> {
       writeCache(payload);
       return payload;
     })
-    .catch(() => null)
+    .catch(() => readLastKnown())
     .finally(() => {
       inFlightPromise = null;
     });

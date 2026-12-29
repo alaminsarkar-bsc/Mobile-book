@@ -40,7 +40,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [resolvedApkUrl, setResolvedApkUrl] = useState('');
   const [resolvedApkFileName, setResolvedApkFileName] = useState(
-    'Al-Amin-Hardware-Academy-v5.0.8.apk'
+    'Al-Amin-Hardware-Academy-v5.0.21.apk'
   );
   const [resolvedExeUrl, setResolvedExeUrl] = useState('');
   const [resolvedExeFileName, setResolvedExeFileName] = useState(

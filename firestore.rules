@@ -2111,19 +2111,25 @@ service cloud.firestore {
 
     function partsHubRequiresApproval() {
       return exists(/databases/$(database)/documents/siteContent/partsHubConfig) &&
+        ('requireAdminApproval' in get(/databases/$(database)/documents/siteContent/partsHubConfig).data) &&
         get(/databases/$(database)/documents/siteContent/partsHubConfig).data.requireAdminApproval == true;
     }
 
     function getPartsHubBoostFee(days) {
       return exists(/databases/$(database)/documents/siteContent/partsHubConfig)
         ? (days == 15
-            ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost15DaysFeeBdt
-            : get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost7DaysFeeBdt)
+            ? (('boost15DaysFeeBdt' in get(/databases/$(database)/documents/siteContent/partsHubConfig).data)
+                ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost15DaysFeeBdt
+                : 180)
+            : (('boost7DaysFeeBdt' in get(/databases/$(database)/documents/siteContent/partsHubConfig).data)
+                ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.boost7DaysFeeBdt
+                : 100))
         : (days == 15 ? 180 : 100);
     }
 
     function getPartsHubVerifyFee() {
-      return exists(/databases/$(database)/documents/siteContent/partsHubConfig)
+      return exists(/databases/$(database)/documents/siteContent/partsHubConfig) &&
+        ('verifiedBadgeFeeBdt' in get(/databases/$(database)/documents/siteContent/partsHubConfig).data)
         ? get(/databases/$(database)/documents/siteContent/partsHubConfig).data.verifiedBadgeFeeBdt
         : 500;
     }
@@ -2186,8 +2192,11 @@ service cloud.firestore {
         url.size() <= 150000 &&
         (
           url == '' ||
-          url.matches('^https://.*') ||
-          url.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+          (url.size() >= 8 && url[0:8] == 'https://') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/jpeg;base64,') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/jpg;base64,') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/png;base64,') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/webp;base64,')
         );
     }
 
@@ -2317,10 +2326,10 @@ service cloud.firestore {
         data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
         data.dataUrl is string && data.dataUrl.size() >= 30 && data.dataUrl.size() <= 720000 &&
         (
-          (data.mimeType == 'application/pdf' && data.dataUrl.matches('^data:application/pdf;base64,.*')) ||
-          (data.mimeType == 'image/jpeg' && data.dataUrl.matches('^data:image/jpeg;base64,.*')) ||
-          (data.mimeType == 'image/png' && data.dataUrl.matches('^data:image/png;base64,.*')) ||
-          (data.mimeType == 'image/webp' && data.dataUrl.matches('^data:image/webp;base64,.*'))
+          (data.mimeType == 'application/pdf' && data.dataUrl.size() >= 28 && data.dataUrl[0:28] == 'data:application/pdf;base64,') ||
+          (data.mimeType == 'image/jpeg' && data.dataUrl.size() >= 23 && data.dataUrl[0:23] == 'data:image/jpeg;base64,') ||
+          (data.mimeType == 'image/png' && data.dataUrl.size() >= 22 && data.dataUrl[0:22] == 'data:image/png;base64,') ||
+          (data.mimeType == 'image/webp' && data.dataUrl.size() >= 23 && data.dataUrl[0:23] == 'data:image/webp;base64,')
         ) &&
         data.sizeBytes is int && data.sizeBytes >= 100 && data.sizeBytes <= 720000 &&
         data.uploadedAt is timestamp;

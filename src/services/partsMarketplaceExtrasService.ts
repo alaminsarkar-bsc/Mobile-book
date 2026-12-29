@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   increment,
   limit,
@@ -540,17 +541,28 @@ export async function submitSellerReview(input: {
   comment: string;
 }): Promise<void> {
   const id = `${input.sellerUid}_${input.reviewerUid}`;
+  const reviewRef = doc(db, 'partsSellerReviews', id);
+  const rawName = input.reviewerName.trim().slice(0, 80);
+  const cleanName = rawName.length >= 2 ? rawName : 'Technician';
   try {
-    await setDoc(doc(db, 'partsSellerReviews', id), {
+    const existing = await getDoc(reviewRef);
+    const shared = {
       sellerUid: input.sellerUid,
       reviewerUid: input.reviewerUid,
-      reviewerName: input.reviewerName.trim().slice(0, 80) || 'Technician',
+      reviewerName: cleanName,
       listingId: (input.listingId || '').trim().slice(0, 128),
       rating: Math.min(5, Math.max(1, Math.round(Number(input.rating) || 5))),
       comment: input.comment.trim().slice(0, 400),
-      createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (existing.exists()) {
+      await updateDoc(reviewRef, shared);
+    } else {
+      await setDoc(reviewRef, {
+        ...shared,
+        createdAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `partsSellerReviews/${id}`);
   }

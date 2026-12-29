@@ -8,6 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { formatPartsError } from '../../services/partsHubService';
 import {
   deleteSellerReview,
   fetchSellerReviews,
@@ -139,7 +140,14 @@ export const PartsMiniShopModal: React.FC<PartsMiniShopModalProps> = ({
       await loadReviews();
       setStatusMsg(isBn ? 'আপনার রিভিউ সংরক্ষিত হয়েছে!' : 'Your review has been saved!');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not save review.');
+      setErrorMsg(
+        formatPartsError(
+          err,
+          isBn,
+          'Could not save review. Please try again.',
+          'রিভিউ সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।'
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -156,7 +164,14 @@ export const PartsMiniShopModal: React.FC<PartsMiniShopModalProps> = ({
       await loadReviews();
       setStatusMsg(isBn ? 'রিভিউ মুছে ফেলা হয়েছে।' : 'Review deleted.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not delete review.');
+      setErrorMsg(
+        formatPartsError(
+          err,
+          isBn,
+          'Could not delete review. Please try again.',
+          'রিভিউ মুছে ফেলা যায়নি। আবার চেষ্টা করুন।'
+        )
+      );
     } finally {
       setSubmitting(false);
     }

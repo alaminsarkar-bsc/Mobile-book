@@ -34,10 +34,10 @@ function detectInstalledNativeApp(
     return {
       platform: 'android',
       version: androidMatch[1],
-      assetName: 'Al-Amin-Hardware-Academy-v5.0.8.apk',
+      assetName: 'Al-Amin-Hardware-Academy-v5.0.21.apk',
       fallbackUrl:
         apkDownloadUrl ||
-        `https://github.com/${GITHUB_REPO}/releases/download/android-v5.0.8/Al-Amin-Hardware-Academy-v5.0.8.apk`,
+        `https://github.com/${GITHUB_REPO}/releases/download/android-v5.0.21/Al-Amin-Hardware-Academy-v5.0.21.apk`,
     };
   }
 
