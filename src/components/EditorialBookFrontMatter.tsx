@@ -18,6 +18,12 @@ import {
   TOTAL_BOOK_PAGES,
   type BookId,
 } from '../types/bookStore';
+import { HARDWARE_BONUS_CHAPTERS } from '../data/hardwareBonusChapters';
+
+// Exact digital bonus equivalent pages added on top of the 308-page original Hardware PDF:
+// Ch 02.1 SMD Guide (10p) + Ch 19 Short Finding (12p) + Ch 20 (14p) + Ch 21 (13p) + Ch 22 (15p) + Ch 23 (11p) + Ch 24 (12p) = 87p
+const HARDWARE_BONUS_EQUIV_PAGES = 87;
+const HARDWARE_COMBINED_EQUIV_PAGES = TOTAL_BOOK_PAGES + HARDWARE_BONUS_EQUIV_PAGES;
 
 interface EditorialBookFrontMatterProps {
   bookId: BookId;
@@ -29,6 +35,9 @@ interface EditorialBookFrontMatterProps {
   watermarkText: string;
   onJumpToPage: (page: number) => void;
   onToggleOriginalPdf: () => void;
+  onOpenSmdGuide?: () => void;
+  onOpenCh19?: () => void;
+  onOpenBonusChapter?: (chapterId: string) => void;
 }
 
 const BOOK_COPY = {
@@ -44,8 +53,8 @@ const BOOK_COPY = {
     subtitleBn:
       'মোবাইল ইলেকট্রনিক্স বেসিক ও কম্পোনেন্ট আইডেন্টিফিকেশন থেকে DC পাওয়ার অ্যাম্পিয়ার রিডিং, PMIC, চার্জিং, ডিসপ্লে, নেটওয়ার্ক, ওয়াটার ড্যামেজ, BGA রিবলিং এবং স্কিমেটিক নেট নেম-এর পূর্ণাঙ্গ বাংলা গাইডবুক।',
     stats: [
-      { value: '১৮টি', label: 'সম্পূর্ণ অধ্যায়' },
-      { value: String(TOTAL_BOOK_PAGES), label: 'মূল PDF পৃষ্ঠা' },
+      { value: '২৪টি', label: 'অধ্যায় (+০২.১ SMD)' },
+      { value: `~${HARDWARE_COMBINED_EQUIV_PAGES}`, label: `পৃষ্ঠা (${TOTAL_BOOK_PAGES}+${HARDWARE_BONUS_EQUIV_PAGES})` },
       { value: '৬টি', label: 'লার্নিং সেকশন' },
     ],
     authorName: 'MD Al Amin Sarkar',
@@ -53,17 +62,18 @@ const BOOK_COPY = {
     prefaceTitle: 'মোবাইল হার্ডওয়্যার ও স্কিমেটিক শেখার সঠিক পথনির্দেশিকা',
     prefaceParagraphs: [
       'একজন সফল মোবাইল টেকনিশিয়ান হওয়ার জন্য কেবল পার্টস বদলানো যথেষ্ট নয়—প্রয়োজন সার্কিট বোঝার দক্ষতা, সঠিক মাল্টিমিটার ও DC পাওয়ার সাপ্লাই রিডিং এবং ধাপে ধাপে ফল্ট ফাইন্ডিং করার শৃঙ্খলা।',
-      'এই ৩০৮ পৃষ্ঠার প্রশিক্ষণ বইটিতে একদম বেসিক ইলেকট্রনিক্স (Voltage, Current, Resistance, Ohm’s Law) থেকে শুরু করে আধুনিক স্মার্টফোনের PMIC পাওয়ার সিকোয়েন্স, MIPI ডিসপ্লে লাইন, RF/নেটওয়ার্ক, BGA IC রিবলিং এবং স্কিমেটিক নেট নেম সহজ বাংলা ও ইংরেজি টেকনিক্যাল ভাষায় সাজানো হয়েছে।',
-      'রিডারের প্রতিটি অধ্যায় আপনি আইফোন বইয়ের মতোই নিরবচ্ছিন্ন স্ক্রলিং অথবা সিঙ্গেল-পেজ মোডে পড়তে পারবেন। যেকোনো ছোট সার্কিট পিন বা স্কিমেটিক নাম বড় করে দেখতে পেজ মোডে ম্যাগনিফায়ার লেন্স (2x/3x/4x) ব্যবহার করুন।',
+      'এই সম্পূর্ণ প্রশিক্ষণ বইটিতে মূল ৩০৮ পৃষ্ঠার PDF ম্যানুয়াল (অধ্যায় ০১–১৮)-এর পাশাপাশি ৭টি নতুন ডিজিটাল আপডেট মডিউল (~৮৭ পৃষ্ঠা সমমান: অধ্যায় ০২.১ ছবিসহ SMD গাইড এবং অধ্যায় ১৯–২৪) যুক্ত করা হয়েছে—মোট ২৪টি মূল অধ্যায় (+ ০২.১ গাইড) ও প্রায় ৩৯৫ পৃষ্ঠা সমমান।',
+      'মূল PDF অধ্যায়গুলো নিরবচ্ছিন্ন স্ক্রলিং অথবা সিঙ্গেল-পেজ মোডে (ম্যাগনিফায়ার লেন্সসহ) পড়তে পারবেন এবং নতুন ডিজিটাল আপডেট অধ্যায়গুলো সূচিপত্র বা বাম পাশের তালিকা থেকে সরাসরি ইন্টারঅ্যাক্টিভভাবে খোলা যাবে।',
     ],
     prefacePoints: [
-      'অধ্যায় ০১–০২: ইলেকট্রনিক্স বেসিক ও SMD কম্পোনেন্ট টেস্টিং ফাউন্ডেশন।',
+      'অধ্যায় ০১–০২ (+০২.১ গাইড): ইলেকট্রনিক্স বেসিক ও ছবিসহ ৯টি SMD কম্পোনেন্ট টেস্টিং।',
       'অধ্যায় ০৩–০৫: DC পাওয়ার সাপ্লাই, 6-Port চার্জার ও PMIC পাওয়ার সিকোয়েন্স।',
       'অধ্যায় ০৬–১৩: চার্জিং, ডিসপ্লে, অডিও, ক্যামেরা, নেটওয়ার্ক, Wi-Fi, সেন্সর ও বাটন।',
       'অধ্যায় ১৪–১৮: CPU/eMMC/UFS, মাদারবোর্ড ট্র্যাক, ওয়াটার ড্যামেজ, BGA রিবলিং ও স্কিমেটিক নেট নেম।',
+      'অধ্যায় ১৯–২৪ (নতুন আপডেট · ~৭৭ পৃষ্ঠা): শর্ট ফাইন্ডিং, Type-C PD/BMS, AMOLED গ্রিন লাইন, Underfill/PoP/বোর্ড সোয়াপ, ওয়্যারলেস/NFC ও SOP/QC প্রাইসিং।',
     ],
-    tocTitle: 'Table of Contents (অধ্যায় ০১ – ১৮)',
-    tocCountLabel: 'মোট ১৮টি অধ্যায় · ৩০৮ পৃষ্ঠা',
+    tocTitle: 'Table of Contents (অধ্যায় ০১ – ২৪ + ০২.১)',
+    tocCountLabel: `২৪টি অধ্যায় (+০২.১) · ${TOTAL_BOOK_PAGES} PDF + ${HARDWARE_BONUS_EQUIV_PAGES} আপডেট (~${HARDWARE_COMBINED_EQUIV_PAGES} পৃষ্ঠা)`,
   },
   [SOFTWARE_BOOK_ITEM_ID]: {
     accent: '#062E2B',
@@ -110,6 +120,9 @@ export const EditorialBookFrontMatter: React.FC<EditorialBookFrontMatterProps> =
   watermarkText,
   onJumpToPage,
   onToggleOriginalPdf,
+  onOpenSmdGuide,
+  onOpenCh19,
+  onOpenBonusChapter,
 }) => {
   const isSoftware = bookId === SOFTWARE_BOOK_ITEM_ID;
   const copy = isSoftware ? BOOK_COPY[SOFTWARE_BOOK_ITEM_ID] : BOOK_COPY[BOOK_ITEM_ID];
@@ -347,50 +360,150 @@ export const EditorialBookFrontMatter: React.FC<EditorialBookFrontMatterProps> =
               {chapters.map((ch) => {
                 const locked = !hasUnlockedFull && ch.startPage > maxAllowedPage;
                 return (
-                  <button
-                    key={ch.number}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => {
-                      if (!locked) onJumpToPage(ch.startPage);
-                    }}
-                    className={`w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded ${
-                      locked
-                        ? 'opacity-55 cursor-not-allowed'
-                        : 'hover:bg-[#FAF9F5] cursor-pointer'
-                    }`}
-                    title={
-                      locked
-                        ? 'Unlock full book with Access Token'
-                        : `Open Chapter ${ch.number}`
-                    }
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <span
-                        className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0"
-                        style={{ color: copy.accent }}
-                      >
-                        {ch.number}.
-                      </span>
-                      <div className="min-w-0">
-                        <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
-                          {ch.titleBn}
+                  <React.Fragment key={ch.number}>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        if (!locked) onJumpToPage(ch.startPage);
+                      }}
+                      className={`w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded ${
+                        locked
+                          ? 'opacity-55 cursor-not-allowed'
+                          : 'hover:bg-[#FAF9F5] cursor-pointer'
+                      }`}
+                      title={
+                        locked
+                          ? 'Unlock full book with Access Token'
+                          : `Open Chapter ${ch.number}`
+                      }
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span
+                          className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0"
+                          style={{ color: copy.accent }}
+                        >
+                          {ch.number}.
                         </span>
-                        <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
-                          {ch.category} · {ch.titleEn}
-                        </span>
-                        <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
-                          {ch.topics}
-                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
+                            {ch.titleBn}
+                          </span>
+                          <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
+                            {ch.category} · {ch.titleEn}
+                          </span>
+                          <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
+                            {ch.topics}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <span className="font-mono text-xs text-[#6B6B74] shrink-0 tabular-nums inline-flex items-center gap-1 mt-0.5">
-                      {locked && <Lock className="w-3 h-3" />}
-                      P.{ch.startPage}
-                    </span>
-                  </button>
+                      <span className="font-mono text-xs text-[#6B6B74] shrink-0 tabular-nums inline-flex items-center gap-1 mt-0.5">
+                        {locked && <Lock className="w-3 h-3" />}
+                        P.{ch.startPage}
+                      </span>
+                    </button>
+
+                    {!isSoftware && ch.number === '02' && onOpenSmdGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenSmdGuide}
+                        className="w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded hover:bg-[#FAF9F5] cursor-pointer"
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0 text-[#0B1F4D]">
+                            02.1
+                          </span>
+                          <div className="min-w-0">
+                            <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
+                              অধ্যায় ০২.১: ছবিসহ SMD কম্পোনেন্ট গাইড (৯টি রিয়েল ম্যাক্রো ছবি)
+                            </span>
+                            <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
+                              Foundation · Visual SMD Identification & Meter Test
+                            </span>
+                            <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
+                              রেজিস্টর, ক্যাপাসিটর, কয়েল, ডায়োড, ট্রানজিস্টর, মসফেট, LDO (DFN4), ফিউজ ও ক্রিস্টাল।
+                            </span>
+                          </div>
+                        </div>
+                        <span className="font-mono text-xs text-[#6B6B74] shrink-0 tabular-nums mt-0.5 whitespace-nowrap">
+                          ~10 P
+                        </span>
+                      </button>
+                    )}
+                  </React.Fragment>
                 );
               })}
+
+              {!isSoftware && onOpenCh19 && (
+                <button
+                  type="button"
+                  onClick={onOpenCh19}
+                  className="w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded hover:bg-[#FAF9F5] cursor-pointer"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0 text-[#0B1F4D]">
+                      19.
+                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
+                        অধ্যায় ১৯: থার্মাল ক্যামেরা, রোজিন ও শর্ট-সার্কিট ফাইন্ডিং
+                      </span>
+                      <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
+                        Power & Diagnostics · Thermal, Rosin, Diode GR & Safe Injection
+                      </span>
+                      <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
+                        লো-ভোল্টেজ ও প্রাইমারি শর্ট শনাক্তকরণ, রোজিন ধোঁয়া, নকল হটস্পট ও সেফ ইনজেকশন টেবিল।
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-mono text-xs text-[#6B6B74] shrink-0 tabular-nums mt-0.5 whitespace-nowrap">
+                    ~12 P
+                  </span>
+                </button>
+              )}
+
+              {!isSoftware &&
+                onOpenBonusChapter &&
+                HARDWARE_BONUS_CHAPTERS.map((bch) => {
+                  const approxPages =
+                    bch.id === 'ch20'
+                      ? '~14 P'
+                      : bch.id === 'ch21'
+                        ? '~13 P'
+                        : bch.id === 'ch22'
+                          ? '~15 P'
+                          : bch.id === 'ch23'
+                            ? '~11 P'
+                            : '~12 P';
+                  return (
+                    <button
+                      key={bch.id}
+                      type="button"
+                      onClick={() => onOpenBonusChapter(bch.id)}
+                      className="w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded hover:bg-[#FAF9F5] cursor-pointer"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0 text-[#0B1F4D]">
+                          {bch.number}.
+                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
+                            {bch.titleBn}
+                          </span>
+                          <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
+                            {bch.category} · {bch.titleEn}
+                          </span>
+                          <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
+                            {bch.topicsSummary}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-[#6B6B74] shrink-0 tabular-nums mt-0.5 whitespace-nowrap">
+                        {approxPages}
+                      </span>
+                    </button>
+                  );
+                })}
             </div>
           </section>
         )}

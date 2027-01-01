@@ -301,7 +301,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     }
     return {
       title: 'Android Mobile Hardware & Schematic Repair',
-      shortTitle: 'Hardware Repair (18 CH)',
+      shortTitle: 'Hardware Repair (24 CH)',
       assetUrl: PDF_ASSET_URL,
       defaultPages: TOTAL_BOOK_PAGES,
       chapters: BOOK_CHAPTERS.map((ch) => ({
@@ -311,7 +311,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         titleEn: ch.titleEn,
         startPage: ch.startPage,
       })),
-      chaptersLabel: '18 Chapters Index',
+      chaptersLabel: '24+1 Chapters Index',
       accentColor: '#0B1F4D',
       sampleEndHint:
         'বাকি ৩০২ পৃষ্ঠা (PMIC, BGA Reballing, Network, CPU ও Schematic Net Name) পড়তে বইটি কিনে Access Token নিন।',
@@ -1133,7 +1133,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Book 01: Hardware (308 P)
+              Book 01: Hardware (308+87 P)
             </button>
             <button
               type="button"
@@ -2077,7 +2077,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                    title="Book 01: Hardware (308 P)"
+                    title="Book 01: Hardware (308 PDF + 87 Digital Update P)"
                     className={`h-8 inline-flex items-center justify-center gap-1 rounded cursor-pointer transition-colors ${
                       !isSoftwareBook && !isIphoneBook
                         ? 'bg-[#0B1F4D] text-white'
@@ -2583,6 +2583,21 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 goToPage(target);
               }}
               onToggleOriginalPdf={() => setShowOriginalFrontMatter(true)}
+              onOpenSmdGuide={() => {
+                setReadChapterIds(markChapterAsRead(BUILT_IN_SMD_CHAPTER_KEY));
+                setSmdGuideOpen(true);
+              }}
+              onOpenCh19={() => {
+                setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
+                setShortChapterOpen(true);
+              }}
+              onOpenBonusChapter={(chapterId) => {
+                const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
+                if (target) {
+                  setReadChapterIds(markChapterAsRead(target.trackerKey));
+                  setActiveBonusChapterId(target.id);
+                }
+              }}
             />
           ) : useChapterScroll && pdfDoc && activeChapterInfo && !loadingPdf && !pdfError ? (
             <PdfChapterScrollViewer
