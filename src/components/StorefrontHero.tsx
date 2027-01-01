@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -11,6 +11,7 @@ import {
   Phone,
   ShieldCheck,
   Smartphone,
+  Sparkles,
 } from 'lucide-react';
 import { BookCoverArt } from './BookCoverArt';
 import { ShareBookButton } from './ShareBookButton';
@@ -31,6 +32,9 @@ import {
   type StoreSettings,
 } from '../types/bookStore';
 import { useLanguage } from '../i18n/LanguageContext';
+import { fetchAllPublishedBookChapters } from '../services/bookCmsService';
+import type { BookChapterRecord } from '../types/bookCms';
+import { BUILT_IN_HARDWARE_UPDATE_KEYS } from '../utils/readChaptersTracker';
 
 interface StorefrontHeroProps {
   selectedBookId: BookId;
@@ -80,11 +84,30 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
         )
       : 0;
 
+  const [cmsChapters, setCmsChapters] = useState<BookChapterRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAllPublishedBookChapters().then((chs) => {
+      if (active) setCmsChapters(chs);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const totalPages = isIphone
     ? IPHONE_TOTAL_BOOK_PAGES
     : isSoftware
     ? SOFTWARE_TOTAL_BOOK_PAGES
     : TOTAL_BOOK_PAGES;
+
+  const extraChaptersCount = useMemo(() => {
+    const builtInExtra =
+      selectedBookId === BOOK_ITEM_ID ? BUILT_IN_HARDWARE_UPDATE_KEYS.length : 0;
+    const cmsExtra = cmsChapters.filter((ch) => ch.bookId === selectedBookId).length;
+    return builtInExtra + cmsExtra;
+  }, [cmsChapters, selectedBookId]);
 
   const sampleLabel = isCurrentBookFree
     ? 'সম্পূর্ণ বই পড়ুন (ফ্রি)'
@@ -343,8 +366,13 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
               </button>
               <span className="hidden sm:inline text-slate-300">|</span>
               <span className="tabular-nums">
-                {isIphone ? `~${totalPages}` : totalPages} {t.hero.pagesLabel} ·{' '}
-                {t.hero.instantTokenLabel}
+                {isIphone ? `~${totalPages}` : totalPages} {t.hero.pagesLabel}
+                {extraChaptersCount > 0 && (
+                  <span className="ml-1.5 inline-flex items-center gap-0.5 font-semibold text-amber-700">
+                    <Sparkles className="w-3 h-3" />+ {extraChaptersCount} আপডেট অধ্যায়
+                  </span>
+                )}{' '}
+                · {t.hero.instantTokenLabel}
               </span>
             </div>
           </div>
@@ -386,21 +414,31 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
                   {t.hero.curriculum}
                 </span>
-                <span className="font-semibold text-slate-900 tabular-nums">
+                <span className="font-semibold text-slate-900 tabular-nums block">
                   {isIphone
                     ? t.hero.chapters15
                     : isSoftware
                     ? t.hero.chapters12
                     : t.hero.chapters18}
                 </span>
+                {extraChaptersCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700 mt-0.5">
+                    <Sparkles className="w-3 h-3 shrink-0" />+ {extraChaptersCount}টি আপডেট অধ্যায়
+                  </span>
+                )}
               </div>
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">
                   {t.hero.length}
                 </span>
-                <span className="font-semibold text-slate-900 tabular-nums">
+                <span className="font-semibold text-slate-900 tabular-nums block">
                   {isIphone ? `~${totalPages}` : totalPages} {t.hero.pagesLabel}
                 </span>
+                {extraChaptersCount > 0 && (
+                  <span className="block text-[11px] font-semibold text-amber-700 mt-0.5">
+                    + ডিজিটাল আপডেটসহ
+                  </span>
+                )}
               </div>
               <div>
                 <span className="block text-[11px] font-mono uppercase text-slate-500">

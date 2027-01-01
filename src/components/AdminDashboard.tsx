@@ -181,6 +181,7 @@ import {
 } from './admin/BundlesNoticesReviewsPanel';
 import { LiveVisitorsView } from './admin/LiveVisitorsView';
 import { PartsHubAdminPanel } from './admin/PartsHubAdminPanel';
+import { BookChapterEditorPanel } from './admin/BookChapterEditorPanel';
 
 export type AdminTab =
   | 'overview'
@@ -189,6 +190,7 @@ export type AdminTab =
   | 'licenses'
   | 'shop'
   | 'books'
+  | 'book_editor'
   | 'payments'
   | 'site_content'
   | 'tokens'
@@ -2703,6 +2705,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       groupLabel: 'Books & Security',
       items: [
         { id: 'books', label: 'PDF Books & 1+1 Offer', icon: BookOpen },
+        { id: 'book_editor', label: 'Books & Chapters Editor', icon: LayoutTemplate },
         { id: 'tokens', label: 'Access Tokens', icon: KeyRound },
         {
           id: 'devices',
@@ -3188,6 +3191,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ipSettingsSavedMsg={ipSettingsSavedMsg}
               onSaveIphoneBook={handleSaveIphoneSettings}
             />
+          )}
+
+          {tab === 'book_editor' && (
+            <BookChapterEditorPanel onError={setActionError} />
           )}
 
           {tab === 'payments' && (

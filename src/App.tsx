@@ -2879,6 +2879,7 @@ function AppShell() {
             )}
             <AccountPanel
             user={user}
+            authRevision={authRevision}
             activeTab={accountTab}
             onChangeTab={setAccountTab}
             wallet={wallet}

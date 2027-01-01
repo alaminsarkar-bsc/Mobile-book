@@ -1463,6 +1463,64 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "listingId", "createdAt"]
+    },
+    "CustomBook": {
+      "title": "CustomBook",
+      "description": "Admin-published custom books managed directly from the Admin Dashboard Book & Chapter Editor.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 320 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "categoryLabel": { "type": "string", "maxLength": 60 },
+        "badgeText": { "type": "string", "maxLength": 30 },
+        "coverImageUrl": { "type": "string", "maxLength": 150000 },
+        "pdfUrl": { "type": "string", "maxLength": 500 },
+        "priceBdt": { "type": "number" },
+        "regularPriceBdt": { "type": "number" },
+        "isFree": { "type": "boolean" },
+        "hasNewUpdate": { "type": "boolean" },
+        "order": { "type": "integer" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug", "titleBn", "titleEn", "subtitle", "description",
+        "categoryLabel", "badgeText", "coverImageUrl", "pdfUrl",
+        "priceBdt", "regularPriceBdt", "isFree", "hasNewUpdate",
+        "order", "isPublished", "createdAt", "updatedAt"
+      ]
+    },
+    "BookChapter": {
+      "title": "BookChapter",
+      "description": "Structured chapters and sub-chapters for built-in books or admin-published custom books.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentChapterNumber": { "type": "string", "maxLength": 12 },
+        "chapterNumber": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "category": { "type": "string", "maxLength": 40 },
+        "titleBn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleEn": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "introNote": { "type": "string", "maxLength": 1000 },
+        "isFree": { "type": "boolean" },
+        "isNew": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "order": { "type": "integer" },
+        "sections": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookId", "parentChapterNumber", "chapterNumber", "category",
+        "titleBn", "titleEn", "summary", "introNote",
+        "isFree", "isNew", "isPublished", "order", "sections",
+        "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1637,6 +1695,14 @@
     "/partsSponsorBanners/{bannerId}": {
       "schema": { "$ref": "#/entities/PartsSponsorBanner" },
       "description": "Admin-managed paid wholesaler/importer sponsor banners displayed in Parts Hub."
+    },
+    "/customBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/CustomBook" },
+      "description": "Admin-published custom books created and edited directly inside the Admin Dashboard."
+    },
+    "/bookChapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/BookChapter" },
+      "description": "Editable structured chapters and sub-chapters linked to built-in books or custom books."
     }
   }
 }

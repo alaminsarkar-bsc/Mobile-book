@@ -3106,5 +3106,139 @@ service cloud.firestore {
         )
       );
     }
+
+    // ==================== ADMIN BOOK & CHAPTER CMS ====================
+    function isValidBookCmsSectionImageUrl(url) {
+      return url is string &&
+        url.size() <= 100000 &&
+        (
+          url == '' ||
+          (url.size() >= 8 && url[0:8] == 'https://') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/jpeg;base64,') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/jpg;base64,') ||
+          (url.size() >= 22 && url[0:22] == 'data:image/png;base64,') ||
+          (url.size() >= 23 && url[0:23] == 'data:image/webp;base64,')
+        );
+    }
+
+    function isValidCustomBook(data) {
+      return data.keys().hasAll([
+        'slug', 'titleBn', 'titleEn', 'subtitle', 'description',
+        'categoryLabel', 'badgeText', 'coverImageUrl', 'pdfUrl',
+        'priceBdt', 'regularPriceBdt', 'isFree', 'hasNewUpdate',
+        'order', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'slug', 'titleBn', 'titleEn', 'subtitle', 'description',
+        'categoryLabel', 'badgeText', 'coverImageUrl', 'pdfUrl',
+        'priceBdt', 'regularPriceBdt', 'isFree', 'hasNewUpdate',
+        'order', 'isPublished', 'createdAt', 'updatedAt'
+      ]) &&
+      data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 160 &&
+      data.titleEn is string && data.titleEn.size() <= 160 &&
+      data.subtitle is string && data.subtitle.size() <= 320 &&
+      data.description is string && data.description.size() <= 1500 &&
+      data.categoryLabel is string && data.categoryLabel.size() <= 60 &&
+      data.badgeText is string && data.badgeText.size() <= 30 &&
+      isValidPartsImageUrl(data.coverImageUrl) &&
+      data.pdfUrl is string && data.pdfUrl.size() <= 500 &&
+      (data.pdfUrl == '' || (data.pdfUrl.size() >= 8 && data.pdfUrl[0:8] == 'https://')) &&
+      data.priceBdt is number && data.priceBdt >= 0 && data.priceBdt <= 50000 &&
+      data.regularPriceBdt is number && data.regularPriceBdt >= 0 && data.regularPriceBdt <= 100000 &&
+      data.isFree is bool &&
+      data.hasNewUpdate is bool &&
+      data.order is int && data.order >= 0 && data.order <= 1000 &&
+      data.isPublished is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidBookChapterSection(sec) {
+      return sec is map &&
+        sec.keys().hasAll([
+          'id', 'heading', 'symbol', 'appearance', 'body',
+          'bullets', 'meterTest', 'faultSymptoms', 'imageUrl',
+          'imageAlt', 'warning'
+        ]) &&
+        sec.keys().hasOnly([
+          'id', 'heading', 'symbol', 'appearance', 'body',
+          'bullets', 'meterTest', 'faultSymptoms', 'imageUrl',
+          'imageAlt', 'warning'
+        ]) &&
+        sec.id is string && sec.id.size() >= 1 && sec.id.size() <= 40 &&
+        sec.heading is string && sec.heading.size() >= 1 && sec.heading.size() <= 120 &&
+        sec.symbol is string && sec.symbol.size() <= 20 &&
+        sec.appearance is string && sec.appearance.size() <= 240 &&
+        sec.body is string && sec.body.size() <= 2000 &&
+        sec.bullets is list && sec.bullets.size() <= 10 &&
+        (sec.bullets.size() == 0 || (sec.bullets[0] is string && sec.bullets[0].size() <= 240)) &&
+        sec.meterTest is string && sec.meterTest.size() <= 600 &&
+        sec.faultSymptoms is string && sec.faultSymptoms.size() <= 400 &&
+        isValidBookCmsSectionImageUrl(sec.imageUrl) &&
+        sec.imageAlt is string && sec.imageAlt.size() <= 140 &&
+        sec.warning is string && sec.warning.size() <= 400;
+    }
+
+    function isValidBookChapter(data) {
+      return data.keys().hasAll([
+        'bookId', 'parentChapterNumber', 'chapterNumber', 'category',
+        'titleBn', 'titleEn', 'summary', 'introNote',
+        'isFree', 'isNew', 'isPublished', 'order', 'sections',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'bookId', 'parentChapterNumber', 'chapterNumber', 'category',
+        'titleBn', 'titleEn', 'summary', 'introNote',
+        'isFree', 'isNew', 'isPublished', 'order', 'sections',
+        'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.bookId) &&
+      data.parentChapterNumber is string && data.parentChapterNumber.size() <= 12 &&
+      data.chapterNumber is string && data.chapterNumber.size() >= 1 && data.chapterNumber.size() <= 12 &&
+      data.category is string && data.category.size() <= 40 &&
+      data.titleBn is string && data.titleBn.size() >= 2 && data.titleBn.size() <= 160 &&
+      data.titleEn is string && data.titleEn.size() <= 160 &&
+      data.summary is string && data.summary.size() <= 500 &&
+      data.introNote is string && data.introNote.size() <= 1000 &&
+      data.isFree is bool &&
+      data.isNew is bool &&
+      data.isPublished is bool &&
+      data.order is int && data.order >= 0 && data.order <= 1000 &&
+      data.sections is list && data.sections.size() <= 10 &&
+      (data.sections.size() == 0 || isValidBookChapterSection(data.sections[0])) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    match /customBooks/{bookId} {
+      allow get: if isValidId(bookId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isValidId(bookId) && isAdmin() &&
+        isValidCustomBook(incoming()) &&
+        incoming().slug == bookId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isAdmin() &&
+        isValidCustomBook(incoming()) &&
+        incoming().slug == existing().slug &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
+    match /bookChapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isValidId(chapterId) && isAdmin() &&
+        isValidBookChapter(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(chapterId) && isAdmin() &&
+        isValidBookChapter(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(chapterId) && isAdmin();
+    }
   }
 }

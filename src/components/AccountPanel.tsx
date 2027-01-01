@@ -67,6 +67,7 @@ export type AccountTab =
 
 interface AccountPanelProps {
   user: User | null;
+  authRevision?: number;
   activeTab: AccountTab;
   onChangeTab: (tab: AccountTab) => void;
   wallet: WalletRecord | null;
@@ -165,7 +166,14 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
   onOpenRefundForOrder,
   onOpenPolicy,
   onOpenCertificatePortal,
+  authRevision = 0,
 }) => {
+  const verifiedPhone =
+    user?.phoneNumber ||
+    user?.providerData?.find((p) => p.providerId === 'phone' && p.phoneNumber)
+      ?.phoneNumber ||
+    '';
+  void authRevision;
   const [selectedCertificate, setSelectedCertificate] =
     useState<CertificateRecord | null>(null);
 
@@ -686,12 +694,12 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
               <span aria-hidden="true">·</span>
               <span
                 className={
-                  user.phoneNumber
+                  verifiedPhone
                     ? 'text-emerald-700 font-medium'
                     : 'text-slate-500'
                 }
               >
-                {user.phoneNumber ? 'OTP verified' : 'No OTP'}
+                {verifiedPhone ? 'OTP verified' : 'No OTP'}
               </span>
             </div>
           </div>
@@ -818,44 +826,79 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 </div>
               </div>
 
-              {/* Verification Action Reminder (only shown if incomplete) */}
-              {(!user.emailVerified || !user.phoneNumber) && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-amber-950">
-                        Complete your account verification
-                      </p>
-                      <p className="text-xs text-amber-900/90 mt-0.5">
-                        {!user.emailVerified
-                          ? 'অর্ডার ও বুক টোকেন নিরাপদ রাখতে আপনার Gmail ভেরিফাই করুন।'
-                          : 'দ্রুত সাপোর্ট ও অ্যাকাউন্ট নিরাপত্তার জন্য মোবাইল SMS OTP ভেরিফাই করুন।'}
-                      </p>
+              {/* Verification Status Card (Green once Gmail verified; Amber only if Gmail pending) */}
+              {(() => {
+                const emailDone = Boolean(user.emailVerified);
+                const phoneDone = Boolean(verifiedPhone);
+                const allDone = emailDone && phoneDone;
+                return (
+                  <div
+                    className={`rounded-xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      emailDone
+                        ? 'bg-emerald-50 border-emerald-200'
+                        : 'bg-amber-50 border-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <ShieldCheck
+                        className={`w-5 h-5 shrink-0 mt-0.5 ${
+                          emailDone ? 'text-emerald-700' : 'text-amber-700'
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <p
+                          className={`text-sm font-semibold ${
+                            emailDone ? 'text-emerald-950' : 'text-amber-950'
+                          }`}
+                        >
+                          {allDone
+                            ? 'Account Verified (Gmail & Mobile OTP)'
+                            : emailDone
+                            ? 'Gmail Verified ✓'
+                            : 'Complete your account verification'}
+                        </p>
+                        <p
+                          className={`text-xs mt-0.5 ${
+                            emailDone ? 'text-emerald-900/90' : 'text-amber-900/90'
+                          }`}
+                        >
+                          {allDone
+                            ? `আপনার Gmail ও মোবাইল নম্বর (${verifiedPhone}) সফলভাবে ভেরিফাই করা আছে।`
+                            : emailDone
+                            ? 'আপনার Gmail ভেরিফাই সম্পন্ন হয়েছে। চাইলে বাড়তি নিরাপত্তার জন্য মোবাইল SMS OTP যুক্ত করতে পারেন।'
+                            : 'অর্ডার ও বুক টোকেন নিরাপদ রাখতে আপনার Gmail ভেরিফাই করুন।'}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    {!user.emailVerified && (
-                      <button
-                        type="button"
-                        onClick={() => onChangeTab('profile')}
-                        className="min-h-[38px] px-3.5 py-2 bg-amber-900 hover:bg-amber-950 text-white text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
-                      >
-                        Verify Gmail
-                      </button>
+                    {(!emailDone || (!phoneDone && onOpenPhoneOtp)) && (
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        {!emailDone && (
+                          <button
+                            type="button"
+                            onClick={() => onChangeTab('profile')}
+                            className="min-h-[38px] px-3.5 py-2 bg-amber-900 hover:bg-amber-950 text-white text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
+                          >
+                            Verify Gmail
+                          </button>
+                        )}
+                        {!phoneDone && onOpenPhoneOtp && (
+                          <button
+                            type="button"
+                            onClick={onOpenPhoneOtp}
+                            className={`min-h-[38px] px-3.5 py-2 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap border ${
+                              emailDone
+                                ? 'bg-white border-emerald-300 hover:bg-emerald-100 text-emerald-950'
+                                : 'bg-white border-amber-300 hover:bg-amber-100 text-amber-950'
+                            }`}
+                          >
+                            Verify Mobile OTP
+                          </button>
+                        )}
+                      </div>
                     )}
-                    {!user.phoneNumber && onOpenPhoneOtp && (
-                      <button
-                        type="button"
-                        onClick={onOpenPhoneOtp}
-                        className="min-h-[38px] px-3.5 py-2 bg-white border border-amber-300 hover:bg-amber-100 text-amber-950 text-xs font-semibold rounded-lg cursor-pointer whitespace-nowrap"
-                      >
-                        Verify Mobile OTP
-                      </button>
-                    )}
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* 4 Key Summary Stats */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -1532,7 +1575,11 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 {/* Gmail Row */}
                 <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <Mail className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <Mail
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        user.emailVerified ? 'text-emerald-600' : 'text-slate-500'
+                      }`}
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-900 truncate">
                         {user.email || 'Gmail not linked'}
@@ -1582,25 +1629,29 @@ export const AccountPanel: React.FC<AccountPanelProps> = ({
                 {/* Mobile OTP Row */}
                 <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <Smartphone className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <Smartphone
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        verifiedPhone ? 'text-emerald-600' : 'text-slate-500'
+                      }`}
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-900 truncate">
-                        {user.phoneNumber || 'Mobile number not verified'}
+                        {verifiedPhone || 'Mobile number not verified'}
                       </p>
                       <p
                         className={`text-xs mt-0.5 font-medium ${
-                          user.phoneNumber
+                          verifiedPhone
                             ? 'text-emerald-700'
                             : 'text-slate-500'
                         }`}
                       >
-                        {user.phoneNumber
-                          ? 'SMS OTP verified'
-                          : 'Add a phone number for account security'}
+                        {verifiedPhone
+                          ? 'SMS OTP verified ✓'
+                          : 'Add a phone number for account security (optional)'}
                       </p>
                     </div>
                   </div>
-                  {!user.phoneNumber && onOpenPhoneOtp && (
+                  {!verifiedPhone && onOpenPhoneOtp && (
                     <button
                       type="button"
                       onClick={onOpenPhoneOtp}

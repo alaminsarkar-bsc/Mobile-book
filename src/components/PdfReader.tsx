@@ -26,7 +26,27 @@ import {
   X,
   ZoomIn,
   ZoomOut,
+  Cpu,
+  Search,
+  Sparkles,
+  Flame,
 } from 'lucide-react';
+import { SmdComponentsGuideModal } from './SmdComponentsGuideModal';
+import { ShortFindingChapterModal } from './ShortFindingChapterModal';
+import { HardwareBonusChapterModal } from './HardwareBonusChapterModal';
+import { CustomChapterReaderModal } from './CustomChapterReaderModal';
+import { UniversalBookSearchModal } from './UniversalBookSearchModal';
+import { fetchAllPublishedBookChapters } from '../services/bookCmsService';
+import type { BookChapterRecord } from '../types/bookCms';
+import { HARDWARE_BONUS_CHAPTERS } from '../data/hardwareBonusChapters';
+import {
+  BUILT_IN_HARDWARE_UPDATE_KEYS,
+  BUILT_IN_SHORT_HUNTING_CHAPTER_KEY,
+  BUILT_IN_SMD_CHAPTER_KEY,
+  getReadChapterIds,
+  markChapterAsRead,
+  subscribeReadChapters,
+} from '../utils/readChaptersTracker';
 import {
   canTokenAccessBook,
   isBothBooksToken,
@@ -147,6 +167,57 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   const [immersiveChromeHidden, setImmersiveChromeHidden] = useState(false);
   const [pdfViewMode, setPdfViewMode] = useState<'chapter' | 'page'>('chapter');
   const [showOriginalFrontMatter, setShowOriginalFrontMatter] = useState(false);
+  const [smdGuideOpen, setSmdGuideOpen] = useState(false);
+  const [shortChapterOpen, setShortChapterOpen] = useState(false);
+  const [activeBonusChapterId, setActiveBonusChapterId] = useState<string | null>(null);
+  const [smdInitialQuery, setSmdInitialQuery] = useState('');
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [allCustomChapters, setAllCustomChapters] = useState<BookChapterRecord[]>([]);
+  const [activeCustomChapter, setActiveCustomChapter] =
+    useState<BookChapterRecord | null>(null);
+  const [readChapterIds, setReadChapterIds] = useState<Set<string>>(() =>
+    getReadChapterIds()
+  );
+
+  useEffect(() => subscribeReadChapters(setReadChapterIds), []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchAllPublishedBookChapters().then((chs) => {
+      if (active) setAllCustomChapters(chs);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const customChapters = useMemo(
+    () => allCustomChapters.filter((ch) => ch.bookId === activeBookId),
+    [allCustomChapters, activeBookId]
+  );
+
+  const unreadNewChapterCount = useMemo(() => {
+    const builtInUnread =
+      activeBookId === BOOK_ITEM_ID
+        ? BUILT_IN_HARDWARE_UPDATE_KEYS.filter((k) => !readChapterIds.has(k)).length
+        : 0;
+    const customUnread = customChapters.filter(
+      (ch) => ch.isNew && !readChapterIds.has(ch.id)
+    ).length;
+    return builtInUnread + customUnread;
+  }, [activeBookId, customChapters, readChapterIds]);
+
+  // Ctrl+K / Cmd+K opens Universal Book Search inside the reader
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchModalOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
 
   const pendingScrollToPageRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1321,415 +1392,625 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           : 'flex flex-col h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)] bg-[#F4F2EC] relative'
       }
     >
-      {/* Top Reader Toolbar */}
+      {/* Top Reader Toolbar — Clean Dedicated Desktop & Mobile Layouts */}
       {showToolbars && (
         <div
-          className={`border-b px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+          className={`border-b shrink-0 ${
             isFullscreen
               ? 'bg-slate-900/95 border-slate-800 text-slate-100'
               : 'bg-white border-slate-200 text-slate-900'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen((v) => !v)}
-              title={`Toggle ${bookMeta.chaptersLabel}`}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded border cursor-pointer shrink-0 ${
-                isFullscreen
-                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-              }`}
-            >
-              <List className="w-4 h-4" />
-              <span className="hidden sm:inline">
-                {isSoftwareBook ? 'Chapters' : 'Chapters'}
-              </span>
-            </button>
-
-            {canSwitchBooksInReader && (
-              <div
-                className={`hidden lg:inline-flex items-center rounded border p-0.5 text-[11px] font-semibold ${
+          {/* DESKTOP SINGLE-ROW TOOLBAR (md+) */}
+          <div className="hidden md:flex items-center justify-between gap-3 h-14 px-4 lg:px-5">
+            {/* Left Group: Chapters + Compact Access Status */}
+            <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                title={`Toggle ${bookMeta.chaptersLabel}`}
+                className={`h-9 inline-flex items-center gap-1.5 px-3 text-xs font-semibold rounded-md border cursor-pointer shrink-0 transition-colors ${
                   isFullscreen
-                    ? 'border-slate-700 bg-slate-800'
-                    : 'border-slate-200 bg-slate-100'
+                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
-                    !isSoftwareBook && !isIphoneBook
-                      ? 'bg-[#0B1F4D] text-white'
-                      : isFullscreen
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {activeToken &&
-                    !freeBooks?.[BOOK_ITEM_ID] &&
-                    !canTokenAccessBook(activeToken, BOOK_ITEM_ID) && (
-                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
-                    )}
-                  Hardware (308 P)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchReaderBook(SOFTWARE_BOOK_ITEM_ID)}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
-                    isSoftwareBook
-                      ? 'bg-[#062E2B] text-white'
-                      : isFullscreen
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {activeToken &&
-                    !freeBooks?.[SOFTWARE_BOOK_ITEM_ID] &&
-                    !canTokenAccessBook(activeToken, SOFTWARE_BOOK_ITEM_ID) && (
-                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
-                    )}
-                  Software (26 P)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded cursor-pointer transition-colors ${
-                    isIphoneBook
-                      ? 'bg-[#1E3A5F] text-white'
-                      : isFullscreen
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {activeToken &&
-                    !freeBooks?.[IPHONE_BOOK_ITEM_ID] &&
-                    !canTokenAccessBook(activeToken, IPHONE_BOOK_ITEM_ID) && (
-                      <Lock className="w-3 h-3 opacity-75 shrink-0" />
-                    )}
-                  iPhone Pro (17 CH)
-                </button>
-              </div>
-            )}
+                <List className="w-4 h-4 shrink-0" />
+                <span>Chapters</span>
+                {unreadNewChapterCount > 0 && (
+                  <span
+                    title={`${unreadNewChapterCount}টি নতুন অধ্যায় যোগ হয়েছে`}
+                    className="inline-flex items-center gap-0.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white leading-none"
+                  >
+                    <Sparkles className="w-2.5 h-2.5" />
+                    <span>{unreadNewChapterCount}</span>
+                  </span>
+                )}
+              </button>
 
-            {hasUnlockedFull && activeToken ? (
-              <div className="flex items-center gap-1.5 text-xs min-w-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span
-                  className={`font-mono font-semibold truncate max-w-[105px] sm:max-w-none ${
-                    isFullscreen ? 'text-white' : 'text-slate-900'
-                  }`}
-                >
-                  {activeToken.tokenCode}
-                </span>
-                <span
-                  className={`hidden md:inline truncate max-w-[180px] ${
-                    isFullscreen ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  · {bookMeta.shortTitle}
-                </span>
-              </div>
-            ) : isCurrentBookFree ? (
-              <div className="flex items-center gap-1.5 text-xs min-w-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
-                <span
-                  className={`font-semibold truncate ${
-                    isFullscreen ? 'text-emerald-300' : 'text-emerald-700'
-                  }`}
-                >
-                  FREE · Full Access
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-xs min-w-0">
-                <span
-                  className={`font-semibold truncate ${
-                    isFullscreen ? 'text-amber-300' : 'text-amber-700'
-                  }`}
-                >
-                  {isIphoneBook
-                    ? 'iPhone Pro Sample (1–Ch 1)'
-                    : `${isSoftwareBook ? 'Software' : 'Hardware'} Sample (1–${FREE_SAMPLE_END_PAGE})`}
-                </span>
+              {hasUnlockedFull && activeToken ? (
+                <div className="flex items-center gap-1.5 text-xs min-w-0">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span
+                    className={`font-mono font-semibold truncate max-w-[140px] lg:max-w-none ${
+                      isFullscreen ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
+                    {activeToken.tokenCode}
+                  </span>
+                  <span
+                    className={`hidden xl:inline truncate max-w-[170px] ${
+                      isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    · {bookMeta.shortTitle}
+                  </span>
+                </div>
+              ) : isCurrentBookFree ? (
+                <div className="flex items-center gap-1.5 text-xs min-w-0">
+                  <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span
+                    className={`font-semibold truncate ${
+                      isFullscreen ? 'text-emerald-300' : 'text-emerald-700'
+                    }`}
+                  >
+                    FREE · {bookMeta.shortTitle}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-xs min-w-0">
+                  <span
+                    className={`font-semibold truncate ${
+                      isFullscreen ? 'text-amber-300' : 'text-amber-700'
+                    }`}
+                  >
+                    {isIphoneBook
+                      ? 'iPhone Sample'
+                      : `${isSoftwareBook ? 'Software' : 'Hardware'} Sample (1–${FREE_SAMPLE_END_PAGE})`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsSampleMode(false)}
+                    className={`font-semibold hover:underline cursor-pointer shrink-0 ${
+                      isFullscreen ? 'text-blue-300' : 'text-blue-700'
+                    }`}
+                  >
+                    Token
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Center Group: Page Navigation + Reading Mode Toggle */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setIsSampleMode(false)}
-                  className={`font-semibold hover:underline cursor-pointer shrink-0 ${
-                    isFullscreen ? 'text-blue-300' : 'text-blue-700'
+                  disabled={currentPage <= 1}
+                  onClick={() => goToPage(currentPage - 1)}
+                  className={`h-9 w-9 inline-flex items-center justify-center border rounded-md disabled:opacity-40 cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                   }`}
+                  title="Previous Page"
+                  aria-label="Previous Page"
                 >
-                  Token
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <form
+                  onSubmit={handleJumpSubmit}
+                  className="flex items-center gap-1.5 text-xs font-mono"
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={pageJumpInput}
+                    onChange={(e) => setPageJumpInput(e.target.value)}
+                    className={`h-9 w-12 text-center border rounded-md text-xs font-mono tabular-nums ${
+                      isFullscreen
+                        ? 'border-slate-700 bg-slate-800 text-white'
+                        : 'border-slate-300 bg-white text-slate-900'
+                    }`}
+                    aria-label="Page number"
+                  />
+                  <span
+                    className={`tabular-nums ${
+                      isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                    }`}
+                  >
+                    / {numPages}
+                  </span>
+                </form>
+                <button
+                  type="button"
+                  disabled={currentPage >= maxAllowedPage}
+                  onClick={() => goToPage(currentPage + 1)}
+                  className={`h-9 w-9 inline-flex items-center justify-center border rounded-md disabled:opacity-40 cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
+                  title="Next Page"
+                  aria-label="Next Page"
+                >
+                  <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
-            )}
-          </div>
 
-          {/* Center Page Navigation (Desktop/Tablet) */}
-          <div className="hidden md:flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => goToPage(currentPage - 1)}
-              className={`p-1.5 border rounded disabled:opacity-40 cursor-pointer ${
-                isFullscreen
-                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
-              title="Previous Page"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+              {!isIphoneBook && !showEditorialFrontMatter && (
+                <>
+                  <span
+                    className={`w-px h-5 ${
+                      isFullscreen ? 'bg-slate-700' : 'bg-slate-200'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div
+                    className={`h-9 inline-flex items-center rounded-md border p-0.5 text-[11px] font-semibold ${
+                      isFullscreen
+                        ? 'border-slate-700 bg-slate-800'
+                        : 'border-slate-200 bg-slate-100'
+                    }`}
+                    role="group"
+                    aria-label="Reading layout mode"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMagnifierEnabled(false);
+                        setPdfViewMode('chapter');
+                      }}
+                      title="Read chapter continuously"
+                      className={`h-full px-2.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                        pdfViewMode === 'chapter' && !magnifierEnabled
+                          ? 'text-white'
+                          : isFullscreen
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                      style={
+                        pdfViewMode === 'chapter' && !magnifierEnabled
+                          ? { backgroundColor: bookMeta.accentColor }
+                          : undefined
+                      }
+                    >
+                      Scroll
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPdfViewMode('page')}
+                      title="Single page view"
+                      className={`h-full px-2.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                        pdfViewMode === 'page' || magnifierEnabled
+                          ? 'text-white'
+                          : isFullscreen
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                      style={
+                        pdfViewMode === 'page' || magnifierEnabled
+                          ? { backgroundColor: bookMeta.accentColor }
+                          : undefined
+                      }
+                    >
+                      Page
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
 
-            <form
-              onSubmit={handleJumpSubmit}
-              className="flex items-center gap-1.5 text-xs font-mono"
-            >
-              <input
-                type="text"
-                inputMode="numeric"
-                value={pageJumpInput}
-                onChange={(e) => setPageJumpInput(e.target.value)}
-                className={`w-12 text-center py-1 border rounded text-xs font-mono tabular-nums ${
+            {/* Right Group: Search, Zoom & Utilities */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSearchModalOpen(true)}
+                title="Universal Search (Ctrl+K)"
+                aria-label="Universal Search"
+                className={`h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold border rounded-md cursor-pointer transition-colors ${
                   isFullscreen
-                    ? 'border-slate-700 bg-slate-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-900'
-                }`}
-                aria-label="Page number"
-              />
-              <span
-                className={`tabular-nums ${
-                  isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                    ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                    : 'border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#0B1F4D]'
                 }`}
               >
-                / {numPages}
-              </span>
-            </form>
+                <Search className="w-4 h-4 shrink-0" />
+                <span className="hidden lg:inline">খুঁজুন</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={currentPage >= maxAllowedPage}
-              onClick={() => goToPage(currentPage + 1)}
-              className={`p-1.5 border rounded disabled:opacity-40 cursor-pointer ${
-                isFullscreen
-                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
-              title="Next Page"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
+              <div className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomMultiplier((z) =>
+                      Math.max(0.5, Number((z - 0.25).toFixed(2)))
+                    )
+                  }
+                  className={`h-9 w-8 inline-flex items-center justify-center border rounded-l-md cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
+                  title="Zoom Out"
+                  aria-label="Zoom Out"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span
+                  className={`h-9 min-w-[44px] px-1 inline-flex items-center justify-center border-y text-[11px] font-mono tabular-nums ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800/70 text-slate-300'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  {Math.round((pinchPreviewZoom ?? zoomMultiplier) * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomMultiplier((z) =>
+                      Math.min(4, Number((z + 0.25).toFixed(2)))
+                    )
+                  }
+                  className={`h-9 w-8 inline-flex items-center justify-center border rounded-r-md cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
+                  title="Zoom In"
+                  aria-label="Zoom In"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
 
-          {/* Right Zoom, Full Screen & Exit Controls */}
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() =>
-                setZoomMultiplier((z) =>
-                  Math.max(0.5, Number((z - 0.25).toFixed(2)))
-                )
-              }
-              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
-                isFullscreen
-                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
-              title="Zoom Out (or Pinch Out)"
-              aria-label="Zoom Out"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-            <span
-              className={`text-xs font-mono w-9 sm:w-10 text-center tabular-nums ${
-                isFullscreen ? 'text-slate-300' : 'text-slate-600'
-              }`}
-            >
-              {Math.round((pinchPreviewZoom ?? zoomMultiplier) * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                setZoomMultiplier((z) =>
-                  Math.min(4, Number((z + 0.25).toFixed(2)))
-                )
-              }
-              className={`min-h-[36px] min-w-[36px] inline-flex items-center justify-center p-1.5 border rounded cursor-pointer ${
-                isFullscreen
-                  ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
-              title="Zoom In (or Pinch In)"
-              aria-label="Zoom In"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
+              {zoomMultiplier !== 1 && (
+                <button
+                  type="button"
+                  onClick={handleResetFit}
+                  title="Reset Zoom"
+                  className="h-9 inline-flex items-center gap-1 px-2 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Fit</span>
+                </button>
+              )}
 
-            {!isIphoneBook && !showEditorialFrontMatter && (
-              <div
-                className={`hidden sm:inline-flex items-center rounded border p-0.5 text-[11px] font-semibold mr-0.5 ${
-                  isFullscreen
-                    ? 'border-slate-700 bg-slate-800'
-                    : 'border-slate-200 bg-slate-100'
-                }`}
-                role="group"
-                aria-label="Reading layout mode"
-              >
+              {!isIphoneBook && !showEditorialFrontMatter && (
                 <button
                   type="button"
                   onClick={() => {
-                    setMagnifierEnabled(false);
-                    setPdfViewMode('chapter');
+                    const next = !magnifierEnabled;
+                    setMagnifierEnabled(next);
+                    if (next) setPdfViewMode('page');
                   }}
-                  title="Read chapter continuously like Book 03"
-                  className={`px-2 py-1 rounded cursor-pointer transition-colors whitespace-nowrap ${
-                    pdfViewMode === 'chapter' && !magnifierEnabled
-                      ? 'text-white'
-                      : isFullscreen
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  style={
-                    pdfViewMode === 'chapter' && !magnifierEnabled
-                      ? { backgroundColor: bookMeta.accentColor }
-                      : undefined
+                  title={
+                    magnifierEnabled
+                      ? 'Turn Off Magnifier'
+                      : 'Turn On Magnifier Glass'
                   }
+                  aria-label="Toggle Magnifier"
+                  aria-pressed={magnifierEnabled}
+                  className={`h-9 inline-flex items-center gap-1 px-2.5 text-xs font-semibold border rounded-md cursor-pointer transition-colors ${
+                    magnifierEnabled
+                      ? 'border-amber-500 bg-amber-500 text-slate-950 hover:bg-amber-400'
+                      : isFullscreen
+                      ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
                 >
-                  Scroll
+                  <ScanSearch className="w-4 h-4" />
+                  <span className="hidden xl:inline">Lens</span>
                 </button>
+              )}
+
+              {!isIphoneBook && !showEditorialFrontMatter && magnifierEnabled && (
                 <button
                   type="button"
-                  onClick={() => setPdfViewMode('page')}
-                  title="Single page view"
-                  className={`px-2 py-1 rounded cursor-pointer transition-colors whitespace-nowrap ${
-                    pdfViewMode === 'page' || magnifierEnabled
-                      ? 'text-white'
-                      : isFullscreen
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                  style={
-                    pdfViewMode === 'page' || magnifierEnabled
-                      ? { backgroundColor: bookMeta.accentColor }
-                      : undefined
+                  onClick={() =>
+                    setMagnifierPower((p) => (p === 2 ? 3 : p === 3 ? 4 : 2))
                   }
+                  title="Change Magnification Level (2x / 3x / 4x)"
+                  className={`h-9 px-2 text-[11px] font-mono font-bold border rounded-md cursor-pointer tabular-nums ${
+                    isFullscreen
+                      ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                  }`}
                 >
-                  Page
+                  {magnifierPower}x
+                </button>
+              )}
+
+              <ShareBookButton
+                bookId={activeBookId}
+                bookTitle={bookMeta.title}
+                isFree={isCurrentBookFree}
+                pageNumber={currentPage}
+                includePageOption={true}
+                referrerUid={user?.uid}
+                variant={isFullscreen ? 'reader-dark' : 'reader-light'}
+              />
+
+              {isFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => setImmersiveChromeHidden(true)}
+                  title="Hide Toolbars"
+                  className="h-9 inline-flex items-center gap-1 px-2.5 text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-md cursor-pointer"
+                >
+                  <EyeOff className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                className={`h-9 inline-flex items-center gap-1.5 px-3 text-xs font-semibold border rounded-md cursor-pointer ${
+                  isFullscreen
+                    ? 'border-blue-500 bg-blue-600 hover:bg-blue-500 text-white'
+                    : 'border-[#0B1F4D] bg-[#0B1F4D] hover:bg-[#132F73] text-white'
+                }`}
+                title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Mode'}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+                <span>{isFullscreen ? 'Exit' : 'Full'}</span>
+              </button>
+
+              {!isFullscreen && (
+                <button
+                  type="button"
+                  onClick={onBackToStore}
+                  className="h-9 inline-flex items-center gap-1 px-2.5 text-xs font-medium text-slate-700 border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
+                  title="Close Reader"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Close</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* MOBILE CLEAN 2-ROW TOOLBAR (< md) */}
+          <div className="md:hidden flex flex-col">
+            {/* Row 1: Chapters | Current Book/Status | Search | Close */}
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((v) => !v)}
+                aria-label="Toggle chapters"
+                className={`h-9 inline-flex items-center gap-1.5 px-2.5 text-xs font-semibold rounded-md border cursor-pointer shrink-0 ${
+                  isFullscreen
+                    ? 'bg-slate-800 text-slate-100 border-slate-700'
+                    : 'bg-slate-100 text-slate-800 border-slate-200'
+                }`}
+              >
+                <List className="w-4 h-4 shrink-0" />
+                <span>অধ্যায়</span>
+                {unreadNewChapterCount > 0 && (
+                  <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white leading-none">
+                    {unreadNewChapterCount}
+                  </span>
+                )}
+              </button>
+
+              <div className="min-w-0 flex-1 text-center px-1">
+                {hasUnlockedFull && activeToken ? (
+                  <span
+                    className={`inline-flex items-center gap-1 text-xs font-semibold max-w-full ${
+                      isFullscreen ? 'text-white' : 'text-slate-900'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span className="truncate">{bookMeta.shortTitle}</span>
+                  </span>
+                ) : isCurrentBookFree ? (
+                  <span
+                    className={`text-xs font-semibold truncate block ${
+                      isFullscreen ? 'text-emerald-300' : 'text-emerald-700'
+                    }`}
+                  >
+                    FREE · {bookMeta.shortTitle}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsSampleMode(false)}
+                    className={`text-xs font-semibold truncate max-w-full cursor-pointer ${
+                      isFullscreen ? 'text-amber-300' : 'text-amber-700'
+                    }`}
+                  >
+                    {bookMeta.shortTitle} · Token
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSearchModalOpen(true)}
+                  aria-label="Universal Search"
+                  className={`h-9 w-9 inline-flex items-center justify-center rounded-md border cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 text-white'
+                      : 'border-blue-200 bg-blue-50 text-[#0B1F4D]'
+                  }`}
+                >
+                  <Search className="w-4 h-4" />
+                </button>
+                {!isFullscreen && (
+                  <button
+                    type="button"
+                    onClick={onBackToStore}
+                    aria-label="Close Reader"
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-md border border-slate-200 text-slate-700 bg-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: Compact Uniform Control Strip */}
+            <div
+              className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 border-t ${
+                isFullscreen
+                  ? 'border-slate-800 bg-slate-900/60'
+                  : 'border-slate-100 bg-slate-50/80'
+              }`}
+            >
+              {/* Zoom Cluster */}
+              <div className="inline-flex items-center shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomMultiplier((z) =>
+                      Math.max(0.5, Number((z - 0.25).toFixed(2)))
+                    )
+                  }
+                  aria-label="Zoom Out"
+                  className={`h-8 w-8 inline-flex items-center justify-center border rounded-l-md cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 text-white'
+                      : 'border-slate-200 bg-white text-slate-800'
+                  }`}
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span
+                  className={`h-8 min-w-[40px] px-1 inline-flex items-center justify-center border-y text-[11px] font-mono tabular-nums ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800/70 text-slate-300'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  {Math.round((pinchPreviewZoom ?? zoomMultiplier) * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomMultiplier((z) =>
+                      Math.min(4, Number((z + 0.25).toFixed(2)))
+                    )
+                  }
+                  aria-label="Zoom In"
+                  className={`h-8 w-8 inline-flex items-center justify-center border rounded-r-md cursor-pointer ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800 text-white'
+                      : 'border-slate-200 bg-white text-slate-800'
+                  }`}
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
                 </button>
               </div>
-            )}
 
-            {!isIphoneBook && !showEditorialFrontMatter && (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !magnifierEnabled;
-                  setMagnifierEnabled(next);
-                  if (next) setPdfViewMode('page');
-                }}
-                title={
-                  magnifierEnabled
-                    ? 'Turn Off Magnifier Glass'
-                    : 'Turn On Magnifier Glass (Loupe)'
-                }
-                aria-label="Toggle Magnifier"
-                aria-pressed={magnifierEnabled}
-                className={`min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border rounded cursor-pointer transition-colors ${
-                  magnifierEnabled
-                    ? 'border-amber-500 bg-amber-500 text-slate-950 hover:bg-amber-400'
-                    : isFullscreen
-                    ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-                }`}
-              >
-                <ScanSearch className="w-4 h-4" />
-                <span className="hidden xl:inline">Lens</span>
-              </button>
-            )}
-
-            {!isIphoneBook && !showEditorialFrontMatter && magnifierEnabled && (
-              <button
-                type="button"
-                onClick={() =>
-                  setMagnifierPower((p) => (p === 2 ? 3 : p === 3 ? 4 : 2))
-                }
-                title="Change Magnification Level (2x / 3x / 4x)"
-                aria-label="Change magnification level"
-                className={`min-h-[36px] px-2 py-1.5 text-[11px] font-mono font-bold border rounded cursor-pointer tabular-nums ${
-                  isFullscreen
-                    ? 'border-amber-400/60 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
-                    : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
-                }`}
-              >
-                {magnifierPower}x
-              </button>
-            )}
-
-            {zoomMultiplier !== 1 && (
-              <button
-                type="button"
-                onClick={handleResetFit}
-                title="Reset to Fit Screen Width"
-                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span className="hidden sm:inline">Fit</span>
-              </button>
-            )}
-
-            {isFullscreen && (
-              <button
-                type="button"
-                onClick={() => setImmersiveChromeHidden(true)}
-                title="Hide Toolbars (Pure Full Screen)"
-                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-semibold border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded cursor-pointer"
-              >
-                <EyeOff className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Hide Bars</span>
-              </button>
-            )}
-
-            <ShareBookButton
-              bookId={activeBookId}
-              bookTitle={bookMeta.title}
-              isFree={isCurrentBookFree}
-              pageNumber={currentPage}
-              includePageOption={true}
-              referrerUid={user?.uid}
-              variant={isFullscreen ? 'reader-dark' : 'reader-light'}
-            />
-
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              className={`min-h-[36px] inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-semibold border rounded cursor-pointer ${
-                isFullscreen
-                  ? 'border-blue-500 bg-blue-600 hover:bg-blue-500 text-white'
-                  : 'border-slate-300 bg-[#0B1F4D] hover:bg-[#132F73] text-white'
-              }`}
-              title={isFullscreen ? 'Exit Full Screen' : 'Full Screen Mode'}
-            >
-              {isFullscreen ? (
-                <Minimize2 className="w-3.5 h-3.5" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" />
+              {/* Scroll / Page Mode Toggle */}
+              {!isIphoneBook && !showEditorialFrontMatter && (
+                <div
+                  className={`h-8 inline-flex items-center rounded-md border p-0.5 text-[11px] font-semibold shrink-0 ${
+                    isFullscreen
+                      ? 'border-slate-700 bg-slate-800'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                  role="group"
+                  aria-label="Reading layout mode"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMagnifierEnabled(false);
+                      setPdfViewMode('chapter');
+                    }}
+                    className={`h-full px-2 rounded cursor-pointer whitespace-nowrap ${
+                      pdfViewMode === 'chapter' && !magnifierEnabled
+                        ? 'text-white'
+                        : isFullscreen
+                        ? 'text-slate-300'
+                        : 'text-slate-600'
+                    }`}
+                    style={
+                      pdfViewMode === 'chapter' && !magnifierEnabled
+                        ? { backgroundColor: bookMeta.accentColor }
+                        : undefined
+                    }
+                  >
+                    Scroll
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPdfViewMode('page')}
+                    className={`h-full px-2 rounded cursor-pointer whitespace-nowrap ${
+                      pdfViewMode === 'page' || magnifierEnabled
+                        ? 'text-white'
+                        : isFullscreen
+                        ? 'text-slate-300'
+                        : 'text-slate-600'
+                    }`}
+                    style={
+                      pdfViewMode === 'page' || magnifierEnabled
+                        ? { backgroundColor: bookMeta.accentColor }
+                        : undefined
+                    }
+                  >
+                    Page
+                  </button>
+                </div>
               )}
-              <span className="hidden xs:inline sm:inline">
-                {isFullscreen ? 'Exit' : 'Full'}
-              </span>
-            </button>
 
-            {!isFullscreen && (
-              <button
-                type="button"
-                onClick={onBackToStore}
-                className="min-h-[36px] inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 border border-slate-200 rounded hover:bg-slate-100 cursor-pointer"
-                title="Close Reader"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Close</span>
-              </button>
-            )}
+              {/* Quick Actions */}
+              <div className="flex items-center gap-1 shrink-0">
+                {!isIphoneBook && !showEditorialFrontMatter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !magnifierEnabled;
+                      setMagnifierEnabled(next);
+                      if (next) setPdfViewMode('page');
+                    }}
+                    aria-label="Toggle Magnifier"
+                    className={`h-8 w-8 inline-flex items-center justify-center border rounded-md cursor-pointer ${
+                      magnifierEnabled
+                        ? 'border-amber-500 bg-amber-500 text-slate-950'
+                        : isFullscreen
+                        ? 'border-slate-700 bg-slate-800 text-slate-100'
+                        : 'border-slate-200 bg-white text-slate-800'
+                    }`}
+                  >
+                    <ScanSearch className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                <ShareBookButton
+                  bookId={activeBookId}
+                  bookTitle={bookMeta.title}
+                  isFree={isCurrentBookFree}
+                  pageNumber={currentPage}
+                  includePageOption={true}
+                  referrerUid={user?.uid}
+                  variant={isFullscreen ? 'reader-dark' : 'reader-light'}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => void toggleFullscreen()}
+                  aria-label={isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+                  className={`h-8 px-2 inline-flex items-center gap-1 text-[11px] font-semibold border rounded-md cursor-pointer ${
+                    isFullscreen
+                      ? 'border-blue-500 bg-blue-600 text-white'
+                      : 'border-[#0B1F4D] bg-[#0B1F4D] text-white'
+                  }`}
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -1778,15 +2059,29 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                    setSidebarOpen(false);
+                  }
+                  setSearchModalOpen(true);
+                }}
+                className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-blue-50 hover:border-blue-300 text-slate-600 hover:text-[#0B1F4D] text-xs flex items-center gap-2 cursor-pointer transition-colors"
+              >
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">সব বইয়ে খুঁজুন (রেজিস্টর, ফ্ল্যাশ...)</span>
+              </button>
               {canSwitchBooksInReader && (
-                <div className="grid grid-cols-1 gap-1.5 text-[11px] font-semibold">
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold">
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(BOOK_ITEM_ID)}
-                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    title="Book 01: Hardware (308 P)"
+                    className={`h-8 inline-flex items-center justify-center gap-1 rounded cursor-pointer transition-colors ${
                       !isSoftwareBook && !isIphoneBook
-                        ? 'bg-[#0B1F4D] text-white border-[#0B1F4D]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                        ? 'bg-[#0B1F4D] text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
                     }`}
                   >
                     {activeToken &&
@@ -1794,15 +2089,16 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       !canTokenAccessBook(activeToken, BOOK_ITEM_ID) && (
                         <Lock className="w-3 h-3 opacity-75 shrink-0" />
                       )}
-                    <span>Book 01: Hardware (308 P)</span>
+                    <span>Hardware</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(SOFTWARE_BOOK_ITEM_ID)}
-                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    title="Book 02: Software (26 P)"
+                    className={`h-8 inline-flex items-center justify-center gap-1 rounded cursor-pointer transition-colors ${
                       isSoftwareBook
-                        ? 'bg-[#062E2B] text-white border-[#062E2B]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                        ? 'bg-[#062E2B] text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
                     }`}
                   >
                     {activeToken &&
@@ -1810,15 +2106,16 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       !canTokenAccessBook(activeToken, SOFTWARE_BOOK_ITEM_ID) && (
                         <Lock className="w-3 h-3 opacity-75 shrink-0" />
                       )}
-                    <span>Book 02: Software (26 P)</span>
+                    <span>Software</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchReaderBook(IPHONE_BOOK_ITEM_ID)}
-                    className={`inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded border cursor-pointer text-left ${
+                    title="Book 03: iPhone Pro (17 CH)"
+                    className={`h-8 inline-flex items-center justify-center gap-1 rounded cursor-pointer transition-colors ${
                       isIphoneBook
-                        ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                        ? 'bg-[#1E3A5F] text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
                     }`}
                   >
                     {activeToken &&
@@ -1826,7 +2123,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       !canTokenAccessBook(activeToken, IPHONE_BOOK_ITEM_ID) && (
                         <Lock className="w-3 h-3 opacity-75 shrink-0" />
                       )}
-                    <span>Book 03: iPhone Pro (17 CH)</span>
+                    <span>iPhone</span>
                   </button>
                 </div>
               )}
@@ -1893,48 +2190,6 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 <span>সূচিপত্র (Table of Contents)</span>
                 <span className="font-mono text-[11px] text-slate-400">P.3</span>
               </button>
-              {!isIphoneBook && (
-                <div className="px-4 py-2 bg-[#FAF9F5] border-y border-[#EFECE4] flex items-center justify-between text-[11px] text-[#6B6B74]">
-                  <span>পড়ার ধরন</span>
-                  <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMagnifierEnabled(false);
-                        setPdfViewMode('chapter');
-                      }}
-                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                        pdfViewMode === 'chapter'
-                          ? 'text-white'
-                          : 'text-[#52525B] hover:bg-white'
-                      }`}
-                      style={
-                        pdfViewMode === 'chapter'
-                          ? { backgroundColor: bookMeta.accentColor }
-                          : undefined
-                      }
-                    >
-                      Scroll
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPdfViewMode('page')}
-                      className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                        pdfViewMode === 'page'
-                          ? 'text-white'
-                          : 'text-[#52525B] hover:bg-white'
-                      }`}
-                      style={
-                        pdfViewMode === 'page'
-                          ? { backgroundColor: bookMeta.accentColor }
-                          : undefined
-                      }
-                    >
-                      Page
-                    </button>
-                  </div>
-                </div>
-              )}
               {bookMeta.chapters.map((ch) => {
                 const locked = !hasUnlockedFull && ch.startPage > activeSampleEndPage;
                 const isActive =
@@ -1943,38 +2198,317 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                     ?.startPage ?? numPages + 1) > currentPage;
 
                 return (
+                  <React.Fragment key={ch.number}>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => handleSelectChapter(ch.startPage)}
+                      className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 ${
+                        locked
+                          ? 'opacity-50 cursor-not-allowed bg-slate-50/60'
+                          : 'hover:bg-slate-50 cursor-pointer'
+                      } ${
+                        isActive
+                          ? isIphoneBook
+                            ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
+                            : isSoftwareBook
+                            ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                            : 'bg-blue-50 text-blue-900 font-semibold'
+                          : 'text-slate-800'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate">{ch.titleBn}</span>
+                        <span className="block text-[11px] text-slate-500 truncate mt-0.5">
+                          {ch.titleEn}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 shrink-0 tabular-nums flex items-center gap-1">
+                        {locked && <Lock className="w-3 h-3" />}
+                        P.{ch.startPage}
+                      </span>
+                    </button>
+                    {!isIphoneBook && !isSoftwareBook && ch.number === '02' && (() => {
+                      const smdUnread = !readChapterIds.has(BUILT_IN_SMD_CHAPTER_KEY);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReadChapterIds(markChapterAsRead(BUILT_IN_SMD_CHAPTER_KEY));
+                            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                              setSidebarOpen(false);
+                            }
+                            setSmdGuideOpen(true);
+                          }}
+                          className={`w-full text-left pl-6 pr-4 py-2.5 text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                            smdUnread
+                              ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                              : 'bg-white hover:bg-slate-50 text-slate-800 border-b border-slate-100'
+                          }`}
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <Cpu
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                smdUnread ? 'text-amber-600' : 'text-slate-400'
+                              }`}
+                            />
+                            <span
+                              className={`truncate ${
+                                smdUnread ? 'font-bold' : 'font-normal'
+                              }`}
+                            >
+                              শাখা ০২.১: ছবিসহ SMD কম্পোনেন্ট গাইড
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 shrink-0">
+                            {smdUnread && (
+                              <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                                <Sparkles className="w-2.5 h-2.5" />
+                                NEW
+                              </span>
+                            )}
+                            <span
+                              className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                                smdUnread
+                                  ? 'font-bold bg-amber-200/80 text-amber-900'
+                                  : 'font-medium bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              9 PIC
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })()}
+                    {customChapters
+                      .filter((sub) => sub.parentChapterNumber === ch.number)
+                      .map((sub) => {
+                        const subUnread = Boolean(sub.isNew) && !readChapterIds.has(sub.id);
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              setReadChapterIds(markChapterAsRead(sub.id));
+                              if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                                setSidebarOpen(false);
+                              }
+                              setActiveCustomChapter(sub);
+                            }}
+                            className={`w-full text-left pl-6 pr-4 py-2.5 text-xs transition-colors flex items-center justify-between gap-2 cursor-pointer ${
+                              subUnread
+                                ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                                : 'bg-white hover:bg-slate-50 text-slate-800 border-b border-slate-100'
+                            }`}
+                          >
+                            <div className="min-w-0 flex items-center gap-1.5">
+                              <BookOpen
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  subUnread ? 'text-amber-600' : 'text-slate-400'
+                                }`}
+                              />
+                              <span
+                                className={`truncate ${
+                                  subUnread ? 'font-bold' : 'font-normal'
+                                }`}
+                              >
+                                শাখা {sub.chapterNumber}: {sub.titleBn}
+                              </span>
+                            </div>
+                            {subUnread && (
+                              <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white shrink-0">
+                                <Sparkles className="w-2.5 h-2.5" />
+                                NEW
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                  </React.Fragment>
+                );
+              })}
+              {!isIphoneBook && !isSoftwareBook && (() => {
+                const ch19Unread = !readChapterIds.has(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY);
+                return (
                   <button
-                    key={ch.number}
                     type="button"
-                    disabled={locked}
-                    onClick={() => handleSelectChapter(ch.startPage)}
-                    className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 ${
-                      locked
-                        ? 'opacity-50 cursor-not-allowed bg-slate-50/60'
-                        : 'hover:bg-slate-50 cursor-pointer'
-                    } ${
-                      isActive
-                        ? isIphoneBook
-                          ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
-                          : isSoftwareBook
-                          ? 'bg-emerald-50 text-emerald-900 font-semibold'
-                          : 'bg-blue-50 text-blue-900 font-semibold'
-                        : 'text-slate-800'
+                    onClick={() => {
+                      setReadChapterIds(
+                        markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY)
+                      );
+                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        setSidebarOpen(false);
+                      }
+                      setShortChapterOpen(true);
+                    }}
+                    className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+                      ch19Unread
+                        ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                        : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
                     }`}
                   >
                     <div className="min-w-0">
-                      <span className="block truncate">{ch.titleBn}</span>
-                      <span className="block text-[11px] text-slate-500 truncate mt-0.5">
-                        {ch.titleEn}
+                      <span
+                        className={`flex items-center gap-1.5 truncate ${
+                          ch19Unread ? 'font-bold' : 'font-normal'
+                        }`}
+                      >
+                        <Flame
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            ch19Unread ? 'text-amber-600' : 'text-slate-400'
+                          }`}
+                        />
+                        <span className="truncate">
+                          অধ্যায় ১৯: থার্মাল, রোজিন ও শর্ট ফাইন্ডিং
+                        </span>
+                      </span>
+                      <span
+                        className={`block text-[11px] truncate mt-0.5 pl-5 ${
+                          ch19Unread ? 'text-amber-800/80' : 'text-slate-500'
+                        }`}
+                      >
+                        Diode GR, Rosin Smoke, Thermal &amp; Safe Injection
                       </span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-500 shrink-0 tabular-nums flex items-center gap-1">
-                      {locked && <Lock className="w-3 h-3" />}
-                      P.{ch.startPage}
+                    <span className="inline-flex items-center gap-1 shrink-0">
+                      {ch19Unread && (
+                        <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                          <Sparkles className="w-2.5 h-2.5" />
+                          NEW
+                        </span>
+                      )}
+                      <span
+                        className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                          ch19Unread
+                            ? 'font-bold bg-amber-200/80 text-amber-900'
+                            : 'font-medium bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        3 PIC
+                      </span>
                     </span>
                   </button>
                 );
-              })}
+              })()}
+              {!isIphoneBook &&
+                !isSoftwareBook &&
+                HARDWARE_BONUS_CHAPTERS.map((bch) => {
+                  const bUnread = !readChapterIds.has(bch.trackerKey);
+                  return (
+                    <button
+                      key={bch.id}
+                      type="button"
+                      onClick={() => {
+                        setReadChapterIds(markChapterAsRead(bch.trackerKey));
+                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setSidebarOpen(false);
+                        }
+                        setActiveBonusChapterId(bch.id);
+                      }}
+                      className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+                        bUnread
+                          ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                          : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span
+                          className={`flex items-center gap-1.5 truncate ${
+                            bUnread ? 'font-bold' : 'font-normal'
+                          }`}
+                        >
+                          <BookOpen
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              bUnread ? 'text-amber-600' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="truncate">{bch.shortTitleBn}</span>
+                        </span>
+                        <span
+                          className={`block text-[11px] truncate mt-0.5 pl-5 ${
+                            bUnread ? 'text-amber-800/80' : 'text-slate-500'
+                          }`}
+                        >
+                          {bch.titleEn}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        {bUnread && (
+                          <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            NEW
+                          </span>
+                        )}
+                        <span
+                          className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                            bUnread
+                              ? 'font-bold bg-amber-200/80 text-amber-900'
+                              : 'font-medium bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {bch.imageCount} PIC
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              {customChapters
+                .filter(
+                  (sub) =>
+                    !sub.parentChapterNumber ||
+                    !bookMeta.chapters.some((c) => c.number === sub.parentChapterNumber)
+                )
+                .map((sub) => {
+                  const subUnread = Boolean(sub.isNew) && !readChapterIds.has(sub.id);
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => {
+                        setReadChapterIds(markChapterAsRead(sub.id));
+                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setSidebarOpen(false);
+                        }
+                        setActiveCustomChapter(sub);
+                      }}
+                      className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+                        subUnread
+                          ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                          : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span
+                          className={`block truncate ${
+                            subUnread ? 'font-bold' : 'font-normal'
+                          }`}
+                        >
+                          CH {sub.chapterNumber}: {sub.titleBn}
+                        </span>
+                        {sub.titleEn && (
+                          <span
+                            className={`block text-[11px] truncate mt-0.5 ${
+                              subUnread ? 'text-amber-800/80' : 'text-slate-500'
+                            }`}
+                          >
+                            {sub.titleEn}
+                          </span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        {subUnread && (
+                          <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            NEW
+                          </span>
+                        )}
+                        {!hasUnlockedFull && !sub.isFree && (
+                          <Lock className="w-3 h-3 text-slate-500" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
             </div>
             {hasUnlockedFull && activeToken && (
               <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-600 space-y-1 shrink-0">
@@ -2503,6 +3037,93 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           </button>
         </div>
       )}
+      <SmdComponentsGuideModal
+        open={smdGuideOpen}
+        initialQuery={smdInitialQuery}
+        onClose={() => {
+          setSmdGuideOpen(false);
+          setSmdInitialQuery('');
+        }}
+      />
+      <ShortFindingChapterModal
+        open={shortChapterOpen}
+        onClose={() => setShortChapterOpen(false)}
+      />
+      <HardwareBonusChapterModal
+        chapter={
+          activeBonusChapterId
+            ? HARDWARE_BONUS_CHAPTERS.find((c) => c.id === activeBonusChapterId) ?? null
+            : null
+        }
+        allChapters={HARDWARE_BONUS_CHAPTERS}
+        onNavigate={(nextId) => {
+          const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === nextId);
+          if (target) {
+            setReadChapterIds(markChapterAsRead(target.trackerKey));
+            setActiveBonusChapterId(target.id);
+          }
+        }}
+        onClose={() => setActiveBonusChapterId(null)}
+      />
+      <CustomChapterReaderModal
+        chapter={activeCustomChapter}
+        bookLabel={bookMeta.shortTitle}
+        accentColor={bookMeta.accentColor}
+        hasUnlockedFull={hasUnlockedFull}
+        onUnlockClick={() => setIsSampleMode(false)}
+        onClose={() => setActiveCustomChapter(null)}
+      />
+      <UniversalBookSearchModal
+        open={searchModalOpen}
+        onClose={() => setSearchModalOpen(false)}
+        allCustomChapters={allCustomChapters}
+        canAccessBook={(bid) => canTokenAccessBook(activeToken, bid)}
+        isBookFree={(bid) => Boolean(freeBooks?.[bid])}
+        onJumpBuiltIn={(targetBookId, page) => {
+          const targetUnlocked =
+            Boolean(freeBooks?.[targetBookId]) ||
+            canTokenAccessBook(activeToken, targetBookId);
+          const sampleEnd =
+            targetBookId === IPHONE_BOOK_ITEM_ID
+              ? IPHONE_FREE_SAMPLE_END_PAGE
+              : FREE_SAMPLE_END_PAGE;
+          if (targetBookId !== activeBookId) {
+            setActiveBookId(targetBookId);
+            setZoomMultiplier(1);
+            setShowOriginalFrontMatter(false);
+            setMagnifierEnabled(false);
+          }
+          if (!targetUnlocked && page > sampleEnd) {
+            setIsSampleMode(false);
+            setCurrentPage(page);
+            setPageJumpInput(String(page));
+            return;
+          }
+          setCurrentPage(page);
+          setPageJumpInput(String(page));
+          viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenSmdGuide={(filterQuery) => {
+          setReadChapterIds(markChapterAsRead(BUILT_IN_SMD_CHAPTER_KEY));
+          setSmdInitialQuery(filterQuery);
+          setSmdGuideOpen(true);
+        }}
+        onOpenShortChapter={() => {
+          setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
+          setShortChapterOpen(true);
+        }}
+        onOpenBonusChapter={(chapterId) => {
+          const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
+          if (target) {
+            setReadChapterIds(markChapterAsRead(target.trackerKey));
+            setActiveBonusChapterId(target.id);
+          }
+        }}
+        onOpenCustomChapter={(ch) => {
+          setReadChapterIds(markChapterAsRead(ch.id));
+          setActiveCustomChapter(ch);
+        }}
+      />
     </div>
   );
 };

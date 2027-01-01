@@ -320,11 +320,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setOtpCode('');
       clearRecaptchaVerifier();
 
-      if (cred.user.emailVerified) {
+      let latestUser = cred.user;
+      try {
+        const refreshed = await refreshCurrentUser();
+        if (refreshed) latestUser = refreshed;
+      } catch {
+        // Proceed with credential user if reload briefly fails
+      }
+
+      if (latestUser.emailVerified) {
         handleSuccessClose();
       } else {
         setInfoMsg(
-          `মোবাইল নম্বর (${cred.user.phoneNumber}) OTP ভেরিফাই হয়েছে! অর্ডার ও বুক অ্যাক্সেসের জন্য নিচে ১-ক্লিকে আপনার Gmail যুক্ত করুন।`
+          `মোবাইল নম্বর (${latestUser.phoneNumber || 'Verified'}) OTP ভেরিফাই হয়েছে! অর্ডার ও বুক অ্যাক্সেসের জন্য নিচে ১-ক্লিকে আপনার Gmail যুক্ত করুন।`
         );
       }
     } catch (err) {
