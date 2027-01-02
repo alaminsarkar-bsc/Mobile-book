@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, BookOpen, Flame, ShieldAlert, X, Zap } from 'lucide-react';
+import { AlertTriangle, BookOpen, ChevronLeft, ChevronRight, Flame, ShieldAlert, X, Zap } from 'lucide-react';
 import thermalPcbImg from '../assets/images/ch19_thermal_pcb_1798834317877.jpg';
 import rosinShortImg from '../assets/images/ch19_rosin_real_1798835743037.jpg';
 import diodeProbeImg from '../assets/images/ch19_diode_probe_1798834318348.jpg';
@@ -163,12 +163,25 @@ const HEALTHY_GR_TABLE = [
 interface ShortFindingChapterModalProps {
   open: boolean;
   onClose: () => void;
+  variant?: 'modal' | 'inline';
+  zoomMultiplier?: number;
+  watermarkText?: string;
+  onPrevToPdf?: () => void;
+  onNextToCh20?: () => void;
+  onBackToToc?: () => void;
 }
 
 export const ShortFindingChapterModal: React.FC<ShortFindingChapterModalProps> = ({
   open,
   onClose,
+  variant = 'modal',
+  zoomMultiplier = 1,
+  watermarkText,
+  onPrevToPdf,
+  onNextToCh20,
+  onBackToToc,
 }) => {
+  const isInline = variant === 'inline';
   const [tab, setTab] = useState<TabId>('all');
 
   useEffect(() => {
@@ -176,7 +189,7 @@ export const ShortFindingChapterModal: React.FC<ShortFindingChapterModalProps> =
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isInline) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -187,39 +200,50 @@ export const ShortFindingChapterModal: React.FC<ShortFindingChapterModalProps> =
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, isInline, onClose]);
 
-  if (!open || typeof document === 'undefined') return null;
+  if (!open) return null;
+  if (!isInline && typeof document === 'undefined') return null;
 
   const visibleSections =
     tab === 'all' ? CH19_SECTIONS : CH19_SECTIONS.filter((s) => s.group === tab);
+  const maxWidthPx = Math.round(Math.max(420, Math.min(1280, 920 * zoomMultiplier)));
+  const fontScale = Math.max(0.9, Math.min(1.22, zoomMultiplier));
 
-  return createPortal(
+  const bodyContent = (
     <div
-      className="fixed inset-0 z-[130] bg-slate-950/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="অধ্যায় ১৯: থার্মাল ক্যামেরা, রোজিন ও শর্ট-সার্কিট ফাইন্ডিং মাস্টারক্লাস"
-      onClick={onClose}
+      className={
+        isInline
+          ? 'w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col relative'
+          : 'w-full sm:max-w-5xl bg-[#F8FAFC] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[94dvh] flex flex-col overflow-hidden'
+      }
+      onClick={isInline ? undefined : (e) => e.stopPropagation()}
     >
-      <div
-        className="w-full sm:max-w-5xl bg-[#F8FAFC] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[94dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="bg-[#0B1F4D] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 shrink-0" />
-              <span>অধ্যায় ১৯ · নতুন সংযোজন (ডিজিটাল আপডেট)</span>
-            </p>
-            <h2 className="text-lg sm:text-xl font-bold leading-snug mt-0.5">
-              থার্মাল ক্যামেরা, রোজিন ও শর্ট-সার্কিট ফাইন্ডিং মাস্টারক্লাস
-            </h2>
-            <p className="text-xs text-blue-100/90 mt-0.5">
-              ডায়োড মোড (GR ভ্যালু), রোজিন ধোঁয়া, ইনফ্রারেড থার্মাল ও নিরাপদ ভোল্টেজ ইনজেকশন গাইড
-            </p>
-          </div>
+      {/* Header */}
+      <div className="bg-[#0B1F4D] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex items-center gap-1.5">
+            <Flame className="w-3.5 h-3.5 shrink-0" />
+            <span>অধ্যায় ১৯ · নতুন সংযোজন (ডিজিটাল আপডেট)</span>
+          </p>
+          <h2 className="text-lg sm:text-2xl font-bold leading-snug mt-0.5">
+            থার্মাল ক্যামেরা, রোজিন ও শর্ট-সার্কিট ফাইন্ডিং মাস্টারক্লাস
+          </h2>
+          <p className="text-xs sm:text-sm text-blue-100/90 mt-0.5">
+            ডায়োড মোড (GR ভ্যালু), রোজিন ধোঁয়া, ইনফ্রারেড থার্মাল ও নিরাপদ ভোল্টেজ ইনজেকশন গাইড
+          </p>
+        </div>
+        {isInline ? (
+          onBackToToc && (
+            <button
+              type="button"
+              onClick={onBackToToc}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-blue-50 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              সূচিপত্র
+            </button>
+          )
+        ) : (
           <button
             type="button"
             onClick={onClose}
@@ -228,34 +252,41 @@ export const ShortFindingChapterModal: React.FC<ShortFindingChapterModalProps> =
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Filter Bar */}
-        <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center gap-1.5 shrink-0">
-          {(
-            [
-              ['all', `সব ধাপ (${CH19_SECTIONS.length})`],
-              ['methods', 'শনাক্তকরণ পদ্ধতি (GR/রোজিন/থার্মাল)'],
-              ['injection', 'সেফ ইনজেকশন ও সতর্কতা'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                tab === id
-                  ? 'bg-[#0B1F4D] text-white'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      {/* Filter Bar */}
+      <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center gap-1.5 shrink-0">
+        {(
+          [
+            ['all', `সব ধাপ (${CH19_SECTIONS.length})`],
+            ['methods', 'শনাক্তকরণ পদ্ধতি (GR/রোজিন/থার্মাল)'],
+            ['injection', 'সেফ ইনজেকশন ও সতর্কতা'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              tab === id
+                ? 'bg-[#0B1F4D] text-white'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+      {/* Scrollable Content */}
+      <div
+        className={
+          isInline
+            ? 'bg-[#F8FAFC] p-4 sm:p-6 space-y-5'
+            : 'flex-1 overflow-y-auto p-4 sm:p-5 space-y-5'
+        }
+      >
           {/* Intro Callout */}
           <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs sm:text-sm text-slate-700 leading-relaxed flex items-start gap-2.5">
             <BookOpen className="w-4 h-4 text-[#0B1F4D] shrink-0 mt-1" />
@@ -399,19 +430,81 @@ export const ShortFindingChapterModal: React.FC<ShortFindingChapterModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="bg-white border-t border-slate-200 px-5 py-3 flex items-center justify-between gap-3 shrink-0">
-          <p className="text-[11px] text-slate-500">
-            Al Amin Hardware Academy · Mobile Hardware Repair Book (Chapter 19)
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[38px] px-4 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold cursor-pointer"
-          >
-            বন্ধ করুন
-          </button>
+        <div className="bg-white border-t border-slate-200 px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          {isInline && onPrevToPdf ? (
+            <button
+              type="button"
+              onClick={onPrevToPdf}
+              className="min-h-[38px] inline-flex items-center gap-1 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span>অধ্যায় ১৮ (PDF)</span>
+            </button>
+          ) : (
+            <p className="text-[11px] text-slate-500">
+              Al Amin Hardware Academy · Mobile Hardware Repair Book (Chapter 19)
+            </p>
+          )}
+
+          {isInline && onNextToCh20 ? (
+            <button
+              type="button"
+              onClick={onNextToCh20}
+              className="min-h-[38px] inline-flex items-center gap-1 px-4 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold cursor-pointer"
+            >
+              <span>পরের: অধ্যায় ২০</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[38px] px-4 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold cursor-pointer"
+            >
+              বন্ধ করুন
+            </button>
+          )}
         </div>
+
+      {isInline && watermarkText && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden"
+        >
+          <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+            {watermarkText}
+          </div>
+          <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+            {watermarkText}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  if (isInline) {
+    return (
+      <div
+        className="mx-auto w-full relative"
+        style={{
+          maxWidth: `${maxWidthPx}px`,
+          fontSize: `${Math.round(fontScale * 100)}%`,
+        }}
+      >
+        {bodyContent}
       </div>
+    );
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[130] bg-slate-950/65 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="অধ্যায় ১৯: থার্মাল ক্যামেরা, রোজিন ও শর্ট-সার্কিট ফাইন্ডিং মাস্টারক্লাস"
+      onClick={onClose}
+    >
+      {bodyContent}
     </div>,
     document.body
   );

@@ -20,6 +20,11 @@ interface HardwareBonusChapterModalProps {
   onClose: () => void;
   onNavigate?: (chapterId: string) => void;
   allChapters?: HardwareBonusChapter[];
+  variant?: 'modal' | 'inline';
+  zoomMultiplier?: number;
+  watermarkText?: string;
+  onPrevToCh19?: () => void;
+  onBackToToc?: () => void;
 }
 
 export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps> = ({
@@ -27,7 +32,13 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
   onClose,
   onNavigate,
   allChapters = [],
+  variant = 'modal',
+  zoomMultiplier = 1,
+  watermarkText,
+  onPrevToCh19,
+  onBackToToc,
 }) => {
+  const isInline = variant === 'inline';
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollPct, setScrollPct] = useState(0);
   const [checkedQc, setCheckedQc] = useState<Set<number>>(new Set());
@@ -41,7 +52,7 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
   }, [chapter?.id]);
 
   useEffect(() => {
-    if (!chapter) return;
+    if (!chapter || isInline) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -52,9 +63,10 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [chapter, onClose]);
+  }, [chapter, isInline, onClose]);
 
-  if (!chapter || typeof document === 'undefined') return null;
+  if (!chapter) return null;
+  if (!isInline && typeof document === 'undefined') return null;
 
   const currentIdx = allChapters.findIndex((c) => c.id === chapter.id);
   const prevChapter = currentIdx > 0 ? allChapters[currentIdx - 1] : null;
@@ -92,33 +104,44 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
     });
   };
 
-  return createPortal(
+  const maxWidthPx = Math.round(Math.max(420, Math.min(1280, 920 * zoomMultiplier)));
+  const fontScale = Math.max(0.9, Math.min(1.22, zoomMultiplier));
+
+  const bodyContent = (
     <div
-      className="fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={chapter.titleBn}
-      onClick={onClose}
+      className={
+        isInline
+          ? 'w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col relative'
+          : 'w-full sm:max-w-5xl bg-[#F9F8F4] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95dvh] flex flex-col overflow-hidden'
+      }
+      onClick={isInline ? undefined : (e) => e.stopPropagation()}
     >
-      <div
-        className="w-full sm:max-w-5xl bg-[#F9F8F4] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Textbook Header */}
-        <div className="bg-[#0B1F4D] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>অধ্যায় {chapter.number} · {chapter.category}</span>
-              <span className="text-blue-200/80">•</span>
-              <span className="text-blue-100">{chapter.equivalentPages}</span>
-            </p>
-            <h2 className="text-lg sm:text-xl font-bold leading-snug mt-1">
-              {chapter.titleBn}
-            </h2>
-            <p className="text-xs text-blue-100/85 mt-0.5">
-              {chapter.titleEn}
-            </p>
-          </div>
+      {/* Textbook Header */}
+      <div className="bg-[#0B1F4D] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span>অধ্যায় {chapter.number} · {chapter.category}</span>
+            <span className="text-blue-200/80">•</span>
+            <span className="text-blue-100">{chapter.equivalentPages}</span>
+          </p>
+          <h2 className="text-lg sm:text-2xl font-bold leading-snug mt-1">
+            {chapter.titleBn}
+          </h2>
+          <p className="text-xs sm:text-sm text-blue-100/85 mt-0.5">
+            {chapter.titleEn}
+          </p>
+        </div>
+        {isInline ? (
+          onBackToToc && (
+            <button
+              type="button"
+              onClick={onBackToToc}
+              className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-blue-50 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              সূচিপত্র
+            </button>
+          )
+        ) : (
           <button
             type="button"
             onClick={onClose}
@@ -127,22 +150,29 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        )}
+      </div>
 
-        {/* Reading Progress Bar */}
+      {/* Reading Progress Bar */}
+      {!isInline && (
         <div className="h-[3px] w-full bg-slate-200 shrink-0" aria-hidden="true">
           <div
             className="h-full bg-amber-500 transition-[width] duration-150"
             style={{ width: `${scrollPct}%` }}
           />
         </div>
+      )}
 
-        {/* Scrollable Textbook Body */}
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7 space-y-6"
-        >
+      {/* Scrollable Textbook Body */}
+      <div
+        ref={isInline ? undefined : scrollRef}
+        onScroll={isInline ? undefined : handleScroll}
+        className={
+          isInline
+            ? 'bg-[#F9F8F4] px-4 py-5 sm:px-7 sm:py-7 space-y-6'
+            : 'flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7 space-y-6'
+        }
+      >
           {/* Intro + Learning Objectives */}
           <div className="bg-white border border-[#E5E2D9] rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex items-start gap-3">
@@ -388,6 +418,15 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
                 </span>
                 <span className="sm:hidden">আগের</span>
               </button>
+            ) : onPrevToCh19 ? (
+              <button
+                type="button"
+                onClick={onPrevToCh19}
+                className="min-h-[38px] inline-flex items-center gap-1 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4 shrink-0" />
+                <span>অধ্যায় ১৯</span>
+              </button>
             ) : (
               <span className="text-[11px] text-slate-500 truncate hidden sm:inline">
                 Al Amin Hardware Academy · Complete Edition
@@ -395,9 +434,11 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
             )}
           </div>
 
-          <span className="text-[11px] font-mono text-slate-500 shrink-0 tabular-nums">
-            পড়া হয়েছে {scrollPct}%
-          </span>
+          {!isInline && (
+            <span className="text-[11px] font-mono text-slate-500 shrink-0 tabular-nums">
+              পড়া হয়েছে {scrollPct}%
+            </span>
+          )}
 
           <div className="flex items-center gap-2 shrink-0">
             {nextChapter && onNavigate ? (
@@ -412,6 +453,14 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
                 <span className="sm:hidden">পরের</span>
                 <ChevronRight className="w-4 h-4 shrink-0" />
               </button>
+            ) : isInline && onBackToToc ? (
+              <button
+                type="button"
+                onClick={onBackToToc}
+                className="min-h-[38px] px-4 rounded-lg bg-[#0B1F4D] hover:bg-[#132F73] text-white text-xs font-semibold cursor-pointer"
+              >
+                সূচিপত্রে ফিরুন
+              </button>
             ) : (
               <button
                 type="button"
@@ -423,7 +472,46 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
             )}
           </div>
         </div>
+
+      {isInline && watermarkText && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden"
+        >
+          <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+            {watermarkText}
+          </div>
+          <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
+            {watermarkText}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  if (isInline) {
+    return (
+      <div
+        className="mx-auto w-full relative"
+        style={{
+          maxWidth: `${maxWidthPx}px`,
+          fontSize: `${Math.round(fontScale * 100)}%`,
+        }}
+      >
+        {bodyContent}
       </div>
+    );
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={chapter.titleBn}
+      onClick={onClose}
+    >
+      {bodyContent}
     </div>,
     document.body
   );

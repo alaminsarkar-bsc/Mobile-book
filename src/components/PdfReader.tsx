@@ -255,6 +255,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
   const isSoftwareBook = activeBookId === SOFTWARE_BOOK_ITEM_ID;
   const isIphoneBook = activeBookId === IPHONE_BOOK_ITEM_ID;
+  const isInlineDigitalChapter = Boolean(
+    (isSoftwareBook && activeSwBonusChapterId) ||
+      (!isSoftwareBook && !isIphoneBook && (shortChapterOpen || activeBonusChapterId))
+  );
   const activeSampleEndPage = isIphoneBook
     ? IPHONE_FREE_SAMPLE_END_PAGE
     : FREE_SAMPLE_END_PAGE;
@@ -612,6 +616,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     setZoomMultiplier(1);
     setShowOriginalFrontMatter(false);
     setMagnifierEnabled(false);
+    setShortChapterOpen(false);
+    setActiveBonusChapterId(null);
+    setActiveSwBonusChapterId(null);
     viewportScrollRef.current?.scrollTo({ top: 0, left: 0 });
   };
 
@@ -703,6 +710,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   useEffect(() => {
     if (
       isIphoneBook ||
+      isInlineDigitalChapter ||
       showEditorialFrontMatter ||
       useChapterScroll ||
       !pdfDoc ||
@@ -806,6 +814,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
   }, [
     isIphoneBook,
+    isInlineDigitalChapter,
     showEditorialFrontMatter,
     useChapterScroll,
     pdfDoc,
@@ -1011,9 +1020,58 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     };
   }, [canReadCurrent, loadingPdf, pdfError]);
 
+  const openCh19Inline = useCallback(() => {
+    setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
+    if (activeBookId !== BOOK_ITEM_ID) {
+      setActiveBookId(BOOK_ITEM_ID);
+      setShowOriginalFrontMatter(false);
+    }
+    setActiveBonusChapterId(null);
+    setActiveSwBonusChapterId(null);
+    setShortChapterOpen(true);
+    viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeBookId]);
+
+  const openHardwareBonusInline = useCallback(
+    (chapterId: string) => {
+      const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
+      if (!target) return;
+      setReadChapterIds(markChapterAsRead(target.trackerKey));
+      if (activeBookId !== BOOK_ITEM_ID) {
+        setActiveBookId(BOOK_ITEM_ID);
+        setShowOriginalFrontMatter(false);
+      }
+      setShortChapterOpen(false);
+      setActiveSwBonusChapterId(null);
+      setActiveBonusChapterId(target.id);
+      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeBookId]
+  );
+
+  const openSoftwareBonusInline = useCallback(
+    (chapterId: string) => {
+      const target = SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
+      if (!target) return;
+      setReadChapterIds(markChapterAsRead(target.trackerKey));
+      if (activeBookId !== SOFTWARE_BOOK_ITEM_ID) {
+        setActiveBookId(SOFTWARE_BOOK_ITEM_ID);
+        setShowOriginalFrontMatter(false);
+      }
+      setShortChapterOpen(false);
+      setActiveBonusChapterId(null);
+      setActiveSwBonusChapterId(target.id);
+      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [activeBookId]
+  );
+
   // Scroll page back to top smoothly when turning pages
   const goToPage = useCallback(
     (targetPage: number, opts?: { scrollToSheet?: boolean }) => {
+      setShortChapterOpen(false);
+      setActiveBonusChapterId(null);
+      setActiveSwBonusChapterId(null);
       const clamped = Math.max(1, Math.min(maxAllowedPage, targetPage));
       if (opts?.scrollToSheet) {
         pendingScrollToPageRef.current = clamped;
@@ -2142,7 +2200,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   handleSelectChapter(1);
                 }}
                 className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                  currentPage === 1
+                  !isInlineDigitalChapter && currentPage === 1
                     ? isIphoneBook
                       ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
                       : isSoftwareBook
@@ -2161,7 +2219,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   handleSelectChapter(2);
                 }}
                 className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                  currentPage === 2
+                  !isInlineDigitalChapter && currentPage === 2
                     ? isIphoneBook
                       ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
                       : isSoftwareBook
@@ -2184,7 +2242,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                   handleSelectChapter(3);
                 }}
                 className={`w-full text-left px-4 py-3 text-xs hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between ${
-                  currentPage === 3
+                  !isInlineDigitalChapter && currentPage === 3
                     ? isIphoneBook
                       ? 'bg-amber-50 text-[#1E3A5F] font-semibold'
                       : isSoftwareBook
@@ -2199,6 +2257,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               {bookMeta.chapters.map((ch) => {
                 const locked = !hasUnlockedFull && ch.startPage > activeSampleEndPage;
                 const isActive =
+                  !isInlineDigitalChapter &&
                   currentPage >= ch.startPage &&
                   (bookMeta.chapters.find((next) => next.startPage > ch.startPage)
                     ?.startPage ?? numPages + 1) > currentPage;
@@ -2335,33 +2394,37 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               })}
               {!isIphoneBook && !isSoftwareBook && (() => {
                 const ch19Unread = !readChapterIds.has(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY);
+                const ch19Active = shortChapterOpen;
                 return (
                   <button
                     type="button"
                     onClick={() => {
-                      setReadChapterIds(
-                        markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY)
-                      );
+                      openCh19Inline();
                       if (typeof window !== 'undefined' && window.innerWidth < 768) {
                         setSidebarOpen(false);
                       }
-                      setShortChapterOpen(true);
                     }}
                     className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
-                      ch19Unread
-                        ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
-                        : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
+                      ch19Active
+                        ? 'bg-blue-50 text-blue-900 font-semibold border-l-4 border-l-[#0B1F4D]'
+                        : ch19Unread
+                          ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                          : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
                     }`}
                   >
                     <div className="min-w-0">
                       <span
                         className={`flex items-center gap-1.5 truncate ${
-                          ch19Unread ? 'font-bold' : 'font-normal'
+                          ch19Unread || ch19Active ? 'font-bold' : 'font-normal'
                         }`}
                       >
                         <Flame
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            ch19Unread ? 'text-amber-600' : 'text-slate-400'
+                            ch19Active
+                              ? 'text-[#0B1F4D]'
+                              : ch19Unread
+                                ? 'text-amber-600'
+                                : 'text-slate-400'
                           }`}
                         />
                         <span className="truncate">
@@ -2370,7 +2433,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       </span>
                       <span
                         className={`block text-[11px] truncate mt-0.5 pl-5 ${
-                          ch19Unread ? 'text-amber-800/80' : 'text-slate-500'
+                          ch19Unread && !ch19Active ? 'text-amber-800/80' : 'text-slate-500'
                         }`}
                       >
                         Diode GR, Rosin Smoke, Thermal &amp; Safe Injection
@@ -2385,7 +2448,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       )}
                       <span
                         className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
-                          ch19Unread
+                          ch19Unread && !ch19Active
                             ? 'font-bold bg-amber-200/80 text-amber-900'
                             : 'font-medium bg-slate-100 text-slate-500'
                         }`}
@@ -2400,39 +2463,45 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 !isSoftwareBook &&
                 HARDWARE_BONUS_CHAPTERS.map((bch) => {
                   const bUnread = !readChapterIds.has(bch.trackerKey);
+                  const bActive = activeBonusChapterId === bch.id;
                   return (
                     <button
                       key={bch.id}
                       type="button"
                       onClick={() => {
-                        setReadChapterIds(markChapterAsRead(bch.trackerKey));
+                        openHardwareBonusInline(bch.id);
                         if (typeof window !== 'undefined' && window.innerWidth < 768) {
                           setSidebarOpen(false);
                         }
-                        setActiveBonusChapterId(bch.id);
                       }}
                       className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
-                        bUnread
-                          ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
-                          : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
+                        bActive
+                          ? 'bg-blue-50 text-blue-900 font-semibold border-l-4 border-l-[#0B1F4D]'
+                          : bUnread
+                            ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                            : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
                       }`}
                     >
                       <div className="min-w-0">
                         <span
                           className={`flex items-center gap-1.5 truncate ${
-                            bUnread ? 'font-bold' : 'font-normal'
+                            bUnread || bActive ? 'font-bold' : 'font-normal'
                           }`}
                         >
                           <BookOpen
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              bUnread ? 'text-amber-600' : 'text-slate-400'
+                              bActive
+                                ? 'text-[#0B1F4D]'
+                                : bUnread
+                                  ? 'text-amber-600'
+                                  : 'text-slate-400'
                             }`}
                           />
                           <span className="truncate">{bch.shortTitleBn}</span>
                         </span>
                         <span
                           className={`block text-[11px] truncate mt-0.5 pl-5 ${
-                            bUnread ? 'text-amber-800/80' : 'text-slate-500'
+                            bUnread && !bActive ? 'text-amber-800/80' : 'text-slate-500'
                           }`}
                         >
                           {bch.titleEn}
@@ -2447,7 +2516,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                         )}
                         <span
                           className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
-                            bUnread
+                            bUnread && !bActive
                               ? 'font-bold bg-amber-200/80 text-amber-900'
                               : 'font-medium bg-slate-100 text-slate-500'
                           }`}
@@ -2461,39 +2530,45 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               {isSoftwareBook &&
                 SOFTWARE_BONUS_CHAPTERS.map((sch) => {
                   const sUnread = !readChapterIds.has(sch.trackerKey);
+                  const sActive = activeSwBonusChapterId === sch.id;
                   return (
                     <button
                       key={sch.id}
                       type="button"
                       onClick={() => {
-                        setReadChapterIds(markChapterAsRead(sch.trackerKey));
+                        openSoftwareBonusInline(sch.id);
                         if (typeof window !== 'undefined' && window.innerWidth < 768) {
                           setSidebarOpen(false);
                         }
-                        setActiveSwBonusChapterId(sch.id);
                       }}
                       className={`w-full text-left px-4 py-3 text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
-                        sUnread
-                          ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
-                          : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
+                        sActive
+                          ? 'bg-emerald-50 text-emerald-950 font-semibold border-l-4 border-l-[#062E2B]'
+                          : sUnread
+                            ? 'bg-amber-50 hover:bg-amber-100/90 text-amber-950 border-l-4 border-l-amber-500 border-y border-y-amber-200/80'
+                            : 'bg-white hover:bg-slate-50 text-slate-800 border-t border-slate-100'
                       }`}
                     >
                       <div className="min-w-0">
                         <span
                           className={`flex items-center gap-1.5 truncate ${
-                            sUnread ? 'font-bold' : 'font-normal'
+                            sUnread || sActive ? 'font-bold' : 'font-normal'
                           }`}
                         >
                           <BookOpen
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              sUnread ? 'text-amber-600' : 'text-slate-400'
+                              sActive
+                                ? 'text-[#062E2B]'
+                                : sUnread
+                                  ? 'text-amber-600'
+                                  : 'text-slate-400'
                             }`}
                           />
                           <span className="truncate">{sch.shortTitleBn}</span>
                         </span>
                         <span
                           className={`block text-[11px] truncate mt-0.5 pl-5 ${
-                            sUnread ? 'text-amber-800/80' : 'text-slate-500'
+                            sUnread && !sActive ? 'text-amber-800/80' : 'text-slate-500'
                           }`}
                         >
                           {sch.titleEn}
@@ -2508,7 +2583,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                         )}
                         <span
                           className={`font-mono text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
-                            sUnread
+                            sUnread && !sActive
                               ? 'font-bold bg-amber-200/80 text-amber-900'
                               : 'font-medium bg-slate-100 text-slate-500'
                           }`}
@@ -2608,7 +2683,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           }`}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {loadingPdf && !showEditorialFrontMatter && (
+          {loadingPdf && !showEditorialFrontMatter && !isInlineDigitalChapter && (
             <div
               className={`min-h-[60vh] flex flex-col items-center justify-center gap-3 ${
                 isFullscreen ? 'text-slate-200' : 'text-slate-600'
@@ -2621,7 +2696,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             </div>
           )}
 
-          {pdfError && !showEditorialFrontMatter && (
+          {pdfError && !showEditorialFrontMatter && !isInlineDigitalChapter && (
             <div className="my-10 mx-auto max-w-md bg-white border border-rose-200 rounded-md p-5 text-center">
               <AlertCircle className="w-6 h-6 text-rose-600 mx-auto mb-2" />
               <p className="text-sm text-rose-800">{pdfError}</p>
@@ -2635,6 +2710,52 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               onJumpToChapter={goToPage}
               hasUnlockedFull={hasUnlockedFull}
               watermarkText={currentWatermarkText}
+            />
+          ) : isSoftwareBook && activeSwBonusChapterId ? (
+            <SoftwareBonusChapterModal
+              variant="inline"
+              chapter={
+                SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === activeSwBonusChapterId) ?? null
+              }
+              allChapters={SOFTWARE_BONUS_CHAPTERS}
+              zoomMultiplier={zoomMultiplier}
+              watermarkText={currentWatermarkText}
+              prevPdfChapterLabel="পূর্ববর্তী: অধ্যায় ১২ (PDF)"
+              onPrevToPdf={() => {
+                const lastSw = SOFTWARE_BOOK_CHAPTERS[SOFTWARE_BOOK_CHAPTERS.length - 1];
+                goToPage(lastSw ? lastSw.startPage : SOFTWARE_TOTAL_BOOK_PAGES);
+              }}
+              onBackToToc={() => goToPage(3)}
+              onNavigate={(nextId) => openSoftwareBonusInline(nextId)}
+              onClose={() => goToPage(3)}
+            />
+          ) : !isSoftwareBook && shortChapterOpen ? (
+            <ShortFindingChapterModal
+              variant="inline"
+              open={shortChapterOpen}
+              zoomMultiplier={zoomMultiplier}
+              watermarkText={currentWatermarkText}
+              onPrevToPdf={() => {
+                const lastHw = BOOK_CHAPTERS[BOOK_CHAPTERS.length - 1];
+                goToPage(lastHw ? lastHw.startPage : TOTAL_BOOK_PAGES);
+              }}
+              onNextToCh20={() => openHardwareBonusInline('ch20')}
+              onBackToToc={() => goToPage(3)}
+              onClose={() => goToPage(3)}
+            />
+          ) : !isSoftwareBook && activeBonusChapterId ? (
+            <HardwareBonusChapterModal
+              variant="inline"
+              chapter={
+                HARDWARE_BONUS_CHAPTERS.find((c) => c.id === activeBonusChapterId) ?? null
+              }
+              allChapters={HARDWARE_BONUS_CHAPTERS}
+              zoomMultiplier={zoomMultiplier}
+              watermarkText={currentWatermarkText}
+              onPrevToCh19={() => openCh19Inline()}
+              onBackToToc={() => goToPage(3)}
+              onNavigate={(nextId) => openHardwareBonusInline(nextId)}
+              onClose={() => goToPage(3)}
             />
           ) : showEditorialFrontMatter ? (
             <EditorialBookFrontMatter
@@ -2654,24 +2775,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                 setReadChapterIds(markChapterAsRead(BUILT_IN_SMD_CHAPTER_KEY));
                 setSmdGuideOpen(true);
               }}
-              onOpenCh19={() => {
-                setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
-                setShortChapterOpen(true);
-              }}
-              onOpenBonusChapter={(chapterId) => {
-                const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
-                if (target) {
-                  setReadChapterIds(markChapterAsRead(target.trackerKey));
-                  setActiveBonusChapterId(target.id);
-                }
-              }}
-              onOpenSoftwareBonusChapter={(chapterId) => {
-                const target = SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
-                if (target) {
-                  setReadChapterIds(markChapterAsRead(target.trackerKey));
-                  setActiveSwBonusChapterId(target.id);
-                }
-              }}
+              onOpenCh19={openCh19Inline}
+              onOpenBonusChapter={openHardwareBonusInline}
+              onOpenSoftwareBonusChapter={openSoftwareBonusInline}
             />
           ) : useChapterScroll && pdfDoc && activeChapterInfo && !loadingPdf && !pdfError ? (
             <PdfChapterScrollViewer
@@ -2824,7 +2930,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           )}
 
           {/* Unified Inline Editorial Prev / Next Chapter-or-Page Footer (All 3 Books) */}
-          {(isIphoneBook || showEditorialFrontMatter || (!loadingPdf && !pdfError)) && (
+          {!isInlineDigitalChapter &&
+            (isIphoneBook || showEditorialFrontMatter || (!loadingPdf && !pdfError)) && (
             <nav
               aria-label="Reading navigation"
               className="mt-6 mx-auto w-full flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCD9CE]"
@@ -2888,6 +2995,26 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                       <Lock className="w-3.5 h-3.5" />
                       <span>পরবর্তী অধ্যায় লক করা</span>
                     </span>
+                  ) : isSoftwareBook ? (
+                    <button
+                      type="button"
+                      onClick={() => openSoftwareBonusInline('sw13')}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white cursor-pointer"
+                      style={{ backgroundColor: bookMeta.accentColor }}
+                    >
+                      <span>পরবর্তী: অধ্যায় ১৩</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  ) : !isIphoneBook ? (
+                    <button
+                      type="button"
+                      onClick={openCh19Inline}
+                      className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white cursor-pointer"
+                      style={{ backgroundColor: bookMeta.accentColor }}
+                    >
+                      <span>পরবর্তী: অধ্যায় ১৯</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -3134,42 +3261,6 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           setSmdInitialQuery('');
         }}
       />
-      <ShortFindingChapterModal
-        open={shortChapterOpen}
-        onClose={() => setShortChapterOpen(false)}
-      />
-      <HardwareBonusChapterModal
-        chapter={
-          activeBonusChapterId
-            ? HARDWARE_BONUS_CHAPTERS.find((c) => c.id === activeBonusChapterId) ?? null
-            : null
-        }
-        allChapters={HARDWARE_BONUS_CHAPTERS}
-        onNavigate={(nextId) => {
-          const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === nextId);
-          if (target) {
-            setReadChapterIds(markChapterAsRead(target.trackerKey));
-            setActiveBonusChapterId(target.id);
-          }
-        }}
-        onClose={() => setActiveBonusChapterId(null)}
-      />
-      <SoftwareBonusChapterModal
-        chapter={
-          activeSwBonusChapterId
-            ? SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === activeSwBonusChapterId) ?? null
-            : null
-        }
-        allChapters={SOFTWARE_BONUS_CHAPTERS}
-        onNavigate={(nextId) => {
-          const target = SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === nextId);
-          if (target) {
-            setReadChapterIds(markChapterAsRead(target.trackerKey));
-            setActiveSwBonusChapterId(target.id);
-          }
-        }}
-        onClose={() => setActiveSwBonusChapterId(null)}
-      />
       <CustomChapterReaderModal
         chapter={activeCustomChapter}
         bookLabel={bookMeta.shortTitle}
@@ -3192,6 +3283,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             targetBookId === IPHONE_BOOK_ITEM_ID
               ? IPHONE_FREE_SAMPLE_END_PAGE
               : FREE_SAMPLE_END_PAGE;
+          setShortChapterOpen(false);
+          setActiveBonusChapterId(null);
+          setActiveSwBonusChapterId(null);
           if (targetBookId !== activeBookId) {
             setActiveBookId(targetBookId);
             setZoomMultiplier(1);
@@ -3213,24 +3307,9 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
           setSmdInitialQuery(filterQuery);
           setSmdGuideOpen(true);
         }}
-        onOpenShortChapter={() => {
-          setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
-          setShortChapterOpen(true);
-        }}
-        onOpenBonusChapter={(chapterId) => {
-          const target = HARDWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
-          if (target) {
-            setReadChapterIds(markChapterAsRead(target.trackerKey));
-            setActiveBonusChapterId(target.id);
-          }
-        }}
-        onOpenSoftwareBonusChapter={(chapterId) => {
-          const target = SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === chapterId);
-          if (target) {
-            setReadChapterIds(markChapterAsRead(target.trackerKey));
-            setActiveSwBonusChapterId(target.id);
-          }
-        }}
+        onOpenShortChapter={openCh19Inline}
+        onOpenBonusChapter={openHardwareBonusInline}
+        onOpenSoftwareBonusChapter={openSoftwareBonusInline}
         onOpenCustomChapter={(ch) => {
           setReadChapterIds(markChapterAsRead(ch.id));
           setActiveCustomChapter(ch);
