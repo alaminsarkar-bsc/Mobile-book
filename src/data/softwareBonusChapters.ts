@@ -10,8 +10,8 @@ import {
 } from '../utils/readChaptersTracker';
 
 import sw13DriverImg from '../assets/images/sw13_driver_bench_1798877142992.jpg';
-import sw15IspImg from '../assets/images/sw15_isp_microscope_1798877143149.jpg';
-import sw15EmmcImg from '../assets/images/sw15_emmc_adapter_1798877143296.jpg';
+import sw15IspImg from '../assets/images/sw15_isp_pinout_real_1798878234756.jpg';
+import sw15EmmcImg from '../assets/images/sw15_bga_socket_real_1798878236504.jpg';
 import sw16IphoneDfuImg from '../assets/images/sw16_iphone_dfu_1798877143555.jpg';
 import sw17RemoteDeskImg from '../assets/images/sw17_remote_desk_1798877144593.jpg';
 import sw19SopDeskImg from '../assets/images/sw19_software_sop_1798877144811.jpg';
@@ -364,8 +364,8 @@ export const SOFTWARE_BONUS_CHAPTERS: SoftwareBonusChapter[] = [
         titleBn: 'ISP Pinout জাম্পারিং — ৬টি মূল লাইন ও ডেড-রিস্ক এড়ানোর কৌশল',
         titleEn: 'In-System Programming (ISP) 6-Line Architecture & Safe Soldering',
         image: sw15IspImg,
-        imageAlt: 'Extreme stereo-microscope photo of four fine copper jumper wires soldered to tiny gold ISP test points next to storage IC',
-        imageCaption: 'চিত্র ১৫.১: মাইক্রোস্কোপে সূক্ষ্ম কপার তার দিয়ে মাদারবোর্ডের ISP টেস্ট পয়েন্টে (CLK/CMD/DAT0/GND) নিরাপদ জাম্পার।',
+        imageAlt: 'Top-down microscope photo of eMMC storage IC ISP pinout with labeled jumper wires: VCC (red), VCCQ (orange), CLK (yellow), CMD (blue), DAT0 (green), and GND (black)',
+        imageCaption: 'চিত্র ১৫.১: আসল ISP পিনআউট জাম্পার ডায়াগ্রাম — VCC (লাল, 2.8–3.3V), VCCQ (কমলা, 1.8V), CLK (হলুদ), CMD (নীল), DAT0 (সবুজ) ও GND (কালো, গ্রাউন্ড শিল্ড)।',
         body:
           'ISP (In-System Programming)-এর মাধ্যমে মাদারবোর্ড থেকে eMMC/UFS আইসি না খুলেই সরাসরি বোর্ডে বসা অবস্থায় রিড-রাইট করা যায়। এতে CPU/RAM-এ অপ্রয়োজনীয় হিট দিতে হয় না এবং ডেটা বা পার্টিশন নিরাপদে ব্যাকআপ নেওয়া যায়।',
         points: [
@@ -383,8 +383,8 @@ export const SOFTWARE_BONUS_CHAPTERS: SoftwareBonusChapter[] = [
         titleBn: 'BGA সকেট প্রোগ্রামিং, Dump Read/Write, RPMB Clean ও UFS LUN0–LUN5',
         titleEn: 'Chip-Off BGA Adapter, Full Dump, RPMB Counter & UFS LUN Map',
         image: sw15EmmcImg,
-        imageAlt: 'Micro-pitch BGA storage chip beside matte black clamshell socket programmer adapter on blue ESD mat',
-        imageCaption: 'চিত্র ১৫.২: বোর্ড থেকে তোলা BGA মেমোরি চিপ এবং ক্ল্যামশেল BGA সকেট প্রোগ্রামিং অ্যাডাপ্টার।',
+        imageAlt: 'Authentic green PCB eMMC/UFS BGA clamshell programming socket adapter with gold spring pogo-pin grid beside inverted BGA storage IC on blue ESD mat',
+        imageCaption: 'চিত্র ১৫.২: অরিজিনাল eMMC/UFS BGA প্রোগ্রামিং সকেট অ্যাডাপ্টার (গোল্ড পোগো-পিন গ্রিডযুক্ত ক্ল্যামশেল ও PCB বেস) এবং পাশে রিবল/রিড করার BGA মেমোরি চিপ।',
         body:
           'ISP-তে UFS অনেক বেশি জটিল (RX/TX ডিফারেনশিয়াল লাইন লাগে)—তাই UFS বা ডেড eMMC বদলানোর সময় চিপ তুলে BGA153 / BGA221 / BGA254 সকেট অ্যাডাপ্টারে বসানো সবচেয়ে নির্ভরযোগ্য।',
         points: [
