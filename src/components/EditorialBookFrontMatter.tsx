@@ -19,11 +19,20 @@ import {
   type BookId,
 } from '../types/bookStore';
 import { HARDWARE_BONUS_CHAPTERS } from '../data/hardwareBonusChapters';
+import { SOFTWARE_BONUS_CHAPTERS } from '../data/softwareBonusChapters';
 
 // Exact digital bonus equivalent pages added on top of the 308-page original Hardware PDF:
 // Ch 02.1 SMD Guide (10p) + Ch 19 Short Finding (12p) + Ch 20 (14p) + Ch 21 (13p) + Ch 22 (15p) + Ch 23 (11p) + Ch 24 (12p) = 87p
 const HARDWARE_BONUS_EQUIV_PAGES = 87;
 const HARDWARE_COMBINED_EQUIV_PAGES = TOTAL_BOOK_PAGES + HARDWARE_BONUS_EQUIV_PAGES;
+
+// Exact digital bonus equivalent pages added on top of the 26-page original Software PDF (Ch 13–20):
+const SOFTWARE_BONUS_EQUIV_PAGES = SOFTWARE_BONUS_CHAPTERS.reduce(
+  (sum, ch) => sum + ch.equivalentPages,
+  0
+);
+const SOFTWARE_COMBINED_EQUIV_PAGES =
+  SOFTWARE_TOTAL_BOOK_PAGES + SOFTWARE_BONUS_EQUIV_PAGES;
 
 interface EditorialBookFrontMatterProps {
   bookId: BookId;
@@ -38,6 +47,7 @@ interface EditorialBookFrontMatterProps {
   onOpenSmdGuide?: () => void;
   onOpenCh19?: () => void;
   onOpenBonusChapter?: (chapterId: string) => void;
+  onOpenSoftwareBonusChapter?: (chapterId: string) => void;
 }
 
 const BOOK_COPY = {
@@ -87,8 +97,11 @@ const BOOK_COPY = {
     subtitleBn:
       'বেসিক ফান্ডামেন্টাল থেকে ADB, Fastboot, ফ্ল্যাশিং, ১০টি ব্র্যান্ডের টেকনিক, ১১টি প্রফেশনাল টুল, সব CPU-এর ধাপে ধাপে IMEI/Baseband রিপেয়ার, সব লক (FRP, Mi, KG, MDM, iCloud) এবং ডেড বুট সমাধান।',
     stats: [
-      { value: '১২টি', label: 'সম্পূর্ণ অধ্যায়' },
-      { value: String(SOFTWARE_TOTAL_BOOK_PAGES), label: 'মূল PDF পৃষ্ঠা' },
+      { value: '২০টি', label: 'সম্পূর্ণ অধ্যায় (১২+৮)' },
+      {
+        value: `~${SOFTWARE_COMBINED_EQUIV_PAGES}`,
+        label: `পৃষ্ঠা (${SOFTWARE_TOTAL_BOOK_PAGES}+${SOFTWARE_BONUS_EQUIV_PAGES})`,
+      },
       { value: '১০+', label: 'ব্র্যান্ড ও CPU' },
     ],
     authorName: 'MD Al Amin Sarkar',
@@ -96,17 +109,18 @@ const BOOK_COPY = {
     prefaceTitle: 'সফটওয়্যার সার্ভিসিং, ফ্ল্যাশিং ও ডেড বুট সমাধানের রোডম্যাপ',
     prefaceParagraphs: [
       'আধুনিক মোবাইল সার্ভিসিংয়ে সফটওয়্যার সমস্যা মানেই শুধু ফ্ল্যাশ করে দেওয়া নয়। ভুল ফাইল বা ভুল মোড নির্বাচন করলে একটি ভালো ফোনও ডেড বুট বা Unknown Baseband হয়ে যেতে পারে।',
-      'এই ১২ অধ্যায়ের প্র্যাকটিক্যাল ম্যানুয়ালে অ্যান্ড্রয়েডের প্রতিটি বুট মোড (Recovery, Fastboot, Download, EDL, BROM), ফার্মওয়্যার ফাইল ফরম্যাট (Scatter, XML, OFP, PAC, Samsung AP/BL/CP/CSC), সকল প্রধান CPU-এর ধাপে ধাপে IMEI/Baseband ওয়ার্কফ্লো এবং iPhone iOS রিস্টোর সমাধান পরিষ্কারভাবে দেওয়া হয়েছে।',
-      'গুরুত্বপূর্ণ সতর্কতা: যেকোনো FRP, Screen Lock, Mi Account, KG/MDM বা iCloud সার্ভিস কেবল বৈধ মালিকানা যাচাই সাপেক্ষেই সম্পন্ন করুন।',
+      'এই সম্পূর্ণ ২০ অধ্যায়ের প্রফেশনাল বইটিতে মূল ২৬ পৃষ্ঠার PDF ম্যানুয়াল (অধ্যায় ০১–১২)-এর পাশাপাশি ৮টি নতুন ডিজিটাল আপডেট অধ্যায় (~৭০ পৃষ্ঠা সমমান: অধ্যায় ১৩–২০) যুক্ত করা হয়েছে—মোট প্রায় ৯৬ পৃষ্ঠা সমমান।',
+      'গুরুত্বপূর্ণ সতর্কতা: যেকোনো FRP, Screen Lock, Mi Account, KG/MDM, Carrier Lock বা iCloud সার্ভিস কেবল বৈধ মালিকানা যাচাই সাপেক্ষেই সম্পন্ন করুন।',
     ],
     prefacePoints: [
       'অধ্যায় ০১–০৩: সফটওয়্যার ফান্ডামেন্টাল, ডায়াগনোসিস, ADB ও Fastboot কমান্ড।',
-      'অধ্যায় ০৪–০৬: ফার্মওয়্যার ফ্ল্যাশিং, ১০টি ব্র্যান্ড ও ১১টি ফ্রি/পেইড প্রো টুল।',
-      'অধ্যায় ০৭–০৮: GPT পার্টিশন, ডেড বুট, EDL/Preloader ও iPhone iOS/DFU এরর ফিক্স।',
+      'অধ্যায় ০৪–০৮: ফার্মওয়্যার ফ্ল্যাশিং, ১০টি ব্র্যান্ড, প্রো টুল, ডেড বুট ও iPhone iOS এরর ফিক্স।',
       'অধ্যায় ০৯–১২: সব CPU-এর IMEI/Baseband, লক সার্ভিসিং ও শুরু-থেকে-শেষ মাস্টার সিকোয়েন্স।',
+      'অধ্যায় ১৩–১৬ (নতুন · ~৩৭ পৃষ্ঠা): ড্রাইভার/UsbDk, A/B Slot ও Root, ISP/eMMC/UFS/RPMB এবং Carrier/SIM ও iOS Ramdisk।',
+      'অধ্যায় ১৭–২০ (নতুন · ~৩৩ পৃষ্ঠা): রিমোট সার্ভিসিং/সার্ভার অথ, ডেটা রিকভারি ও Logcat, SOP/লিগ্যাল/প্রাইসিং ও Samsung CSC/HyperOS/Android 14–16 FRP।',
     ],
-    tocTitle: 'Table of Contents (অধ্যায় ০১ – ১২)',
-    tocCountLabel: 'মোট ১২টি অধ্যায় · ২৬ পৃষ্ঠা',
+    tocTitle: 'Table of Contents (অধ্যায় ০১ – ২০)',
+    tocCountLabel: `২০টি অধ্যায় · ${SOFTWARE_TOTAL_BOOK_PAGES} PDF + ${SOFTWARE_BONUS_EQUIV_PAGES} আপডেট (~${SOFTWARE_COMBINED_EQUIV_PAGES} পৃষ্ঠা)`,
   },
 } as const;
 
@@ -123,6 +137,7 @@ export const EditorialBookFrontMatter: React.FC<EditorialBookFrontMatterProps> =
   onOpenSmdGuide,
   onOpenCh19,
   onOpenBonusChapter,
+  onOpenSoftwareBonusChapter,
 }) => {
   const isSoftware = bookId === SOFTWARE_BOOK_ITEM_ID;
   const copy = isSoftware ? BOOK_COPY[SOFTWARE_BOOK_ITEM_ID] : BOOK_COPY[BOOK_ITEM_ID];
@@ -504,6 +519,37 @@ export const EditorialBookFrontMatter: React.FC<EditorialBookFrontMatterProps> =
                     </button>
                   );
                 })}
+
+              {isSoftware &&
+                onOpenSoftwareBonusChapter &&
+                SOFTWARE_BONUS_CHAPTERS.map((sch) => (
+                  <button
+                    key={sch.id}
+                    type="button"
+                    onClick={() => onOpenSoftwareBonusChapter(sch.id)}
+                    className="w-full py-3.5 flex items-start justify-between gap-4 text-left transition-colors px-2 -mx-2 rounded hover:bg-[#EDF6F5]/70 cursor-pointer"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="font-mono text-xs font-bold tabular-nums mt-0.5 shrink-0 text-[#062E2B]">
+                        {sch.number}.
+                      </span>
+                      <div className="min-w-0">
+                        <span className="block text-sm sm:text-[15px] font-semibold text-[#18181B] leading-snug">
+                          {sch.titleBn}
+                        </span>
+                        <span className="block text-xs text-[#6B6B74] mt-0.5 leading-relaxed">
+                          {sch.category} · {sch.titleEn}
+                        </span>
+                        <span className="block text-xs text-[#52525B] mt-1 leading-relaxed">
+                          {sch.topicsSummary}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs text-[#062E2B] font-semibold shrink-0 tabular-nums mt-0.5 whitespace-nowrap">
+                      ~{sch.equivalentPages} P
+                    </span>
+                  </button>
+                ))}
             </div>
           </section>
         )}

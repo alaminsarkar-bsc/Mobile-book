@@ -23,6 +23,7 @@ import {
 } from '../types/bookStore';
 import type { BookChapterRecord } from '../types/bookCms';
 import { HARDWARE_BONUS_CHAPTERS } from '../data/hardwareBonusChapters';
+import { SOFTWARE_BONUS_CHAPTERS } from '../data/softwareBonusChapters';
 
 interface SmdSearchEntry {
   id: string;
@@ -188,6 +189,16 @@ type SearchResultItem =
     }
   | {
       key: string;
+      kind: 'sw_bonus';
+      chapterId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      bookLabel: string;
+      score: number;
+    }
+  | {
+      key: string;
       kind: 'builtin';
       bookId: BookId;
       bookLabel: string;
@@ -237,6 +248,7 @@ interface UniversalBookSearchModalProps {
   onOpenSmdGuide: (filterQuery: string) => void;
   onOpenShortChapter?: () => void;
   onOpenBonusChapter?: (chapterId: string) => void;
+  onOpenSoftwareBonusChapter?: (chapterId: string) => void;
   onOpenCustomChapter: (chapter: BookChapterRecord) => void;
 }
 
@@ -250,6 +262,7 @@ export const UniversalBookSearchModal: React.FC<UniversalBookSearchModalProps> =
   onOpenSmdGuide,
   onOpenShortChapter,
   onOpenBonusChapter,
+  onOpenSoftwareBonusChapter,
   onOpenCustomChapter,
 }) => {
   const [query, setQuery] = useState('');
@@ -404,6 +417,36 @@ export const UniversalBookSearchModal: React.FC<UniversalBookSearchModalProps> =
             accent: '#062E2B',
             locked: !unlocked && ch.startPage > FREE_SAMPLE_END_PAGE,
             score,
+          });
+        }
+      }
+      for (const sch of SOFTWARE_BONUS_CHAPTERS) {
+        const secText = sch.sections
+          .map(
+            (s) =>
+              `${s.titleBn} ${s.titleEn} ${s.body} ${s.points.join(' ')} ${(s.commands ?? [])
+                .map((c) => `${c.label} ${c.command} ${c.note}`)
+                .join(' ')}`
+          )
+          .join(' ');
+        const tblText = sch.tables
+          .map((t) => `${t.title} ${t.headers.join(' ')} ${t.rows.flat().join(' ')}`)
+          .join(' ');
+        const hay = `${sch.number} ${sch.category} ${sch.titleBn} ${sch.titleEn} ${sch.topicsSummary} ${sch.searchKeywords} ${secText} ${tblText}`;
+        const score = scoreText(
+          hay,
+          `${sch.titleBn} ${sch.titleEn} ${sch.searchKeywords}`
+        );
+        if (score > 0) {
+          list.push({
+            key: `sw-bonus-${sch.id}`,
+            kind: 'sw_bonus',
+            chapterId: sch.id,
+            title: sch.titleBn,
+            subtitle: `${sch.titleEn} · ${sch.topicsSummary}`,
+            badge: `CH ${sch.number} · NEW`,
+            bookLabel: 'Software Book',
+            score: score + 2,
           });
         }
       }
@@ -686,6 +729,39 @@ export const UniversalBookSearchModal: React.FC<UniversalBookSearchModalProps> =
                       </div>
                     </div>
                     <span className="px-2 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold shrink-0">
+                      খুলুন
+                    </span>
+                  </button>
+                );
+              }
+
+              if (item.kind === 'sw_bonus') {
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenSoftwareBonusChapter?.(item.chapterId);
+                    }}
+                    className="w-full text-left px-4 py-3 hover:bg-teal-50/70 transition-colors flex items-start justify-between gap-3 cursor-pointer"
+                  >
+                    <div className="min-w-0 flex items-start gap-2.5">
+                      <span className="w-8 h-8 rounded-lg bg-[#EDF6F5] border border-[#BCD9D6] text-[#062E2B] flex items-center justify-center shrink-0 mt-0.5">
+                        <Smartphone className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
+                          <span className="font-bold text-amber-700">{item.badge}</span>
+                          <span className="text-slate-500">· {item.bookLabel}</span>
+                        </div>
+                        <p className="text-sm font-bold text-slate-900 truncate mt-0.5">
+                          {item.title}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">{item.subtitle}</p>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-[#062E2B] text-white text-[10px] font-bold shrink-0">
                       খুলুন
                     </span>
                   </button>

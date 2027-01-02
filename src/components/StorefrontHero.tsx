@@ -34,7 +34,10 @@ import {
 import { useLanguage } from '../i18n/LanguageContext';
 import { fetchAllPublishedBookChapters } from '../services/bookCmsService';
 import type { BookChapterRecord } from '../types/bookCms';
-import { BUILT_IN_HARDWARE_UPDATE_KEYS } from '../utils/readChaptersTracker';
+import {
+  BUILT_IN_HARDWARE_UPDATE_KEYS,
+  BUILT_IN_SOFTWARE_UPDATE_KEYS,
+} from '../utils/readChaptersTracker';
 
 interface StorefrontHeroProps {
   selectedBookId: BookId;
@@ -104,7 +107,11 @@ export const StorefrontHero: React.FC<StorefrontHeroProps> = ({
 
   const extraChaptersCount = useMemo(() => {
     const builtInExtra =
-      selectedBookId === BOOK_ITEM_ID ? BUILT_IN_HARDWARE_UPDATE_KEYS.length : 0;
+      selectedBookId === BOOK_ITEM_ID
+        ? BUILT_IN_HARDWARE_UPDATE_KEYS.length
+        : selectedBookId === SOFTWARE_BOOK_ITEM_ID
+          ? BUILT_IN_SOFTWARE_UPDATE_KEYS.length
+          : 0;
     const cmsExtra = cmsChapters.filter((ch) => ch.bookId === selectedBookId).length;
     return builtInExtra + cmsExtra;
   }, [cmsChapters, selectedBookId]);

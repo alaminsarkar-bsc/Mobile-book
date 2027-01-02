@@ -19,6 +19,26 @@ export const BUILT_IN_HARDWARE_UPDATE_KEYS = [
   BUILT_IN_CH24_KEY,
 ] as const;
 
+export const BUILT_IN_SW_CH13_KEY = 'builtin-sw-ch-13-drivers-usbdk-ports';
+export const BUILT_IN_SW_CH14_KEY = 'builtin-sw-ch-14-ab-slot-root-integrity';
+export const BUILT_IN_SW_CH15_KEY = 'builtin-sw-ch-15-isp-jtag-emmc-ufs';
+export const BUILT_IN_SW_CH16_KEY = 'builtin-sw-ch-16-carrier-lock-ios-ramdisk';
+export const BUILT_IN_SW_CH17_KEY = 'builtin-sw-ch-17-remote-auth-tools';
+export const BUILT_IN_SW_CH18_KEY = 'builtin-sw-ch-18-fbe-debloat-logcat';
+export const BUILT_IN_SW_CH19_KEY = 'builtin-sw-ch-19-sop-legal-pricing';
+export const BUILT_IN_SW_CH20_KEY = 'builtin-sw-ch-20-csc-firmware-hyperos-frp';
+
+export const BUILT_IN_SOFTWARE_UPDATE_KEYS = [
+  BUILT_IN_SW_CH13_KEY,
+  BUILT_IN_SW_CH14_KEY,
+  BUILT_IN_SW_CH15_KEY,
+  BUILT_IN_SW_CH16_KEY,
+  BUILT_IN_SW_CH17_KEY,
+  BUILT_IN_SW_CH18_KEY,
+  BUILT_IN_SW_CH19_KEY,
+  BUILT_IN_SW_CH20_KEY,
+] as const;
+
 export function getReadChapterIds(): Set<string> {
   if (typeof window === 'undefined') return new Set();
   try {

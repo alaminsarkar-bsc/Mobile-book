@@ -23,12 +23,15 @@ import { QuickShareLinkButton } from './QuickShareLinkButton';
 import { SmdComponentsGuideModal } from './SmdComponentsGuideModal';
 import { ShortFindingChapterModal } from './ShortFindingChapterModal';
 import { HardwareBonusChapterModal } from './HardwareBonusChapterModal';
+import { SoftwareBonusChapterModal } from './SoftwareBonusChapterModal';
 import { CustomChapterReaderModal } from './CustomChapterReaderModal';
 import { HARDWARE_BONUS_CHAPTERS } from '../data/hardwareBonusChapters';
+import { SOFTWARE_BONUS_CHAPTERS } from '../data/softwareBonusChapters';
 import {
   BUILT_IN_HARDWARE_UPDATE_KEYS,
   BUILT_IN_SHORT_HUNTING_CHAPTER_KEY,
   BUILT_IN_SMD_CHAPTER_KEY,
+  BUILT_IN_SOFTWARE_UPDATE_KEYS,
   getReadChapterIds,
   markChapterAsRead,
   subscribeReadChapters,
@@ -90,6 +93,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
   const [smdGuideOpen, setSmdGuideOpen] = useState(false);
   const [shortChapterOpen, setShortChapterOpen] = useState(false);
   const [activeBonusChapterId, setActiveBonusChapterId] = useState<string | null>(null);
+  const [activeSwBonusChapterId, setActiveSwBonusChapterId] = useState<string | null>(null);
   const [cmsChapters, setCmsChapters] = useState<BookChapterRecord[]>([]);
   const [customBooks, setCustomBooks] = useState<CustomBookRecord[]>([]);
   const [activeCmsChapter, setActiveCmsChapter] = useState<BookChapterRecord | null>(null);
@@ -127,8 +131,11 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
 
   const extraChaptersCount = useMemo(
     () =>
-      (selectedBookId === BOOK_ITEM_ID ? BUILT_IN_HARDWARE_UPDATE_KEYS.length : 0) +
-      currentBookCmsChapters.length,
+      (selectedBookId === BOOK_ITEM_ID
+        ? BUILT_IN_HARDWARE_UPDATE_KEYS.length
+        : selectedBookId === SOFTWARE_BOOK_ITEM_ID
+          ? BUILT_IN_SOFTWARE_UPDATE_KEYS.length
+          : 0) + currentBookCmsChapters.length,
     [selectedBookId, currentBookCmsChapters]
   );
 
@@ -231,7 +238,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 }`}
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>Software (12 CH)</span>
+                <span>Software (20 CH)</span>
               </button>
               <button
                 type="button"
@@ -275,7 +282,7 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                 isIphone
                   ? 'iPhone Diagnosis & Micro-Soldering — সম্পূর্ণ সূচিপত্র'
                   : isSoftware
-                    ? 'Software Book — সম্পূর্ণ সূচিপত্র (12 Chapters)'
+                    ? 'Software Book — সম্পূর্ণ সূচিপত্র (20 Chapters)'
                     : 'Hardware Book — সম্পূর্ণ সূচিপত্র (18 Chapters)'
               }
               subtitle="Al Amin Hardware Academy · অধ্যায়ভিত্তিক সিলেবাস"
@@ -544,6 +551,73 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
                         Unlock with Token
                       </button>
                     )}
+                  </div>
+                </div>
+              );
+            })}
+            {SOFTWARE_BONUS_CHAPTERS.filter(
+              (sch) => swCategory === 'All' || sch.category === swCategory
+            ).map((sch) => {
+              const sUnread = !readChapterIds.has(sch.trackerKey);
+              return (
+                <div
+                  key={sch.id}
+                  className={`rounded-md p-5 flex flex-col justify-between transition-colors border ${
+                    sUnread
+                      ? 'bg-amber-50/70 border-amber-300 border-l-4 border-l-amber-500 hover:border-amber-400'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono text-slate-500 mb-2.5">
+                      <span
+                        className={`font-semibold uppercase inline-flex items-center gap-1.5 ${
+                          sUnread ? 'text-amber-800' : 'text-emerald-700'
+                        }`}
+                      >
+                        {sUnread && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            NEW
+                          </span>
+                        )}
+                        {sch.category}
+                      </span>
+                      <span className="tabular-nums">
+                        {sch.imageCount > 0 ? `${sch.imageCount} PIC · ` : ''}~{sch.equivalentPages} P
+                      </span>
+                    </div>
+
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug mb-1">
+                      {sch.titleBn}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-500 mb-3">
+                      {sch.titleEn}
+                    </p>
+                    <p className="text-sm text-slate-600 leading-relaxed mb-4">
+                      {sch.topicsSummary}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 pt-3.5 border-t border-slate-200/80 flex items-center justify-between text-xs gap-2">
+                    <span className="font-mono text-slate-500 tabular-nums">
+                      CHAPTER {sch.number} · {sch.sections.length} Sections
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReadChapterIds(markChapterAsRead(sch.trackerKey));
+                        setActiveSwBonusChapterId(sch.id);
+                      }}
+                      className={`inline-flex items-center gap-1.5 font-semibold cursor-pointer ${
+                        sUnread
+                          ? 'text-amber-900 hover:text-amber-950'
+                          : 'text-[#062E2B] hover:text-emerald-700'
+                      }`}
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>অধ্যায় পড়ুন</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -1042,6 +1116,22 @@ export const ChapterSyllabus: React.FC<ChapterSyllabusProps> = ({
           }
         }}
         onClose={() => setActiveBonusChapterId(null)}
+      />
+      <SoftwareBonusChapterModal
+        chapter={
+          activeSwBonusChapterId
+            ? SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === activeSwBonusChapterId) ?? null
+            : null
+        }
+        allChapters={SOFTWARE_BONUS_CHAPTERS}
+        onNavigate={(nextId) => {
+          const target = SOFTWARE_BONUS_CHAPTERS.find((c) => c.id === nextId);
+          if (target) {
+            setReadChapterIds(markChapterAsRead(target.trackerKey));
+            setActiveSwBonusChapterId(target.id);
+          }
+        }}
+        onClose={() => setActiveSwBonusChapterId(null)}
       />
       <CustomChapterReaderModal
         chapter={activeCmsChapter}
