@@ -886,7 +886,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   // 2-finger pinch zoom (touchscreens) + Ctrl/Cmd+Wheel pinch zoom (laptop trackpads)
   useEffect(() => {
     const scroller = viewportScrollRef.current;
-    if (!scroller || !canReadCurrent || loadingPdf || pdfError) return;
+    if (!scroller || !canReadCurrent || loadingPdf || pdfError || isInlineDigitalChapter) return;
 
     const clampZoom = (z: number) => Math.max(0.5, Math.min(4, Number(z.toFixed(2))));
 
@@ -1018,7 +1018,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       scroller.removeEventListener('touchcancel', finishPinch);
       scroller.removeEventListener('wheel', onWheel);
     };
-  }, [canReadCurrent, loadingPdf, pdfError]);
+  }, [canReadCurrent, loadingPdf, pdfError, isInlineDigitalChapter]);
 
   const openCh19Inline = useCallback(() => {
     setReadChapterIds(markChapterAsRead(BUILT_IN_SHORT_HUNTING_CHAPTER_KEY));
@@ -1029,7 +1029,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
     setActiveBonusChapterId(null);
     setActiveSwBonusChapterId(null);
     setShortChapterOpen(true);
-    viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    viewportScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [activeBookId]);
 
   const openHardwareBonusInline = useCallback(
@@ -1044,7 +1044,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       setShortChapterOpen(false);
       setActiveSwBonusChapterId(null);
       setActiveBonusChapterId(target.id);
-      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      viewportScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     },
     [activeBookId]
   );
@@ -1061,7 +1061,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       setShortChapterOpen(false);
       setActiveBonusChapterId(null);
       setActiveSwBonusChapterId(target.id);
-      viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      viewportScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     },
     [activeBookId]
   );
@@ -1080,11 +1080,154 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
       }
       setCurrentPage(clamped);
       if (!opts?.scrollToSheet) {
-        viewportScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        viewportScrollRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       }
     },
     [maxAllowedPage]
   );
+
+  const swBonusIndex = useMemo(
+    () =>
+      isSoftwareBook && activeSwBonusChapterId
+        ? SOFTWARE_BONUS_CHAPTERS.findIndex((c) => c.id === activeSwBonusChapterId)
+        : -1,
+    [isSoftwareBook, activeSwBonusChapterId]
+  );
+
+  const hwBonusIndex = useMemo(
+    () =>
+      !isSoftwareBook && !isIphoneBook && activeBonusChapterId
+        ? HARDWARE_BONUS_CHAPTERS.findIndex((c) => c.id === activeBonusChapterId)
+        : -1,
+    [isSoftwareBook, isIphoneBook, activeBonusChapterId]
+  );
+
+  const canGoPrevNav = isInlineDigitalChapter || currentPage > 1;
+
+  const canGoNextNav = useMemo(() => {
+    if (isSoftwareBook && swBonusIndex >= 0) {
+      return swBonusIndex < SOFTWARE_BONUS_CHAPTERS.length - 1;
+    }
+    if (!isSoftwareBook && !isIphoneBook && shortChapterOpen) {
+      return HARDWARE_BONUS_CHAPTERS.length > 0;
+    }
+    if (!isSoftwareBook && !isIphoneBook && hwBonusIndex >= 0) {
+      return hwBonusIndex < HARDWARE_BONUS_CHAPTERS.length - 1;
+    }
+    if (currentPage < maxAllowedPage) return true;
+    if (hasUnlockedFull && currentPage >= numPages) {
+      if (isSoftwareBook) return SOFTWARE_BONUS_CHAPTERS.length > 0;
+      if (!isIphoneBook) return true;
+    }
+    return false;
+  }, [
+    isSoftwareBook,
+    isIphoneBook,
+    swBonusIndex,
+    hwBonusIndex,
+    shortChapterOpen,
+    currentPage,
+    maxAllowedPage,
+    hasUnlockedFull,
+    numPages,
+  ]);
+
+  const inlineNavStatusLabel = useMemo(() => {
+    if (isSoftwareBook && swBonusIndex >= 0) {
+      return `CH ${SOFTWARE_BONUS_CHAPTERS[swBonusIndex].number} / 20`;
+    }
+    if (!isSoftwareBook && !isIphoneBook && shortChapterOpen) {
+      return 'CH 19 / 24';
+    }
+    if (!isSoftwareBook && !isIphoneBook && hwBonusIndex >= 0) {
+      return `CH ${HARDWARE_BONUS_CHAPTERS[hwBonusIndex].number} / 24`;
+    }
+    return null;
+  }, [isSoftwareBook, isIphoneBook, swBonusIndex, hwBonusIndex, shortChapterOpen]);
+
+  const handlePrevNav = useCallback(() => {
+    if (isSoftwareBook && swBonusIndex >= 0) {
+      if (swBonusIndex > 0) {
+        openSoftwareBonusInline(SOFTWARE_BONUS_CHAPTERS[swBonusIndex - 1].id);
+      } else {
+        const lastSw = SOFTWARE_BOOK_CHAPTERS[SOFTWARE_BOOK_CHAPTERS.length - 1];
+        goToPage(useChapterScroll ? (lastSw?.startPage ?? numPages) : numPages);
+      }
+      return;
+    }
+    if (!isSoftwareBook && !isIphoneBook && shortChapterOpen) {
+      const lastHw = BOOK_CHAPTERS[BOOK_CHAPTERS.length - 1];
+      goToPage(useChapterScroll ? (lastHw?.startPage ?? numPages) : numPages);
+      return;
+    }
+    if (!isSoftwareBook && !isIphoneBook && hwBonusIndex >= 0) {
+      if (hwBonusIndex > 0) {
+        openHardwareBonusInline(HARDWARE_BONUS_CHAPTERS[hwBonusIndex - 1].id);
+      } else {
+        openCh19Inline();
+      }
+      return;
+    }
+    setShowOriginalFrontMatter(false);
+    goToPage(currentPage - 1);
+  }, [
+    isSoftwareBook,
+    isIphoneBook,
+    swBonusIndex,
+    hwBonusIndex,
+    shortChapterOpen,
+    useChapterScroll,
+    numPages,
+    currentPage,
+    openSoftwareBonusInline,
+    openHardwareBonusInline,
+    openCh19Inline,
+    goToPage,
+  ]);
+
+  const handleNextNav = useCallback(() => {
+    if (isSoftwareBook && swBonusIndex >= 0) {
+      if (swBonusIndex < SOFTWARE_BONUS_CHAPTERS.length - 1) {
+        openSoftwareBonusInline(SOFTWARE_BONUS_CHAPTERS[swBonusIndex + 1].id);
+      }
+      return;
+    }
+    if (!isSoftwareBook && !isIphoneBook && shortChapterOpen) {
+      if (HARDWARE_BONUS_CHAPTERS.length > 0) {
+        openHardwareBonusInline(HARDWARE_BONUS_CHAPTERS[0].id);
+      }
+      return;
+    }
+    if (!isSoftwareBook && !isIphoneBook && hwBonusIndex >= 0) {
+      if (hwBonusIndex < HARDWARE_BONUS_CHAPTERS.length - 1) {
+        openHardwareBonusInline(HARDWARE_BONUS_CHAPTERS[hwBonusIndex + 1].id);
+      }
+      return;
+    }
+    if (isSoftwareBook && hasUnlockedFull && currentPage >= numPages && SOFTWARE_BONUS_CHAPTERS.length > 0) {
+      openSoftwareBonusInline(SOFTWARE_BONUS_CHAPTERS[0].id);
+      return;
+    }
+    if (!isSoftwareBook && !isIphoneBook && hasUnlockedFull && currentPage >= numPages) {
+      openCh19Inline();
+      return;
+    }
+    setShowOriginalFrontMatter(false);
+    goToPage(currentPage + 1);
+  }, [
+    isSoftwareBook,
+    isIphoneBook,
+    swBonusIndex,
+    hwBonusIndex,
+    shortChapterOpen,
+    hasUnlockedFull,
+    currentPage,
+    numPages,
+    openSoftwareBonusInline,
+    openHardwareBonusInline,
+    openCh19Inline,
+    goToPage,
+  ]);
 
   const handleVisibleScrollPage = useCallback((pageNum: number) => {
     setCurrentPage((prev) => (prev === pageNum ? prev : pageNum));
@@ -1102,14 +1245,14 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         return;
       }
       if (e.key === 'ArrowRight') {
-        goToPage(currentPage + 1);
+        handleNextNav();
       } else if (e.key === 'ArrowLeft') {
-        goToPage(currentPage - 1);
+        handlePrevNav();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canReadCurrent, currentPage, goToPage]);
+  }, [canReadCurrent, handleNextNav, handlePrevNav]);
 
   // Works reliably across Android Chrome, iOS Safari (CSS fixed full-viewport fallback), and Desktop
   const toggleFullscreen = async () => {
@@ -1438,8 +1581,19 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
   }
 
   const showToolbars = !(isFullscreen && immersiveChromeHidden);
-  const progressPercent =
-    numPages > 0 ? Math.min(100, Math.round((currentPage / numPages) * 100)) : 0;
+  const progressPercent = isSoftwareBook && swBonusIndex >= 0
+    ? Math.min(100, Math.round(((13 + swBonusIndex) / 20) * 100))
+    : !isSoftwareBook && !isIphoneBook && shortChapterOpen
+      ? Math.round((19 / 24) * 100)
+      : !isSoftwareBook && !isIphoneBook && hwBonusIndex >= 0
+        ? Math.min(100, Math.round(((20 + hwBonusIndex) / 24) * 100))
+        : isSoftwareBook && SOFTWARE_BONUS_CHAPTERS.length > 0 && numPages > 0
+          ? Math.min(60, Math.round((currentPage / numPages) * 60))
+          : !isSoftwareBook && !isIphoneBook && numPages > 0
+            ? Math.min(75, Math.round((currentPage / numPages) * 75))
+            : numPages > 0
+              ? Math.min(100, Math.round((currentPage / numPages) * 100))
+              : 0;
   const currentWatermarkText =
     activeToken && canTokenAccessBook(activeToken, activeBookId)
       ? `LICENSED · ${activeToken.tokenCode} · ${activeToken.label}`
@@ -1550,53 +1704,65 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={!canGoPrevNav}
+                  onClick={handlePrevNav}
                   className={`h-9 w-9 inline-flex items-center justify-center border rounded-md disabled:opacity-40 cursor-pointer ${
                     isFullscreen
                       ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                   }`}
-                  title="Previous Page"
-                  aria-label="Previous Page"
+                  title={isInlineDigitalChapter ? 'Previous Chapter' : 'Previous Page'}
+                  aria-label={isInlineDigitalChapter ? 'Previous Chapter' : 'Previous Page'}
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <form
-                  onSubmit={handleJumpSubmit}
-                  className="flex items-center gap-1.5 text-xs font-mono"
-                >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={pageJumpInput}
-                    onChange={(e) => setPageJumpInput(e.target.value)}
-                    className={`h-9 w-12 text-center border rounded-md text-xs font-mono tabular-nums ${
-                      isFullscreen
-                        ? 'border-slate-700 bg-slate-800 text-white'
-                        : 'border-slate-300 bg-white text-slate-900'
-                    }`}
-                    aria-label="Page number"
-                  />
+                {inlineNavStatusLabel ? (
                   <span
-                    className={`tabular-nums ${
-                      isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                    className={`h-9 px-2.5 inline-flex items-center rounded-md border text-xs font-mono font-semibold tabular-nums whitespace-nowrap ${
+                      isFullscreen
+                        ? 'border-slate-700 bg-slate-800 text-amber-300'
+                        : 'border-slate-200 bg-slate-50 text-slate-800'
                     }`}
                   >
-                    / {numPages}
+                    {inlineNavStatusLabel}
                   </span>
-                </form>
+                ) : (
+                  <form
+                    onSubmit={handleJumpSubmit}
+                    className="flex items-center gap-1.5 text-xs font-mono"
+                  >
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={pageJumpInput}
+                      onChange={(e) => setPageJumpInput(e.target.value)}
+                      className={`h-9 w-12 text-center border rounded-md text-xs font-mono tabular-nums ${
+                        isFullscreen
+                          ? 'border-slate-700 bg-slate-800 text-white'
+                          : 'border-slate-300 bg-white text-slate-900'
+                      }`}
+                      aria-label="Page number"
+                    />
+                    <span
+                      className={`tabular-nums ${
+                        isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                      }`}
+                    >
+                      / {numPages}
+                    </span>
+                  </form>
+                )}
                 <button
                   type="button"
-                  disabled={currentPage >= maxAllowedPage}
-                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={!canGoNextNav}
+                  onClick={handleNextNav}
                   className={`h-9 w-9 inline-flex items-center justify-center border rounded-md disabled:opacity-40 cursor-pointer ${
                     isFullscreen
                       ? 'border-slate-700 bg-slate-800 hover:bg-slate-700 text-white'
                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
                   }`}
-                  title="Next Page"
-                  aria-label="Next Page"
+                  title={isInlineDigitalChapter ? 'Next Chapter' : 'Next Page'}
+                  aria-label={isInlineDigitalChapter ? 'Next Chapter' : 'Next Page'}
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -2678,7 +2844,7 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         <div
           ref={viewportScrollRef}
           data-pdf-pinch-zone="true"
-          className={`flex-1 overflow-auto touch-pan-x touch-pan-y reader-scroll select-none ${
+          className={`flex-1 min-w-0 overflow-auto touch-pan-x touch-pan-y reader-scroll select-none ${
             isFullscreen ? 'px-1 py-2 sm:p-4' : 'px-2 py-3 sm:p-6'
           }`}
           onContextMenu={(e) => e.preventDefault()}
@@ -2723,7 +2889,11 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               prevPdfChapterLabel="পূর্ববর্তী: অধ্যায় ১২ (PDF)"
               onPrevToPdf={() => {
                 const lastSw = SOFTWARE_BOOK_CHAPTERS[SOFTWARE_BOOK_CHAPTERS.length - 1];
-                goToPage(lastSw ? lastSw.startPage : SOFTWARE_TOTAL_BOOK_PAGES);
+                goToPage(
+                  pdfViewMode === 'chapter'
+                    ? (lastSw?.startPage ?? SOFTWARE_TOTAL_BOOK_PAGES)
+                    : numPages
+                );
               }}
               onBackToToc={() => goToPage(3)}
               onNavigate={(nextId) => openSoftwareBonusInline(nextId)}
@@ -2737,7 +2907,11 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
               watermarkText={currentWatermarkText}
               onPrevToPdf={() => {
                 const lastHw = BOOK_CHAPTERS[BOOK_CHAPTERS.length - 1];
-                goToPage(lastHw ? lastHw.startPage : TOTAL_BOOK_PAGES);
+                goToPage(
+                  pdfViewMode === 'chapter'
+                    ? (lastHw?.startPage ?? TOTAL_BOOK_PAGES)
+                    : numPages
+                );
               }}
               onNextToCh20={() => openHardwareBonusInline('ch20')}
               onBackToToc={() => goToPage(3)}
@@ -3056,11 +3230,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
 
                   <button
                     type="button"
-                    disabled={currentPage >= maxAllowedPage}
-                    onClick={() => {
-                      setShowOriginalFrontMatter(false);
-                      goToPage(currentPage + 1);
-                    }}
+                    disabled={!canGoNextNav}
+                    onClick={handleNextNav}
                     className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded text-white disabled:opacity-40 cursor-pointer transition-opacity hover:opacity-92"
                     style={{ backgroundColor: bookMeta.accentColor }}
                   >
@@ -3069,6 +3240,10 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
                         ? 'ভূমিকা পড়ুন'
                         : currentPage === 2
                         ? 'সূচিপত্র দেখুন'
+                        : isSoftwareBook && hasUnlockedFull && currentPage >= numPages
+                        ? 'পরবর্তী: অধ্যায় ১৩'
+                        : !isSoftwareBook && !isIphoneBook && hasUnlockedFull && currentPage >= numPages
+                        ? 'পরবর্তী: অধ্যায় ১৯'
                         : 'পরবর্তী'}
                     </span>
                     <ChevronRight className="w-4 h-4" />
@@ -3150,22 +3325,22 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 backdrop-blur-md border border-slate-700 text-white rounded-full px-3 py-1.5 flex items-center gap-2 shadow-xl pb-safe">
           <button
             type="button"
-            disabled={currentPage <= 1}
-            onClick={() => goToPage(currentPage - 1)}
+            disabled={!canGoPrevNav}
+            onClick={handlePrevNav}
             className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
-            aria-label="Previous page"
+            aria-label={isInlineDigitalChapter ? 'Previous chapter' : 'Previous page'}
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
-          <span className="text-xs font-mono tabular-nums px-1.5">
-            {currentPage} / {numPages}
+          <span className="text-xs font-mono tabular-nums px-1.5 whitespace-nowrap">
+            {inlineNavStatusLabel || `${currentPage} / ${numPages}`}
           </span>
           <button
             type="button"
-            disabled={currentPage >= maxAllowedPage}
-            onClick={() => goToPage(currentPage + 1)}
+            disabled={!canGoNextNav}
+            onClick={handleNextNav}
             className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-slate-800 disabled:opacity-35 cursor-pointer"
-            aria-label="Next page"
+            aria-label={isInlineDigitalChapter ? 'Next chapter' : 'Next page'}
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -3201,8 +3376,8 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
         >
           <button
             type="button"
-            disabled={currentPage <= 1}
-            onClick={() => goToPage(currentPage - 1)}
+            disabled={!canGoPrevNav}
+            onClick={handlePrevNav}
             className={`min-h-[42px] inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold border rounded disabled:opacity-40 cursor-pointer ${
               isFullscreen
                 ? 'border-slate-700 bg-slate-800 active:bg-slate-700 text-white'
@@ -3213,35 +3388,47 @@ export const PdfReader: React.FC<PdfReaderProps> = ({
             <span>Prev</span>
           </button>
 
-          <form
-            onSubmit={handleJumpSubmit}
-            className="flex items-center gap-1.5 text-xs font-mono"
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              value={pageJumpInput}
-              onChange={(e) => setPageJumpInput(e.target.value)}
-              className={`w-12 text-center py-1.5 border rounded text-xs font-mono tabular-nums ${
-                isFullscreen
-                  ? 'border-slate-700 bg-slate-800 text-white'
-                  : 'border-slate-300 bg-white text-slate-900'
-              }`}
-              aria-label="Mobile page number"
-            />
+          {inlineNavStatusLabel ? (
             <span
-              className={`tabular-nums ${
-                isFullscreen ? 'text-slate-400' : 'text-slate-500'
+              className={`px-2.5 py-1.5 text-xs font-mono font-semibold tabular-nums whitespace-nowrap rounded border ${
+                isFullscreen
+                  ? 'border-slate-700 bg-slate-800 text-amber-300'
+                  : 'border-slate-200 bg-slate-50 text-slate-800'
               }`}
             >
-              / {numPages}
+              {inlineNavStatusLabel}
             </span>
-          </form>
+          ) : (
+            <form
+              onSubmit={handleJumpSubmit}
+              className="flex items-center gap-1.5 text-xs font-mono"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageJumpInput}
+                onChange={(e) => setPageJumpInput(e.target.value)}
+                className={`w-12 text-center py-1.5 border rounded text-xs font-mono tabular-nums ${
+                  isFullscreen
+                    ? 'border-slate-700 bg-slate-800 text-white'
+                    : 'border-slate-300 bg-white text-slate-900'
+                }`}
+                aria-label="Mobile page number"
+              />
+              <span
+                className={`tabular-nums ${
+                  isFullscreen ? 'text-slate-400' : 'text-slate-500'
+                }`}
+              >
+                / {numPages}
+              </span>
+            </form>
+          )}
 
           <button
             type="button"
-            disabled={currentPage >= maxAllowedPage}
-            onClick={() => goToPage(currentPage + 1)}
+            disabled={!canGoNextNav}
+            onClick={handleNextNav}
             className={`min-h-[42px] inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-semibold border rounded disabled:opacity-40 cursor-pointer ${
               isFullscreen
                 ? 'border-slate-700 bg-slate-800 active:bg-slate-700 text-white'

@@ -92,12 +92,16 @@ const PdfSheetItem: React.FC<PdfSheetItemProps> = ({
         }
 
         const horizontalPadding =
-          containerWidth < 640 ? (isFullscreen ? 8 : 12) : isFullscreen ? 32 : 48;
+          containerWidth < 640 ? (isFullscreen ? 8 : 16) : isFullscreen ? 32 : 48;
         const availableWidth = Math.max(240, containerWidth - horizontalPadding);
         const baseTargetWidth = Math.min(availableWidth, isFullscreen ? 1120 : 880);
         const cssWidth = Math.max(
           240,
-          Math.round(Math.min(availableWidth * Math.max(1, zoomMultiplier), baseTargetWidth * zoomMultiplier))
+          Math.round(
+            zoomMultiplier <= 1
+              ? Math.min(availableWidth, baseTargetWidth * zoomMultiplier)
+              : baseTargetWidth * zoomMultiplier
+          )
         );
         const scale = cssWidth / Math.max(1, naturalVp.width);
         const viewport = page.getViewport({ scale });
@@ -155,7 +159,7 @@ const PdfSheetItem: React.FC<PdfSheetItemProps> = ({
     };
   }, [inView, pdfDoc, pageNumber, containerWidth, zoomMultiplier, isFullscreen]);
 
-  const maxSheetWidth = Math.round(Math.max(320, Math.min(1280, (isFullscreen ? 1120 : 880) * zoomMultiplier)));
+  const maxSheetWidth = Math.round(Math.max(320, Math.min(1800, (isFullscreen ? 1120 : 880) * zoomMultiplier)));
 
   return (
     <article
@@ -178,10 +182,10 @@ const PdfSheetItem: React.FC<PdfSheetItemProps> = ({
       </div>
 
       <div
-        className="relative flex items-center justify-center bg-white overflow-x-auto"
+        className="relative block bg-white overflow-x-auto"
         style={!hasRendered ? { aspectRatio: String(aspectRatio) } : undefined}
       >
-        <canvas ref={canvasRef} className="block max-w-full h-auto" />
+        <canvas ref={canvasRef} className="block mx-auto shrink-0" />
 
         {!hasRendered && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#71717A] bg-[#FAF9F5]/60">

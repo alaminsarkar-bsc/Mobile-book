@@ -129,13 +129,13 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
     <div
       className={
         isInline
-          ? 'w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col relative'
+          ? 'w-full min-w-0 max-w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-x-clip flex flex-col relative'
           : 'w-full sm:max-w-5xl bg-[#F9F8F4] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95dvh] flex flex-col overflow-hidden'
       }
       onClick={isInline ? undefined : (e) => e.stopPropagation()}
     >
       {/* Software Textbook Header (Deep Teal Theme) */}
-      <div className="bg-[#062E2B] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0">
+      <div className="bg-[#062E2B] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0 rounded-t-lg sm:rounded-t-2xl">
         <div className="min-w-0">
           <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span>অধ্যায় {chapter.number} · {chapter.category}</span>
@@ -187,13 +187,13 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
         onScroll={isInline ? undefined : handleScroll}
         className={
           isInline
-            ? 'bg-[#F9F8F4] px-4 sm:px-7 py-6 space-y-6'
+            ? 'bg-[#F9F8F4] px-3.5 sm:px-7 py-5 sm:py-6 space-y-6 rounded-b-lg'
             : 'overflow-y-auto px-4 sm:px-8 py-6 space-y-6'
         }
       >
           {/* Chapter Intro Card */}
-          <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-6 space-y-4">
-            <p className="text-sm sm:text-[15px] text-slate-800 leading-[1.85]">
+          <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-6 space-y-4">
+            <p className="text-[15px] sm:text-base text-slate-800 leading-[1.85]">
               {chapter.intro}
             </p>
 
@@ -231,24 +231,24 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
               </div>
 
               {sec.image && (
-                <figure className="bg-slate-950/95 border-b border-slate-200">
-                  <div className="max-h-[420px] flex items-center justify-center overflow-hidden">
-                    <img
-                      src={sec.image}
-                      alt={sec.imageAlt || sec.titleEn}
-                      className="w-full max-h-[420px] object-contain"
-                    />
-                  </div>
+                <figure className="bg-slate-950 border-b border-slate-200 overflow-hidden">
+                  <img
+                    src={sec.image}
+                    alt={sec.imageAlt || sec.titleEn}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="block w-full h-auto max-h-[460px] object-contain mx-auto"
+                  />
                   {sec.imageCaption && (
-                    <figcaption className="bg-slate-50 text-slate-700 text-xs px-5 py-2.5 border-t border-slate-200 font-medium">
+                    <figcaption className="bg-slate-50 text-slate-700 text-xs px-4 sm:px-5 py-2.5 border-t border-slate-200 font-medium leading-relaxed">
                       {sec.imageCaption}
                     </figcaption>
                   )}
                 </figure>
               )}
 
-              <div className="px-5 sm:px-6 py-5 space-y-4">
-                <p className="text-sm sm:text-[15px] text-slate-800 leading-[1.85]">
+              <div className="px-4 sm:px-6 py-5 space-y-4">
+                <p className="text-[15px] sm:text-base text-slate-800 leading-[1.85]">
                   {sec.body}
                 </p>
 
@@ -297,7 +297,7 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
                                 )}
                               </button>
                             </div>
-                            <code className="block text-xs sm:text-[13px] font-mono text-amber-200 bg-black/50 px-3 py-2 rounded border border-slate-800 break-all select-all">
+                            <code className="block text-xs sm:text-[13px] font-mono text-amber-200 bg-black/50 px-3 py-2 rounded border border-slate-800 break-all allow-select select-all">
                               {item.command}
                             </code>
                             <p className="text-[11px] text-slate-400">{item.note}</p>
@@ -359,8 +359,8 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
                         {row.map((cell, cIdx) => (
                           <td
                             key={cIdx}
-                            className={`px-4 py-2.5 text-slate-800 align-top ${
-                              cIdx === 0 ? 'font-semibold text-[#062E2B] whitespace-nowrap' : ''
+                            className={`px-3.5 sm:px-4 py-2.5 text-slate-800 align-top leading-relaxed ${
+                              cIdx === 0 ? 'font-semibold text-[#062E2B] min-w-[110px]' : ''
                             }`}
                           >
                             {cell}
@@ -511,7 +511,7 @@ export const SoftwareBonusChapterModal: React.FC<SoftwareBonusChapterModalProps>
       {isInline && watermarkText && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden rounded-lg"
         >
           <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
             {watermarkText}

@@ -111,13 +111,13 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
     <div
       className={
         isInline
-          ? 'w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col relative'
+          ? 'w-full min-w-0 max-w-full bg-white border border-[#DCD9CE] rounded-lg shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-x-clip flex flex-col relative'
           : 'w-full sm:max-w-5xl bg-[#F9F8F4] sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95dvh] flex flex-col overflow-hidden'
       }
       onClick={isInline ? undefined : (e) => e.stopPropagation()}
     >
       {/* Textbook Header */}
-      <div className="bg-[#0B1F4D] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0">
+      <div className="bg-[#0B1F4D] text-white px-5 py-4 sm:px-7 sm:py-5 flex items-start justify-between gap-3 shrink-0 rounded-t-lg sm:rounded-t-2xl">
         <div className="min-w-0">
           <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-amber-300 flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span>অধ্যায় {chapter.number} · {chapter.category}</span>
@@ -169,19 +169,19 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
         onScroll={isInline ? undefined : handleScroll}
         className={
           isInline
-            ? 'bg-[#F9F8F4] px-4 py-5 sm:px-7 sm:py-7 space-y-6'
+            ? 'bg-[#F9F8F4] px-3.5 py-5 sm:px-7 sm:py-7 space-y-6'
             : 'flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-7 space-y-6'
         }
       >
           {/* Intro + Learning Objectives */}
-          <div className="bg-white border border-[#E5E2D9] rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="bg-white border border-[#E5E2D9] rounded-xl p-4 sm:p-6 space-y-4">
             <div className="flex items-start gap-3">
               <BookOpen className="w-5 h-5 text-[#0B1F4D] shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-sm font-bold text-[#0B1F4D] uppercase tracking-wide font-mono mb-1.5">
                   ১. ভূমিকা ও গুরুত্ব
                 </h3>
-                <p className="text-sm text-slate-700 leading-[1.8]">
+                <p className="text-[15px] sm:text-base text-slate-700 leading-[1.85]">
                   {chapter.intro}
                 </p>
               </div>
@@ -222,22 +222,23 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
                 </div>
 
                 {sec.image && (
-                  <figure className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+                  <figure className="rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
                     <img
                       src={sec.image}
                       alt={sec.imageAlt || sec.titleBn}
                       loading="lazy"
-                      className="w-full max-h-[380px] object-cover"
+                      referrerPolicy="no-referrer"
+                      className="block w-full h-auto max-h-[460px] object-contain mx-auto"
                     />
                     {sec.imageCaption && (
-                      <figcaption className="px-3.5 py-2 text-[11px] text-slate-600 bg-slate-50 border-t border-slate-200">
+                      <figcaption className="px-3.5 py-2 text-xs text-slate-700 bg-slate-50 border-t border-slate-200 leading-relaxed">
                         {sec.imageCaption}
                       </figcaption>
                     )}
                   </figure>
                 )}
 
-                <p className="text-sm text-slate-700 leading-[1.85]">
+                <p className="text-[15px] sm:text-base text-slate-700 leading-[1.85]">
                   {sec.body}
                 </p>
 
@@ -347,9 +348,9 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
                         {row.map((cell, cIdx) => (
                           <td
                             key={cIdx}
-                            className={`py-2.5 px-3.5 ${
+                            className={`py-2.5 px-3.5 align-top leading-relaxed ${
                               cIdx === 0
-                                ? 'font-mono font-semibold text-slate-900 whitespace-nowrap'
+                                ? 'font-mono font-semibold text-slate-900 min-w-[110px]'
                                 : ''
                             }`}
                           >
@@ -404,7 +405,7 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
         </div>
 
         {/* Textbook Footer with Prev / Next Chapter Navigation */}
-        <div className="bg-white border-t border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-white border-t border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-2 shrink-0 rounded-b-lg sm:rounded-b-2xl">
           <div className="flex items-center gap-2 min-w-0">
             {prevChapter && onNavigate ? (
               <button
@@ -476,7 +477,7 @@ export const HardwareBonusChapterModal: React.FC<HardwareBonusChapterModalProps>
       {isInline && watermarkText && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden"
+          className="pointer-events-none absolute inset-0 flex flex-col items-center justify-around overflow-hidden rounded-lg"
         >
           <div className="-rotate-24 text-slate-900/[0.04] font-mono text-xs sm:text-base font-bold tracking-widest uppercase whitespace-nowrap select-none">
             {watermarkText}
